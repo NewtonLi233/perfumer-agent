@@ -1,0 +1,25 @@
+{
+  "version": "1.1.0",
+  "files": [
+    {
+      "path": "band_overfit/checkpoints/pooled_point.pt",
+      "size": 236140846,
+      "sha256": "bdb5d20e8fa381a0c60597881109843deacff4647af590ad4fff1f103b0c3c6e"
+    },
+    {
+      "path": "band_package/models/mace_model.model",
+      "size": 44431951,
+      "sha256": "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"
+    },
+    {
+      "path": "band_package/models/mace_norm.npz",
+      "size": 2360,
+      "sha256": "fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc"
+    },
+    {
+      "path": "relax_package/models/relax_model.model",
+      "size": 44431951,
+      "sha256": "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"
+    }
+  ]
+}
