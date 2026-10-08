@@ -146,7 +146,7 @@ test('settings persist language and memory preview uses UI language without chan
 
 test('titles remain complete within a scrollable header and boot waits for presentation scripts',async()=>{
   const h=harness(),title='完整的长标题 '.repeat(80);h.context.title=title;h.run('setChatTitle(title)');assert.equal(h.$('#chatTitle').textContent,title);assert.equal(h.$('#chatTitle').title,title);
-  assert(html.includes('max-height:120px;overflow-y:auto'));assert(!app.includes('textContent=t.slice(0,60)'));
+  assert((html+fs.readFileSync(new URL('../web/app.css',import.meta.url),'utf8')).includes('max-height:120px;overflow-y:auto'));assert(!app.includes('textContent=t.slice(0,60)'));
   h.document.readyState='loading';const bootPromise=h.boot();assert.equal(h.requests.length,0);assert.equal(typeof h.handlers.DOMContentLoaded,'function');
   h.handlers.DOMContentLoaded();await bootPromise;assert(h.requests.some(r=>r.url==='/api/config'));
 });

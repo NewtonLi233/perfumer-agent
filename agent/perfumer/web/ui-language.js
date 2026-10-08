@@ -29,6 +29,10 @@
     cancel:['取消','Cancel'],save:['保存','Save'],
     deleteTitle:['永久删除此会话？','Permanently delete conversation?'],permanentDelete:['永久删除','Permanently delete'],
     deleteWarning:['这会永久删除该会话及其记忆、上传文件和计算结果，无法恢复。','This permanently deletes the conversation, its memory, uploaded files and calculation results. This cannot be undone.'],
+    composerHint:['Enter 发送 · Shift+Enter 换行 · 拖入结构文件即可上传','Enter to send · Shift+Enter for a new line · drop a structure file to upload'],
+    themeAuto:['自动','Auto'],themeLight:['浅色','Light'],themeDark:['深色','Dark'],
+    rawCopy:['复制','Copy'],rawDownload:['下载 JSON','Download JSON'],
+    secInterface:['界面','Interface'],secModel:['模型','Model'],secContext:['上下文与记忆','Context and memory'],secCalc:['计算','Calculation'],
   };
   function apply(){
     if(document.documentElement)document.documentElement.lang=uiLanguage;
@@ -40,6 +44,7 @@
       ['#panelReopen','title','显示计算结果','Show results'],['#panelClose','title','隐藏计算结果','Hide results'],
       ['#btnAttach','title','上传结构文件（JSON、CIF、POSCAR、XYZ），也可拖入聊天区','Upload a structure file (JSON, CIF, POSCAR, XYZ), or drop it into the chat'],
       ['#inp','placeholder','请输入材料计算问题…','Ask about a material…'],
+      ['#modalClose','title','关闭','Close'],['#themeSwitch','aria-label','界面主题','Theme'],
     ])document.querySelector(selector)?.setAttribute(attribute,pick(zh,en));
   }
   function brandText(value){

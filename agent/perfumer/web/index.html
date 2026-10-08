@@ -3,308 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Perfumer — relaxation &amp; band prediction</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23DA8B67'/%3E%3Cstop offset='1' stop-color='%23B34E2E'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='800' font-size='18' fill='white'%3EP%3C/text%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem('perfumer.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<link rel="stylesheet" href="/web/app.css">
 <script src="/web/lib/echarts.min.js"></script>
 <script src="/web/lib/3Dmol-min.js"></script>
 <script src="/web/lib/marked.min.js"></script>
 <script src="/web/lib/purify.min.js"></script>
-<style>
-:root{
-  --bg:#FAFAF8; --chat:#F4F3EF; --card:#FFFFFF; --line:#E8E6E0; --line2:#D9D6CD;
-  --ink:#1B1A16; --ink2:#4A473F; --dim:#8B857A; --faint:#B8B2A6;
-  --acc:#C05B3B; --acc-soft:#F6E9E2; --blue:#2F6FEB; --ok:#2E7D46; --warn:#B45309; --err:#C93B3B;
-  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
-  --sans:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;
-  --r-s:9px; --r-m:13px; --r-l:18px;
-  --sh-s:0 1px 2px rgba(27,26,22,.05);
-  --sh-m:0 4px 16px rgba(27,26,22,.07);
-  --sh-l:0 12px 40px rgba(27,26,22,.13);
-  --ease:cubic-bezier(.22,.7,.3,1);
-  --sbw:272px;
-}
-*{box-sizing:border-box} html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:14.5px/1.6 var(--sans);
-     display:flex;height:100vh;overflow:hidden}
-::selection{background:rgba(192,91,59,.18)}
-button{background:var(--acc);color:#fff;border:none;border-radius:10px;padding:8px 15px;
-       cursor:pointer;font-size:13px;font-family:var(--sans);font-weight:600;transition:.15s var(--ease)}
-button:hover{filter:brightness(1.06)}
-button:active{transform:translateY(1px)}
-button.ghost{background:transparent;color:var(--ink2);border:none;font-weight:500}
-button.ghost:hover{background:rgba(27,26,22,.06);color:var(--ink);filter:none}
-button:disabled{opacity:.4;cursor:not-allowed;transform:none}
-.iconbtn{background:transparent;color:var(--ink2);width:34px;height:34px;padding:0;border-radius:9px;
-  display:inline-flex;align-items:center;justify-content:center;flex:none}
-.iconbtn:hover{background:rgba(27,26,22,.07);color:var(--ink);filter:none}
-
-/* ================= sidebar (conversation drawer) ================= */
-#sidebar{width:var(--sbw);flex:none;background:var(--chat);border-right:1px solid var(--line);
-  display:flex;flex-direction:column;overflow:hidden;
-  transition:width .32s var(--ease),opacity .25s var(--ease)}
-body.sb-closed #sidebar{width:0;opacity:0;border-right-color:transparent}
-.sb-head{display:flex;align-items:center;gap:10px;padding:16px 14px 10px}
-.sb-head .mark{width:29px;height:29px;border-radius:9px;flex:none;
-  background:linear-gradient(140deg,#DA8B67,#B34E2E);color:#fff;
-  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;
-  box-shadow:inset 0 -2px 4px rgba(0,0,0,.14)}
-.sb-head .name{font-size:15.5px;font-weight:700}
-#btnNew{margin:6px 14px 4px;width:calc(100% - 28px);display:flex;align-items:center;gap:9px;justify-content:center}
-.sb-label{font-size:11px;color:var(--faint);font-weight:650;letter-spacing:.8px;
-  padding:18px 22px 7px;text-transform:uppercase}
-#chatlist{flex:1;overflow-y:auto;padding:0 10px 10px}
-#chatlist .empty{color:var(--faint);font-size:12.5px;padding:14px 12px;text-align:center;line-height:1.5}
-#chatlist .srow{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;cursor:pointer;transition:.12s}
-#chatlist .srow:hover{background:rgba(27,26,22,.055)}
-#chatlist .srow.on{background:var(--acc-soft)}
-#chatlist .st{flex:1;min-width:0}
-#chatlist .stt{font-size:13px;color:var(--ink);white-space:normal;overflow-wrap:anywhere;line-height:1.45}
-#chatlist .stm{font-size:11px;color:var(--dim);margin-top:1px}
-#chatlist .sdel{border:none;background:none;color:transparent;font-size:12px;padding:4px 6px;border-radius:7px;flex:none}
-#chatlist .srow:hover .sdel{color:var(--faint)}
-#chatlist .sdel:hover{color:var(--err)!important;background:#F4E3E1}
-#chatlist .sactions{display:flex;flex-direction:column;align-items:stretch;gap:2px;flex:none}
-#chatlist .sdelete{border:none;background:transparent;color:var(--dim);font-size:11px;padding:4px 6px;border-radius:7px}
-#chatlist .sdelete:hover{color:var(--err);background:#F4E3E1}
-#chatlist .sdelete:disabled,#chatlist .sdel:disabled{opacity:.4;cursor:default}
-#chatlist .sdelete:focus-visible,#chatlist .sdel:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.sb-foot{border-top:1px solid var(--line);padding:8px 10px 10px;display:flex;flex-direction:column;gap:1px}
-.sb-foot button{justify-content:flex-start;display:flex;align-items:center;gap:9px;
-  font-size:13px;padding:8px 12px;font-weight:500}
-.llmstat{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--dim);
-  padding:8px 12px 4px}
-.llmstat .dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:none}
-.llmstat.on .dot{background:var(--ok);box-shadow:0 0 0 3px rgba(46,125,70,.15)}
-
-/* ================= main column ================= */
-#main{flex:1;display:flex;flex-direction:column;min-width:0}
-#hdr{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 14px;flex:none;flex-wrap:wrap;
-  border-bottom:1px solid transparent;transition:border-color .3s}
-#hdr .hdr-title{font-size:14px;font-weight:620;color:var(--ink2);white-space:normal;overflow-wrap:anywhere;line-height:1.5;min-width:0;flex:1 1 240px;max-height:120px;overflow-y:auto}
-body.artifacts-on #hdr{border-bottom-color:var(--line)}
-
-/* ================= stage: chat + artifacts ================= */
-#stage{flex:1;display:flex;min-height:0;min-width:0}
-#chatcol{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg);
-  transition:width .34s var(--ease)}
-body.artifacts-on #chatcol{width:47%;flex:none;border-right:1px solid var(--line);background:var(--chat)}
-#chatcol.drag{outline:2px dashed var(--acc);outline-offset:-8px}
-#msgs{flex:1;overflow-y:auto;padding:28px 24px 20px;display:flex;flex-direction:column;gap:20px;scroll-behavior:smooth}
-#msgs>*{width:100%;max-width:760px;margin:0 auto;animation:rise .3s var(--ease) both}
-#msgs.replay>*{animation:none}
-
-/* user message */
-.msg.user{display:flex;justify-content:flex-end}
-.msg.user .body{background:var(--acc-soft);border:1px solid #EDD8CC;color:var(--ink);
-  border-radius:var(--r-l) var(--r-l) 5px var(--r-l);padding:11px 16px;max-width:86%;
-  white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px}
-
-/* agent message */
-.msg.agent{display:flex;gap:13px}
-.msg.agent .ava{flex:none;width:31px;height:31px;border-radius:10px;margin-top:2px;
-  background:linear-gradient(140deg,#DA8B67,#B34E2E);color:#fff;
-  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13.5px;
-  box-shadow:var(--sh-s)}
-.msg.agent .col{min-width:0;flex:1}
-.msg .who{font-size:11px;font-weight:650;color:var(--dim);margin-bottom:6px;letter-spacing:.3px}
-.msg.agent .body{color:var(--ink);font-size:14.5px;line-height:1.68}
-.msg.agent .body.streaming::after{content:"▍";color:var(--acc);margin-left:1px;animation:blink 1s steps(2,start) infinite}
-
-/* markdown */
-.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
-.md h1,.md h2,.md h3,.md h4{margin:16px 0 7px;line-height:1.3;font-weight:680}
-.md h1{font-size:17.5px}.md h2{font-size:16px}.md h3{font-size:15px}.md h4{font-size:14.5px}
-.md p{margin:8px 0}
-.md strong{font-weight:680;color:#9A4526}
-.md em{font-style:italic}
-.md a{color:var(--blue);text-decoration:none;border-bottom:1px solid rgba(47,111,235,.35)}
-.md a:hover{border-bottom-color:var(--blue)}
-.md ul,.md ol{margin:8px 0;padding-left:22px}
-.md li{margin:3.5px 0}
-.md li::marker{color:var(--acc)}
-.md code{font-family:var(--mono);font-size:.86em;background:#EFEDE6;padding:2px 6px;border-radius:5px;color:#6B4E3F}
-.md pre{background:#23211C;color:#EDEAE2;border-radius:var(--r-m);padding:14px 16px;
-        overflow-x:auto;margin:10px 0}
-.md pre code{background:none;color:inherit;padding:0;font-size:12.5px;line-height:1.6}
-.md blockquote{margin:10px 0;padding:6px 14px;border-left:3px solid var(--line2);color:var(--ink2)}
-.md hr{border:none;border-top:1px solid var(--line);margin:14px 0}
-.md table{border-collapse:collapse;margin:10px 0;font-size:13.5px;width:auto}
-.md th,.md td{border:1px solid var(--line);padding:6px 12px;text-align:left}
-.md th{background:var(--chat);font-weight:650}
-
-/* tool steps */
-.msg.tool{padding-left:44px}
-.stepline{display:flex;align-items:center;gap:11px;background:var(--card);border:1px solid var(--line);
-          border-radius:var(--r-m);padding:10px 14px;font-size:13px;color:var(--ink2);
-          box-shadow:var(--sh-s)}
-.stepline .tick{flex:none;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;
-  justify-content:center;background:#E8F2EB;color:var(--ok)}
-.stepline .tick svg{animation:pop .3s var(--ease) both}
-.stepline.working .tick{background:#F1EDE4;position:relative;overflow:hidden;color:transparent}
-.stepline.working .tick::after{content:"";position:absolute;inset:3px;border-radius:50%;
-  border:2px solid #DDD4C4;border-top-color:var(--acc);animation:spin .75s linear infinite}
-.stepline .tname{font-weight:600;color:var(--ink)}
-.stepline .tsum{color:var(--ink2);font-size:12.5px;min-width:0;flex:1;overflow:hidden;
-                text-overflow:ellipsis;white-space:nowrap}
-.stepline details{flex:none}
-.stepline summary{cursor:pointer;color:var(--faint);font-size:11.5px;list-style:none;user-select:none}
-.stepline summary:hover{color:var(--acc)}
-.stepline summary::before{content:"⋯ "}
-.stepline .targs{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:8px;
-                 word-break:break-all;background:var(--chat);border-radius:8px;padding:9px 11px}
-.status{color:var(--dim);font-size:13px;padding-left:44px}
-.tool-log>summary{cursor:pointer;list-style:none;flex-wrap:wrap}
-.tool-log>summary::before{content:"▸";color:var(--dim)}
-.tool-log[open]>summary::before{content:"▾"}
-.tool-log .tsum{white-space:normal;overflow-wrap:anywhere;flex-basis:100%;padding-left:31px}
-.tool-detail{padding:10px 14px;border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;background:var(--card)}
-.tool-detail .status{padding:3px 0;font-size:12px}
-.tool-detail .targs{white-space:pre-wrap;overflow-wrap:anywhere;font:11px var(--mono);color:var(--dim)}
-.band-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;margin:8px 0}
-#band-display-note{margin:5px 0 12px}
-@media(max-width:760px){body.artifacts-on #stage{flex-direction:column;overflow:auto}body.artifacts-on #chatcol{width:100%;min-height:42vh;flex:none}body.artifacts-on #rescol{min-height:65vh;flex:none}#hdr .hdr-title{flex-basis:180px}.msg.tool{padding-left:0}.motion-controls select{max-width:230px}}
-
-/* empty / hero state */
-.empty{margin:auto auto 30px;text-align:center;max-width:510px;padding:12px}
-.emark{width:56px;height:56px;border-radius:18px;background:linear-gradient(140deg,#DA8B67,#B34E2E);
-  color:#fff;font-weight:800;font-size:28px;display:flex;align-items:center;justify-content:center;
-  margin:0 auto 20px;box-shadow:0 12px 30px rgba(179,78,46,.30);animation:rise .4s var(--ease) both}
-.eh{font-size:21px;font-weight:680;margin-bottom:9px;letter-spacing:.1px}
-.ep{color:var(--ink2);font-size:14px;line-height:1.6;margin-bottom:26px}
-.echips{display:flex;flex-direction:column;gap:9px}
-.echip{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:12px 17px;
-  font-size:13.5px;color:var(--ink2);cursor:pointer;text-align:left;font-family:var(--sans);
-  box-shadow:var(--sh-s);transition:border-color .15s,box-shadow .15s,color .15s;
-  animation:rise .35s var(--ease) both}
-.echip:nth-child(2){animation-delay:.06s}.echip:nth-child(3){animation-delay:.12s}
-.echip:hover{border-color:var(--acc);color:var(--ink);box-shadow:0 4px 14px rgba(192,91,59,.12)}
-
-/* input dock */
-#inputrow{display:flex;gap:9px;padding:14px 24px 16px}
-body.artifacts-on #inputrow{padding:14px 18px 16px}
-.attach{width:46px;height:49px;padding:0;border-radius:var(--r-m);background:var(--card);border:1px solid var(--line2);
-  color:var(--ink2);display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer;
-  box-shadow:var(--sh-s);transition:border-color .15s,color .15s}
-.attach:hover{border-color:var(--acc);color:var(--acc)}
-#inp{flex:1;background:var(--card);border:1px solid var(--line2);border-radius:var(--r-m);color:var(--ink);
-     padding:13px 16px;font-size:14.5px;resize:none;height:49px;font-family:var(--sans);
-     box-shadow:var(--sh-s);transition:border-color .15s,box-shadow .15s}
-#inp:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(192,91,59,.13),var(--sh-s)}
-#inp::placeholder{color:var(--faint)}
-#btnSend{height:49px;padding:0 22px;border-radius:var(--r-m);display:flex;align-items:center;gap:8px}
-
-/* ================= artifacts panel ================= */
-#rescol{display:none;flex:1;flex-direction:column;min-width:0;background:var(--bg)}
-body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
-#artabs{display:flex;gap:4px;padding:12px 18px 10px;flex:none;align-items:center;flex-wrap:wrap}
-.atab{display:flex;align-items:center;gap:7px;padding:8px 15px;border-radius:10px;cursor:pointer;
-      color:var(--dim);font-size:13px;font-family:var(--sans);font-weight:500;transition:.15s var(--ease);
-      border:1px solid transparent}
-.atab svg{opacity:.75}
-.atab:hover{color:var(--ink);background:rgba(27,26,22,.045)}
-.atab.on{color:var(--ink);background:var(--card);border-color:var(--line);font-weight:620;
-         box-shadow:var(--sh-s)}
-#artabs .spacer{flex:1}
-#panelClose{margin-left:4px}
-.pane{flex:1;display:none;overflow:auto;padding:6px 20px 20px}
-.pane.on{display:block;animation:fadein .22s var(--ease) both}
-.subtitle{font-size:13px;color:var(--dim);margin:4px 2px 14px;line-height:1.5}
-.motion-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
-.motion-controls label{display:flex;gap:7px;align-items:center;font-size:12px;color:var(--ink2)}
-.motion-controls select{max-width:270px;padding:7px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink)}
-#motion-status{font-size:13px;padding:9px 12px;border-radius:8px;background:var(--acc-soft);color:var(--warn);margin-bottom:10px}
-#motion-summary{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0;font-variant-numeric:tabular-nums}
-#motion-summary span{padding:9px 12px;background:var(--card);border:1px solid var(--line);border-radius:8px;font-size:13px}
-#motion-view{height:360px;min-height:260px;width:100%;position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
-#motion-chart{width:100%;height:340px}
-#motion-table-wrap{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px}
-#motion-table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
-#motion-table th,#motion-table td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
-#motion-table th{position:sticky;top:0;background:var(--bg);z-index:1}
-#motion-table tr.motion-selected{background:var(--acc-soft)}
-#motion-table tbody tr{cursor:pointer}
-#motion-empty{padding:36px 16px;color:var(--dim);line-height:1.7}
-.pane-empty{height:100%;min-height:340px;display:flex;align-items:center;justify-content:center;
-             color:var(--faint);font-size:14px;text-align:center;padding:0 40px}
-#bandswrap{height:calc(100vh - 200px)}
-#bandswrap .chart{width:100%;height:100%}
-#struct3d{width:100%;height:calc(100vh - 300px);border:1px solid var(--line);border-radius:var(--r-m);
-          overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;
-          cursor:grab;background:radial-gradient(circle at 50% 40%,#F8F7F3 0%,#ECEAE3 82%)}
-#struct3d:active{cursor:grabbing}
-#struct3d .tip{position:absolute;bottom:10px;left:14px;color:var(--dim);font-size:11.5px;
-               font-family:var(--mono);z-index:5}
-#struct3d .vtools{position:absolute;top:10px;right:12px;z-index:5;display:flex;gap:6px}
-#struct3d .vtools button{padding:5px 11px;font-size:11.5px;border-radius:8px;background:rgba(255,255,255,.9);
-  color:var(--ink2);border:1px solid var(--line2);box-shadow:var(--sh-s)}
-#structtable{font-family:var(--mono);font-size:12px;color:var(--dim);padding:12px 2px}
-#relaxwrap{height:calc(100vh - 222px)}
-#relaxwrap .chart{width:100%;height:100%}
-#relaxinfo{font-family:var(--mono);font-size:12px;color:var(--dim);padding:11px 2px}
-#jsonview{font-family:var(--mono);font-size:12px;white-space:pre;color:var(--ink2);
-          background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);
-          padding:16px 18px;overflow:auto;max-height:calc(100vh - 202px);box-shadow:var(--sh-s)}
-
-/* ================= modal ================= */
-#modal{position:fixed;inset:0;background:rgba(27,26,22,.34);display:none;align-items:center;
-       justify-content:center;z-index:50;backdrop-filter:blur(2px)}
-#modal .card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r-l);
-             padding:26px 28px;width:min(540px,95vw);max-height:92vh;overflow-y:auto;box-shadow:var(--sh-l);animation:rise .22s var(--ease) both}
-#modal h3{margin:0 0 5px;font-size:16px;font-weight:680}
-#modal .sub{color:var(--dim);font-size:13px;margin-bottom:16px;line-height:1.5}
-#cfBuiltin{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;
-           background:var(--bg);color:var(--ink);border:1px solid var(--line2);border-radius:var(--r-m);padding:12px 15px;
-           font-family:var(--sans);transition:.15s var(--ease)}
-#cfBuiltin .bt-name{font-size:13.5px;font-weight:650}
-#cfBuiltin .bt-meta{font-size:12px;color:var(--dim)}
-#cfBuiltin:hover{border-color:var(--acc)}
-#cfBuiltin.on{border-color:var(--acc);background:var(--acc-soft);box-shadow:0 0 0 3px rgba(192,91,59,.10)}
-#cfBuiltin.on .bt-name::after{content:"✓";color:var(--acc);margin-left:8px;font-size:12px}
-#cfBuiltin .bt-meta .down{color:var(--err)}
-#cfCustom.off{display:none}
-#modal .or{display:flex;align-items:center;gap:10px;color:var(--faint);font-size:11px;margin:15px 0 4px}
-#modal .or::before,#modal .or::after{content:"";flex:1;height:1px;background:var(--line)}
-#modal label{display:block;font-size:11px;color:var(--dim);margin:13px 0 4px;font-family:var(--mono)}
-#modal input{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:10px;
-             color:var(--ink);padding:10px 12px;font-size:13px;font-family:var(--mono);transition:.15s}
-#modal input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(192,91,59,.12)}
-#modal .row{display:flex;gap:10px;justify-content:flex-end;margin-top:24px}
-#modal select{width:100%;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--ink)}
-#modal input[type=checkbox]{width:auto;margin-right:8px}
-#contextStat{font-size:11px;white-space:nowrap;padding:5px 8px;color:var(--dim)}
-#contextNote{font-size:12px;color:var(--warn);padding:5px 24px 0}
-#cf_runtime{margin:8px 0;color:var(--dim);font-size:12px}
-#runBar{padding:6px 24px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dim)}
-#runBar[hidden]{display:none} #runText{flex:1} #btnStop{background:var(--err);padding:5px 12px}
-#memoryModal{position:fixed;inset:0;background:rgba(27,26,22,.34);z-index:55;display:none;align-items:center;justify-content:center}
-#memoryModal .card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r-l);padding:24px;width:min(760px,95vw);max-height:90vh;overflow:auto;box-shadow:var(--sh-l)}
-#memoryModal h3{margin:0} #memoryModal .sub{color:var(--dim);font-size:13px;margin:8px 0 16px}
-#memoryModal textarea,#memoryModal input[type=text]{width:100%;border:1px solid var(--line2);border-radius:9px;padding:10px;background:var(--bg);color:var(--ink);font:13px/1.6 var(--sans)}
-#memoryModal textarea{min-height:100px;resize:vertical} #memoryModal pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:14px;font-size:12px;max-height:220px;overflow:auto}
-#memoryModal .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
-#memoryFiles a{display:block;padding:5px 0;overflow-wrap:anywhere;color:var(--blue)}
-#memoryResults{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
-#deleteModal{position:fixed;inset:0;background:rgba(27,26,22,.44);z-index:65;display:none;align-items:center;justify-content:center;padding:16px}
-#deleteModal .card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r-l);padding:24px;width:min(520px,100%);max-height:90vh;overflow:auto;box-shadow:var(--sh-l)}
-#deleteModal h3{margin:0 0 14px} #deleteSessionTitle{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22vh;overflow:auto;font-weight:600}
-#deleteWarning{font-size:14px;line-height:1.6;color:var(--dim)} #deleteError{font-size:13px;color:var(--err);white-space:pre-wrap;overflow-wrap:anywhere}
-#deleteModal .actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:20px}
-#deleteConfirm{background:var(--err)} #deleteModal button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
-
-/* scrollbars + motion */
-::-webkit-scrollbar{width:11px;height:11px}
-::-webkit-scrollbar-thumb{background:#D4D0C6;border-radius:7px;border:3px solid transparent;background-clip:content-box}
-::-webkit-scrollbar-thumb:hover{background:#BDB8AB;border:3px solid transparent;background-clip:content-box}
-::-webkit-scrollbar-track{background:transparent}
-@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes spin{to{transform:rotate(360deg)}}
-@keyframes blink{50%{opacity:0}}
-@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
-@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@keyframes slidein{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
-</style>
 </head>
 <body>
+<div id="scrim"></div>
 <aside id="sidebar">
   <div class="sb-head">
     <span class="mark">P</span>
@@ -320,14 +30,33 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <div class="sb-label" id="chatListLabel">Conversations</div>
   <div id="chatlist"></div>
   <div class="sb-foot">
-    <button class="ghost" id="btnMemory">▤&ensp;<span data-ui="memory">Memory &amp; files / 记忆与文件</span></button>
-    <button class="ghost" id="btnImport">↑&ensp;<span data-ui="import">Import conversation / 导入会话</span></button>
+    <button class="ghost" id="btnMemory">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span data-ui="memory">Memory and files</span></button>
+    <button class="ghost" id="btnImport">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>
+      <span data-ui="import">Import conversation</span></button>
     <input id="bundleInput" type="file" accept=".gz,.perfumer.json.gz" hidden>
-    <button class="ghost" id="btnArchives">▤&ensp;Archived conversations</button>
-    <button class="ghost" id="btnShow">★&ensp;<span data-ui="showcase">Showcase — GeSi</span></button>
-    <button class="ghost" id="btnDemo">▶&ensp;<span data-ui="demo">Run live demo</span></button>
-    <button class="ghost" id="btnCfg">⚙&ensp;<span data-ui="settings">Settings / 设置</span></button>
-    <div class="llmstat" id="llmStat"><span class="dot"></span><span id="llmStatTxt">model</span></div>
+    <button class="ghost" id="btnArchives">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+      <span id="btnArchivesLabel">Archived conversations</span></button>
+    <button class="ghost" id="btnShow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+      <span data-ui="showcase">Historical example — GeSi</span></button>
+    <button class="ghost" id="btnDemo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 9-14 9V3z"/></svg>
+      <span data-ui="demo">Run live demo</span></button>
+    <button class="ghost" id="btnCfg">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span data-ui="settings">Settings</span></button>
+    <div class="sb-row">
+      <span class="llmstat" id="llmStat" style="padding:0"><span class="dot"></span><span id="llmStatTxt">model</span></span>
+      <span class="theme-switch" id="themeSwitch" role="group" aria-label="Theme">
+        <button type="button" data-theme="auto" data-ui="themeAuto">Auto</button>
+        <button type="button" data-theme="light" data-ui="themeLight">Light</button>
+        <button type="button" data-theme="dark" data-ui="themeDark">Dark</button>
+      </span>
+    </div>
   </div>
 </aside>
 
@@ -338,10 +67,9 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
     </button>
     <span class="hdr-title" id="chatTitle">New conversation</span>
     <span style="flex:1"></span>
-    <button class="ghost" id="contextStat" title="Context settings">Context 16K</button>
-    <button class="ghost" id="panelReopen" hidden title="Show artifacts panel">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
-      <span data-ui="artifacts">artifacts</span></button>
+    <button class="ghost chip" id="contextStat" title="Context settings">Context 16K</button>
+    <button class="ghost chip" id="panelReopen" hidden title="Show results">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span data-ui="artifacts">Results</span></button>
   </header>
   <div id="stage">
     <div id="chatcol">
@@ -349,56 +77,64 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
       <div id="contextNote" role="status" hidden></div>
       <div id="runBar" hidden><span id="runText" role="status"></span><button id="btnReconnect" class="ghost" hidden>Reconnect</button><button id="btnStop" hidden>Stop</button></div>
       <div id="inputrow">
-        <button id="btnAttach" class="attach" title="Attach a structure file (JSON, CIF, POSCAR, xyz) — or drag &amp; drop onto the chat">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-        </button>
-        <textarea id="inp" placeholder="Ask about a material…"></textarea>
-        <button id="btnSend"><span data-ui="send">Send</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M12 5l7 7-7 7"/></svg>
-        </button>
+        <div class="composer">
+          <button id="btnAttach" class="attach" title="Attach a structure file (JSON, CIF, POSCAR, xyz) — or drag &amp; drop onto the chat">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          </button>
+          <textarea id="inp" placeholder="Ask about a material…" rows="1"></textarea>
+          <button id="btnSend"><span data-ui="send">Send</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M12 5l7 7-7 7"/></svg>
+          </button>
+        </div>
       </div>
+      <div class="composer-hint" data-ui="composerHint">Enter to send · Shift+Enter for a new line · drop a structure file to upload</div>
       <input type="file" id="fileInput" hidden accept=".json,.cif,.xyz,.vasp,.poscar,.xsf,.txt">
     </div>
     <div id="rescol">
-      <div id="artabs">
-        <div class="atab on" data-pane="p-band">
+      <div id="artabs" role="tablist">
+        <button type="button" class="atab on" role="tab" aria-selected="true" data-pane="p-band">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17c2-6 4-9 6-9s3 8 5 8 3-5 5-9"/></svg>
-          <span data-ui="bandTab">Band structure</span></div>
-        <div class="atab" data-pane="p-struct">
+          <span data-ui="bandTab">Band structure</span></button>
+        <button type="button" class="atab" role="tab" aria-selected="false" data-pane="p-struct">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5zM3 7l9 5 9-5M12 12v10"/></svg>
-          <span data-ui="structureTab">Crystal structure</span></div>
-        <div class="atab" data-pane="p-relax">
+          <span data-ui="structureTab">Crystal structure</span></button>
+        <button type="button" class="atab" role="tab" aria-selected="false" data-pane="p-relax">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20c8 0 10-16 18-16M3 20h4"/></svg>
-          <span data-ui="relaxTab">Relaxation</span></div>
-        <div class="atab" data-pane="p-motion"><span id="motion-tab-title">Atomic displacement</span></div>
-        <div class="atab" data-pane="p-json">
+          <span data-ui="relaxTab">Relaxation</span></button>
+        <button type="button" class="atab" role="tab" aria-selected="false" data-pane="p-motion">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="8" r="2"/><path d="M9 12h7M14 9l2 3-2 3"/></svg>
+          <span id="motion-tab-title">Atomic displacement</span></button>
+        <button type="button" class="atab" role="tab" aria-selected="false" data-pane="p-json">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2"/></svg>
-          <span data-ui="dataTab">Data</span></div>
+          <span data-ui="dataTab">Raw data</span></button>
         <span class="spacer"></span>
-        <button class="iconbtn" id="panelClose" title="Hide artifacts panel">
+        <button class="iconbtn" id="panelClose" title="Hide results">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
-      <div class="pane on" id="p-band">
-        <div class="subtitle" data-ui="bandHelp">Predicted electron energies (eV) along the k-path. Hover for exact values. Green dash = valence-band max, orange dash = conduction-band min, blue ticks = segment breaks.</div>
+      <div class="pane on" id="p-band" role="tabpanel">
+        <div class="subtitle" data-ui="bandHelp">Predicted electron energies (eV) along the k-path. Hover for exact values.</div>
+        <div id="band-stats" class="stat-row"></div>
         <div class="band-controls"><label><input type="checkbox" id="bandSmoothing" checked> <span data-ui="smoothing">Smooth curve connections</span></label></div>
         <div class="subtitle" id="band-display-note"></div>
         <div id="bandswrap"><div class="chart" id="bandchart"><div class="pane-empty">Band structure predictions appear here once the agent runs the band tool.</div></div></div>
+        <div id="band-legend" class="legend"></div>
       </div>
-      <div class="pane" id="p-struct">
+      <div class="pane" id="p-struct" role="tabpanel">
         <div class="subtitle" data-ui="structureHelp">The crystal structure — drag to rotate, scroll to zoom. Colours follow the CPK convention.</div>
         <div id="struct3d">
           <div class="vtools"><button id="btnResetView">reset view</button></div>
           <div class="tip">drag to rotate · scroll to zoom</div>
         </div>
+        <div id="struct-legend" class="legend"></div>
         <div id="structtable"></div>
       </div>
-      <div class="pane" id="p-relax">
+      <div class="pane" id="p-relax" role="tabpanel">
         <div class="subtitle" data-ui="relaxHelp">Recorded energy changes: <b style="color:#2F6FEB">MACE / FIRE</b> and <b style="color:#2E7D46">Quantum ESPRESSO / PBE</b>. Each phase uses its own starting energy as zero; absolute ML and DFT energies are not comparable.</div>
         <div id="relaxwrap"><div class="chart" id="relaxchart"><div class="pane-empty">Relaxation energy curves appear here once the agent relaxes a structure.</div></div></div>
         <div id="relaxinfo"></div>
       </div>
-      <div class="pane" id="p-motion">
+      <div class="pane" id="p-motion" role="tabpanel">
         <div id="motion-description" class="subtitle"></div>
         <div id="motion-empty"></div>
         <div id="motion-content" hidden>
@@ -419,67 +155,111 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
           <div id="motion-table-wrap"><table id="motion-table"><thead id="motion-table-head"></thead><tbody id="motion-table-body"></tbody></table></div>
         </div>
       </div>
-      <div class="pane" id="p-json"><div id="jsonview">Tool outputs land here.</div></div>
+      <div class="pane" id="p-json" role="tabpanel">
+        <div class="pane-tools">
+          <button type="button" class="outline" id="jsonCopy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span data-ui="rawCopy">Copy</span></button>
+          <button type="button" class="outline" id="jsonDownload"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg><span data-ui="rawDownload">Download JSON</span></button>
+          <span class="pane-meta" id="jsonMeta"></span>
+        </div>
+        <div id="jsonview">Tool outputs land here.</div>
+      </div>
     </div>
   </div>
 </div>
 
-<div id="modal"><div class="card">
-  <h3 data-ui="settings">Settings</h3>
-  <div class="sub" data-ui="settingsHelp">Pick the model served by this server, or any OpenAI-compatible /chat/completions endpoint.</div>
-  <label for="cf_ui_language" data-ui="uiLanguage">Interface language</label>
-  <select id="cf_ui_language"><option value="en" data-ui="english">English</option><option value="zh" data-ui="chinese">Chinese</option></select>
-  <label><input id="cf_band_smoothing" type="checkbox" checked> <span data-ui="smoothing">Smooth curve connections</span></label>
-  <div class="sub" data-ui="smoothingHelp"></div>
-  <button id="cfBuiltin">
-    <span class="bt-name" data-ui="builtin">Local model</span>
-    <span class="bt-meta" id="cfBtMeta">Qwen3.8-27B Q4_K_M</span>
-  </button>
-  <button class="ghost" id="cfEndpointToggle" style="font-size:12px;margin-top:8px">改用自定义接口</button>
-  <div id="cfCustom">
-    <label data-ui="baseURL">Base URL</label><input id="cf_base" placeholder="https://api.openai.com/v1">
-    <label data-ui="apiKey">API key</label><input id="cf_key" type="password" placeholder="sk-...">
-    <label data-ui="model">Model</label><input id="cf_model" placeholder="gpt-4o-mini / deepseek-chat / qwen3-32b …">
-    <label for="cf_token_field" data-ui="tokenField">输出上限参数（按接口要求选择）</label><select id="cf_token_field"><option value="max_tokens">max_tokens</option><option value="max_completion_tokens">max_completion_tokens</option></select>
-    <label><input id="cf_usage" type="checkbox" checked><span data-ui="usage">请求流式用量；接口不支持时关闭</span></label>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="card">
+  <div class="dlg-head">
+    <h3 id="modalTitle" data-ui="settings">Settings</h3>
+    <button class="iconbtn" id="modalClose" title="Close">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
   </div>
-  <label for="cf_context" data-ui="context">上下文长度（tokens）</label>
-  <select id="cf_context">
-    <option value="16384" data-ui="default16">16K · 16,384（默认）</option>
-    <option value="24576">24K · 24,576</option>
-    <option value="32768">32K · 32,768</option>
-    <option value="65536">64K · 65,536</option>
-    <option value="131072">128K · 131,072</option>
-    <option value="262144">256K · 262,144</option>
-  </select>
-  <div class="sub" data-ui="contextHelp" style="margin:8px 0">本机默认 16K，较长对话可试 32K。更大的上下文增加内存占用和等待时间；128K 已通过短对话验证，接近满容量的长对话尚未验收。保存后从下一轮对话生效。</div>
-  <div id="cf_runtime" role="status"></div>
-  <label for="cf_output" data-ui="output">单次回答上限（包含在上下文预算内）</label>
-  <select id="cf_output">
-    <option value="512">512</option><option value="1024">1,024</option>
-    <option value="2048" data-ui="defaultOutput">2,048 tokens（默认）</option><option value="4096">4,096</option>
-    <option value="6144">6,144</option><option value="8192" data-ui="largeOutput">8,192 tokens（需更大上下文）</option>
-  </select>
-  <label style="font-family:var(--sans);font-size:13px"><input id="cf_compact" type="checkbox" checked><span data-ui="compact">接近容量时自动整理较早对话</span></label>
-  <label style="font-family:var(--sans);font-size:13px"><input id="cf_memory" type="checkbox" checked><span data-ui="persistentMemory">使用应用保存的会话记忆（所有兼容模型）</span></label>
-  <div class="sub" data-ui="memoryHelp" style="margin:8px 0">模型会收到有限的历史摘要及近期完整回合；完整聊天记录和计算文件仍保留。当前请求与工具结果本身过大时会提示调整设置。</div>
-  <label for="cf_steps" data-ui="steps">AI relax 优化步数（1–500）</label>
-  <input id="cf_steps" type="number" min="1" max="500" step="1" value="100">
-  <label for="cf_mode" data-ui="mode">执行方式</label>
-  <select id="cf_mode" style="width:100%;padding:10px;margin-top:6px">
-    <option value="fixed" data-ui="fixed">固定步数：提前收敛也完成全部优化步</option>
-    <option value="budget" data-ui="budget">最多步数：达到收敛条件即可提前结束</option>
-  </select>
-  <div class="sub" data-ui="relaxSettingsHelp" style="margin-top:10px">完成 AI 优化后运行真实 QE relax；最终结果在计算结束后输出。此设置从下一次计算生效。</div>
-  <div id="cf_error" role="alert" style="color:#b42318"></div>
-  <div class="row"><button id="cfCancel" class="ghost" style="border:1px solid var(--line2)" data-ui="cancel">Cancel</button><button id="cfSave" data-ui="save">Save</button></div>
+  <div class="dlg-body">
+    <fieldset class="cf-section">
+      <legend data-ui="secInterface">Interface</legend>
+      <div class="cf-grid">
+        <div>
+          <label for="cf_ui_language" data-ui="uiLanguage">Interface language</label>
+          <select id="cf_ui_language"><option value="en" data-ui="english">English</option><option value="zh" data-ui="chinese">Chinese</option></select>
+        </div>
+      </div>
+      <label class="cf-check"><input id="cf_band_smoothing" type="checkbox" checked><span><span data-ui="smoothing">Smooth curve connections</span><div class="sub" data-ui="smoothingHelp"></div></span></label>
+    </fieldset>
+    <fieldset class="cf-section">
+      <legend data-ui="secModel">Model</legend>
+      <div class="sub" data-ui="settingsHelp">Pick the model served by this server, or any OpenAI-compatible /chat/completions endpoint.</div>
+      <button id="cfBuiltin">
+        <span class="bt-name" data-ui="builtin">Local model</span>
+        <span class="bt-meta" id="cfBtMeta">Qwen3.8-27B Q4_K_M</span>
+      </button>
+      <button class="outline" id="cfEndpointToggle">Use a custom endpoint</button>
+      <div id="cfCustom">
+        <label for="cf_base" data-ui="baseURL">Base URL</label><input id="cf_base" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
+        <div class="cf-grid">
+          <div><label for="cf_model" data-ui="model">Model</label><input id="cf_model" placeholder="gpt-4o-mini / deepseek-chat / qwen3-32b …" autocomplete="off" spellcheck="false"></div>
+          <div><label for="cf_key" data-ui="apiKey">API key</label><input id="cf_key" type="password" placeholder="sk-..." autocomplete="off"></div>
+        </div>
+        <label for="cf_token_field" data-ui="tokenField">Output limit parameter</label><select id="cf_token_field"><option value="max_tokens">max_tokens</option><option value="max_completion_tokens">max_completion_tokens</option></select>
+        <label class="cf-check"><input id="cf_usage" type="checkbox" checked><span data-ui="usage">Request streaming usage; disable if the endpoint does not support it</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="cf-section">
+      <legend data-ui="secContext">Context and memory</legend>
+      <div class="cf-grid">
+        <div>
+          <label for="cf_context" data-ui="context">Context length (tokens)</label>
+          <select id="cf_context">
+            <option value="16384" data-ui="default16">16K · 16,384 (default)</option>
+            <option value="24576">24K · 24,576</option>
+            <option value="32768">32K · 32,768</option>
+            <option value="65536">64K · 65,536</option>
+            <option value="131072">128K · 131,072</option>
+            <option value="262144">256K · 262,144</option>
+          </select>
+        </div>
+        <div>
+          <label for="cf_output" data-ui="output">Response limit</label>
+          <select id="cf_output">
+            <option value="512">512</option><option value="1024">1,024</option>
+            <option value="2048" data-ui="defaultOutput">2,048 (default)</option><option value="4096">4,096</option>
+            <option value="6144">6,144</option><option value="8192" data-ui="largeOutput">8,192 (requires a larger context)</option>
+          </select>
+        </div>
+      </div>
+      <div class="sub" data-ui="contextHelp"></div>
+      <div id="cf_runtime" role="status"></div>
+      <label class="cf-check"><input id="cf_compact" type="checkbox" checked><span data-ui="compact">Automatically condense earlier turns near the context limit</span></label>
+      <label class="cf-check"><input id="cf_memory" type="checkbox" checked><span><span data-ui="persistentMemory">Use application conversation memory with compatible models</span><div class="sub" data-ui="memoryHelp"></div></span></label>
+    </fieldset>
+    <fieldset class="cf-section">
+      <legend data-ui="secCalc">Calculation</legend>
+      <div class="cf-grid">
+        <div>
+          <label for="cf_steps" data-ui="steps">Perfumer relax model optimization steps (1–500)</label>
+          <input id="cf_steps" type="number" min="1" max="500" step="1" value="100">
+        </div>
+        <div>
+          <label for="cf_mode" data-ui="mode">Execution mode</label>
+          <select id="cf_mode">
+            <option value="fixed" data-ui="fixed">Fixed steps: complete every step even after convergence</option>
+            <option value="budget" data-ui="budget">Step budget: stop early after convergence</option>
+          </select>
+        </div>
+      </div>
+      <div class="sub" data-ui="relaxSettingsHelp"></div>
+    </fieldset>
+  </div>
+  <div class="dlg-foot">
+    <div id="cf_error" role="alert"></div>
+    <button id="cfCancel" class="outline" data-ui="cancel">Cancel</button><button id="cfSave" data-ui="save">Save</button>
+  </div>
 </div></div>
 <div id="memoryModal" role="dialog" aria-modal="true" aria-labelledby="memoryTitle"><div class="card">
   <h3 id="memoryTitle"></h3><p class="sub" id="memoryHelp"></p>
   <label><input id="memoryEnabled" type="checkbox"> <span id="memoryEnabledLabel"></span></label>
-  <label for="memoryNotes" id="memoryNotesLabel" style="display:block;margin-top:12px"></label>
+  <label for="memoryNotes" id="memoryNotesLabel" style="display:block;margin-top:14px"></label>
   <textarea id="memoryNotes" maxlength="6000"></textarea>
-  <div class="actions"><button id="memorySave"></button><button id="memoryExport" class="ghost"></button><button id="memoryClose" class="ghost"></button></div>
+  <div class="actions"><button id="memorySave"></button><button id="memoryExport" class="outline"></button><button id="memoryClose" class="ghost"></button></div>
   <p id="memoryError" role="alert" style="color:var(--err)"></p>
   <h4 id="memoryPreviewLabel"></h4><pre id="memoryPreview"></pre>
   <label for="memoryQuery" id="memoryQueryLabel"></label><div class="actions"><input id="memoryQuery" type="text" style="flex:1;width:auto"><button id="memorySearch"></button></div>
@@ -490,7 +270,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <p id="deleteSessionTitle"></p>
   <p id="deleteWarning" data-ui="deleteWarning">This permanently deletes the conversation, its memory, uploaded files and calculation results. This cannot be undone.</p>
   <p id="deleteError" role="alert" aria-live="polite"></p>
-  <div class="actions"><button id="deleteCancel" class="ghost" data-ui="cancel" type="button">Cancel</button><button id="deleteConfirm" data-ui="permanentDelete" type="button">Permanently delete</button></div>
+  <div class="actions"><button id="deleteCancel" class="outline" data-ui="cancel" type="button">Cancel</button><button id="deleteConfirm" data-ui="permanentDelete" type="button">Permanently delete</button></div>
 </div></div>
 <script>/*__SHOWCASE__*/</script>
 <script>
@@ -522,6 +302,24 @@ marked.setOptions({gfm:true,breaks:true});
 function md(t){ return DOMPurify.sanitize(marked.parse(t||"")); }
 
 /* ---------- stage / layout: chat-only -> chat+artifacts ---------- */
+function isNarrow(){ try{ return !!window.matchMedia?.('(max-width: 900px)').matches; }catch{ return false; } }
+function isDark(){
+  try{ const t=document.documentElement?.getAttribute?.('data-theme'); if(t==='dark')return true; if(t==='light')return false;
+    return !!window.matchMedia?.('(prefers-color-scheme: dark)').matches; }catch{ return false; }
+}
+function themeColor(name,fallback){ try{ return getComputedStyle(document.documentElement).getPropertyValue(name).trim()||fallback; }catch{ return fallback; } }
+let themeMode='auto'; try{ themeMode=localStorage.getItem('perfumer.theme')||'auto'; }catch{}
+function applyTheme(mode,redraw=true){
+  themeMode=mode==='light'||mode==='dark'?mode:'auto';
+  const root=document.documentElement;
+  if(root?.setAttribute){ if(themeMode==='auto') root.removeAttribute?.('data-theme'); else root.setAttribute('data-theme',themeMode); }
+  try{ if(themeMode==='auto') localStorage.removeItem('perfumer.theme'); else localStorage.setItem('perfumer.theme',themeMode); }catch{}
+  document.querySelectorAll('#themeSwitch button').forEach(b=>b.classList.toggle('on',(b.dataset.theme||'auto')===themeMode));
+  if(redraw){ if(lastBand)drawBand(lastBand); if(lastRelax)drawRelax(lastRelax); if(lastStruct)drawStruct3D(lastStruct); }
+}
+$('#themeSwitch').onclick=e=>{ const b=e?.target?.closest?.('button'); if(b) applyTheme(b.dataset.theme||'auto'); };
+try{ window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change',()=>{ if(themeMode==='auto') applyTheme('auto'); }); }catch{}
+$('#scrim').onclick=()=>document.body.classList.add('sb-closed');
 function hasArtifactsNow(){ return !!(lastBand||lastRelax||lastStruct); }
 function openArtifacts(){
   document.body.classList.add("artifacts-on");
@@ -573,10 +371,12 @@ function addUser(text){ const d=document.createElement("div"); d.className="msg 
   const b=document.createElement("div"); b.className="body"; b.textContent=text;
   d.appendChild(b); msgs.appendChild(d); msgs.scrollTop=msgs.scrollHeight; return d; }
 function addAgent(){ const follow=nearLatest(); const d=document.createElement("div"); d.className="msg agent";
-  d.innerHTML=`<div class="ava">P</div><div class="col"><div class="who">PERFUMER</div><div class="body md"></div></div>`;
+  d.innerHTML=`<div class="ava" aria-label="Perfumer">P</div><div class="col"><div class="body md"></div></div>`;
   msgs.appendChild(d); followLatest(follow); return d; }
 function setAgent(el,text){ const follow=nearLatest(); el.querySelector(".body").innerHTML=md(text); window.PerfumerUI?.brandAssistant(el.querySelector(".body")); followLatest(follow); }
 function stopStream(el){ el?.querySelector(".body")?.classList.remove("streaming"); }
+function dropEmptyAgent(){ if(agentEl&&!String(agentAcc||'').trim()) agentEl.remove?.(); }
+function autosize(){ const el=$('#inp'); el.style.height='auto'; el.style.height=Math.min(Number(el.scrollHeight)||38,220)+'px'; }
 function addStatus(text){ const follow=nearLatest(); const d=document.createElement("div"); d.className="status"; d.textContent=text;
   msgs.appendChild(d); followLatest(follow); return d; }
 
@@ -623,10 +423,13 @@ function prettyName(n){ if(n==='runtime')return ui('运行日志','Run log'); if
   n==="write"?"Wrote a file":n==="edit"?"Edited a file":n; }
 
 /* ---------- tabs ---------- */
+document.querySelectorAll(".atab").forEach((t,index,tabs)=>{ t.onkeydown=e=>{
+  if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return; e.preventDefault();
+  const next=tabs[(index+(e.key==='ArrowRight'?1:tabs.length-1))%tabs.length]; next.focus?.(); next.click(); }; });
 document.querySelectorAll(".atab").forEach(t=>t.onclick=()=>{
-  document.querySelectorAll(".atab").forEach(x=>x.classList.remove("on"));
+  document.querySelectorAll(".atab").forEach(x=>{ x.classList.remove("on"); x.setAttribute('aria-selected','false'); });
   document.querySelectorAll(".pane").forEach(x=>x.classList.remove("on"));
-  t.classList.add("on"); $("#"+t.dataset.pane).classList.add("on");
+  t.classList.add("on"); t.setAttribute('aria-selected','true'); $("#"+t.dataset.pane).classList.add("on");
   if(t.dataset.pane==="p-band"&&lastBand) drawBand(lastBand);
   if(t.dataset.pane==="p-relax"&&lastRelax) drawRelax(lastRelax);
   if(t.dataset.pane==="p-struct"&&lastStruct) drawStruct3D(lastStruct);
@@ -654,6 +457,25 @@ function drawBand(res){
   const geometry=source.toLowerCase()==='qe-relaxed'?ui('Quantum ESPRESSO 弛豫结构','Geometry relaxed with Quantum ESPRESSO'):
     source.includes('unrelaxed')?ui('未经弛豫结构','Unrelaxed geometry'):ui('历史或未经验证结构','Historical or unverified geometry');
   $('#p-band .subtitle').textContent=ui(`Perfumer band model · ${geometry} · 不含显式 SOC。能量单位 eV，当前结果的路径距离单位 Å⁻¹。`,`Perfumer band model · ${geometry} · no explicit SOC. Energies in eV; current path distances in Å⁻¹.`);
+  const analysis=res.analysis||{};
+  const metallic=analysis.is_metallic_by_prediction===true||res.convention==='fermi'&&Number.isFinite(analysis.n_bands_crossing_fermi)&&analysis.n_bands_crossing_fermi>0;
+  const fmtEv=v=>Number.isFinite(v)?Number(v).toFixed(3)+' eV':'—';
+  const stats=[];
+  if(metallic) stats.push([ui('金属性','Metallic'),ui('是（预测）','Yes (predicted)'),'warn']);
+  else if(Number.isFinite(analysis.band_gap_ev)) stats.push([ui('预测带隙','Predicted gap'),fmtEv(analysis.band_gap_ev),'ok']);
+  if(Number.isFinite(analysis.vbm_ev)) stats.push(['VBM',fmtEv(analysis.vbm_ev),'']);
+  if(Number.isFinite(analysis.cbm_ev)) stats.push(['CBM',fmtEv(analysis.cbm_ev),'']);
+  stats.push([ui('能带数','Bands'),String(B),'']);
+  stats.push([ui('k 点数','k-points'),String(S.length),'']);
+  if(res.convention) stats.push([ui('参考约定','Reference'),res.convention==='fermi'?ui('费米能级','Fermi level'):ui('价带顶','Valence-band max'),'']);
+  $('#band-stats').innerHTML=stats.map(([k,v,c])=>`<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
+  const okColor=themeColor('--ok','#2E7D46'), warnColor=themeColor('--warn','#B45309'), axisColor=themeColor('--chart-axis','#C9C2B4');
+  const legendItems=[];
+  if(Number.isFinite(analysis.vbm_ev)) legendItems.push(`<span style="color:${okColor}"><i class="line"></i>VBM</span>`);
+  if(Number.isFinite(analysis.cbm_ev)) legendItems.push(`<span style="color:${warnColor}"><i class="line"></i>CBM</span>`);
+  if((res.segment_breaks||[]).length) legendItems.push(`<span style="color:${themeColor('--dim','#8B857A')}"><i class="line" style="border-top-style:solid"></i>${ui('路径断点','Path break')}</span>`);
+  $('#band-legend').innerHTML=legendItems.join('');
+  const dark=isDark(), textColor=themeColor('--chart-text','#8B857A');
   const X=res.kpath_x, xmax=Math.max(...X)||1;
   const plotX=display.curveX?.length?display.curveX:X;
   const plotValues=display.curveValues?.length?display.curveValues:S;
@@ -668,17 +490,20 @@ function drawBand(res){
       data.push([plotX[k], plotValues[k][b], originalPoints.get(k)??-1]);
     }
     series.push({ name:ui('能带 ','Band ')+b, type:"line", showSymbol:plotValues.length===1,smooth:false,connectNulls:false,encode:{x:0,y:1},
-      lineStyle:{width:1.7,color:`hsl(${214+b*9}, 68%, 46%)`},
-      itemStyle:{color:`hsl(${214+b*9}, 68%, 46%)`},
+      lineStyle:{width:1.7,color:`hsl(${214+b*9}, ${dark?62:68}%, ${dark?64:46}%)`},
+      itemStyle:{color:`hsl(${214+b*9}, ${dark?62:68}%, ${dark?64:46}%)`},
       data });
   }
   const markLines=(res.segment_breaks||[]).map(i=>({xAxis:X[i]}));
+  const referenceLines=[];
+  if(Number.isFinite(analysis.vbm_ev)) referenceLines.push({yAxis:analysis.vbm_ev,name:'VBM',lineStyle:{color:okColor,type:'dashed',width:1.2},label:{show:false}});
+  if(Number.isFinite(analysis.cbm_ev)) referenceLines.push({yAxis:analysis.cbm_ev,name:'CBM',lineStyle:{color:warnColor,type:'dashed',width:1.2},label:{show:false}});
   const chartDom=$("#bandchart");
   if(_bandChart){ _bandChart.dispose(); _bandChart=null; }
   chartDom.innerHTML="";
   _bandChart=echarts.init(chartDom,null,{useDirtyRect:false});
   _bandChart.setOption({
-    animation:false, backgroundColor:"transparent",
+    animation:false, backgroundColor:"transparent", textStyle:{color:textColor,fontFamily:themeColor('--sans','system-ui')},
     grid:{left:62,right:22,top:24,bottom:52},
     tooltip:{trigger:"axis",
       formatter:params=>{
@@ -689,20 +514,20 @@ function drawBand(res){
         return label+'<br>k = '+Number(points[0].data[0]).toFixed(4)+' Å⁻¹<br>'+points.map(p=>p.marker+p.seriesName+': '+Number(p.data[1]).toPrecision(6)+' eV').join('<br>');
       },
       order:"valueAsc",
-      backgroundColor:"#fff",borderColor:"#E8E6E0",textStyle:{color:"#1B1A16"},
+      backgroundColor:themeColor('--card','#fff'),borderColor:themeColor('--line','#E8E6E0'),textStyle:{color:themeColor('--ink','#1B1A16')},
       extraCssText:"box-shadow:0 6px 18px rgba(27,26,22,.10);border-radius:10px"},
     xAxis:{type:"value",min:0,max:xmax,axisLabel:{show:false},splitLine:{show:false},
-      axisLine:{show:true,lineStyle:{color:"#C9C2B4"}}},
-    yAxis:{type:"value",name:"E (eV)",nameTextStyle:{color:"#8B857A"},
-      splitLine:{lineStyle:{color:"#EBE9E2"}},axisLabel:{color:"#8B857A"}},
-    series:series.map(sr=>({...sr,
-      markLine:{symbol:"none",silent:true,lineStyle:{color:"#C9C2B4",type:"solid"},
-        label:{show:false},data:markLines}})),
+      axisLine:{show:true,lineStyle:{color:axisColor}}},
+    yAxis:{type:"value",name:"E (eV)",nameTextStyle:{color:textColor},
+      splitLine:{lineStyle:{color:themeColor('--chart-grid','#EBE9E2')}},axisLabel:{color:textColor},axisLine:{lineStyle:{color:axisColor}}},
+    series:series.map((sr,index)=>({...sr,
+      markLine:{symbol:"none",silent:true,lineStyle:{color:axisColor,type:"solid"},
+        label:{show:false},data:index===0?[...markLines,...referenceLines]:markLines}})),
   });
   const wrap=$("#bandswrap");
   let lbl=wrap.querySelector("#hslabels");
   if(!lbl){ lbl=document.createElement("div"); lbl.id="hslabels";
-    lbl.style.cssText="font-family:ui-monospace,monospace;font-size:11.5px;color:#8B857A;padding:2px 12px;display:flex;position:relative;height:22px";
+    lbl.style.cssText="font-family:ui-monospace,monospace;font-size:11.5px;color:var(--chart-text);padding:2px 12px;display:flex;position:relative;height:22px";
     wrap.appendChild(lbl); }
   positionHsLabels(res);
 }
@@ -728,15 +553,27 @@ function drawStruct3D(st){
   host.querySelector('#btnResetView').textContent=ui('重置视角','Reset view');
   host.querySelector('.tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
   host.querySelector("#btnResetView").onclick=()=>drawStruct3D(lastStruct);
-  const viewer=$3Dmol.createViewer(host,{backgroundColor:"rgba(0,0,0,0)"});
+  const viewer=$3Dmol.createViewer(host,{backgroundColor:themeColor('--viewer-bg','#F8F7F3')});
   viewer.addModel(xyzString(st),"xyz");
   viewer.setStyle({},{sphere:{scale:.32},stick:{radius:.14}});
   viewer.zoomTo(); viewer.render(); viewer.zoom(1.4);
   _mol=viewer;
+  const palette=window.$3Dmol?.elementColors?.defaultColors||{}, counts=new Map();
+  st.sites.forEach(site=>counts.set(site.element,(counts.get(site.element)||0)+1));
+  $('#struct-legend').innerHTML=[...counts].map(([element,count])=>{
+    const value=palette[element]; const color=Number.isFinite(value)?'#'+value.toString(16).padStart(6,'0'):'#C8C8C8';
+    return `<span><i style="background:${color}"></i>${element} × ${count}</span>`; }).join('');
 }
-function updateStructTable(st){
-  $("#structtable").textContent=`${st.formula||st.name||""} — ${st.sites.length} `+ui('个原子 · 晶格 ','atoms · lattice ')+
-    st.lattice.map(r=>r.map(v=>+v.toFixed(3)).join(", ")).join(" | ");
+let lastStructExtra=null;
+function updateStructTable(st,extra){
+  if(extra!==undefined) lastStructExtra=extra;
+  const esc=value=>String(value).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
+  const vec=r=>r.map(v=>Number(v).toFixed(3)).join(', ');
+  const len=r=>Math.hypot(...r.map(Number)).toFixed(3);
+  const rows=[[ui('化学式','Formula'),esc(st.formula||st.name||'—')],[ui('原子数','Atoms'),String(st.sites.length)]];
+  if(Number.isFinite(lastStructExtra?.layers)) rows.push([ui('完整原子层','Bonded layers'),String(lastStructExtra.layers)]);
+  st.lattice.forEach((r,i)=>rows.push([ui(`晶格 ${'abc'[i]}`,`Lattice ${'abc'[i]}`),`<code>${vec(r)}</code> · ${len(r)} Å`]));
+  $("#structtable").innerHTML='<table>'+rows.map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')+'</table>';
 }
 
 /* ---------- relax chart (ECharts): AI phase (blue) + refinement (green) ---------- */
@@ -758,8 +595,9 @@ function drawRelax(res){
   if(series.length){
     _relaxChart=echarts.init(dom,null,{useDirtyRect:false});
     _relaxChart.setOption({
-      animation:false,legend:{top:3},grid:{left:72,right:24,top:45,bottom:48},
-      tooltip:{trigger:"axis",valueFormatter:v=>Number(v).toFixed(6)+" eV"},
+      animation:false,legend:{top:3,textStyle:{color:themeColor('--ink2','#4A473F')}},grid:{left:72,right:24,top:45,bottom:48},
+      textStyle:{color:themeColor('--chart-text','#8B857A'),fontFamily:themeColor('--sans','system-ui')},
+      tooltip:{trigger:"axis",valueFormatter:v=>Number(v).toFixed(6)+" eV",backgroundColor:themeColor('--card','#fff'),borderColor:themeColor('--line','#E8E6E0'),textStyle:{color:themeColor('--ink','#1B1A16')}},
       xAxis:{type:"value",name:ui('记录的优化步 / 能量评估','Recorded step / energy evaluation'),nameLocation:"middle",nameGap:28},
       yAxis:{type:"value",name:"ΔE (eV)",scale:true},series
     });
@@ -775,7 +613,7 @@ function drawRelax(res){
 /* ---------- tool results -> artifacts panel ---------- */
 function handleToolResult(ev){
   const r=ev.result||{};
-  $("#jsonview").textContent=JSON.stringify(r,null,2).slice(0,400000);
+  setRaw(r,ev.name);
   if(ev.name==='inspect_structure'||ev.name==='prepare_structure'){
     lastMotion=undefined; window.perfumerMotionClear?.();
   }
@@ -793,13 +631,12 @@ function handleToolResult(ev){
   }
   if(ev.name==='inspect_structure'||ev.name==='prepare_structure'){
     const st=r.structure||r.input_structure;
-    if(st){ lastStruct=st; drawStruct3D(st); updateStructTable(st); showPane('p-struct'); openArtifacts(); }
     const info=r.inspection||r;
-    if(info.layer_count!==undefined) $("#structtable").textContent+=` · ${info.layer_count} `+ui('个完整原子层','bonded layers');
+    if(st){ lastStruct=st; drawStruct3D(st); updateStructTable(st,{layers:info.layer_count}); showPane('p-struct'); openArtifacts(); }
   }
   if(ev.name==="relax_structure"&&r.trajectory){
     lastRelax=r; drawRelax(r);
-    if(r.relaxed_structure){ lastStruct=r.relaxed_structure; drawStruct3D(r.relaxed_structure); updateStructTable(r.relaxed_structure); }
+    if(r.relaxed_structure){ lastStruct=r.relaxed_structure; drawStruct3D(r.relaxed_structure); updateStructTable(r.relaxed_structure,null); }
     showPane("p-relax"); openArtifacts();
   }
   if(ev.name==='relax_structure'&&r.atomic_motion?.available&&!r.trajectory){
@@ -807,11 +644,30 @@ function handleToolResult(ev){
   }
   if(ev.name==="predict_band_structure"&&r.eigenvalues_ev){
     lastBand=r; drawBand(r);
-    if(r.input_structure){ lastStruct=r.input_structure; drawStruct3D(r.input_structure); updateStructTable(r.input_structure); }
+    if(r.input_structure){ lastStruct=r.input_structure; drawStruct3D(r.input_structure); updateStructTable(r.input_structure,null); }
     showPane("p-band"); openArtifacts();
   }
 }
 
+let lastRaw=null;
+function setRaw(value,name){
+  lastRaw={value,name:name||'result'};
+  const text=JSON.stringify(value,null,2);
+  $("#jsonview").textContent=text.slice(0,400000);
+  $('#jsonMeta').textContent=(name?name+' · ':'')+(text.length>400000?ui('已截断显示，下载获取完整数据 · ','truncated view, download for the full record · '):'')+(text.length/1024).toFixed(1)+' KB';
+}
+$('#jsonCopy').onclick=async()=>{
+  const text=$('#jsonview').textContent||'', label=$('#jsonCopy').querySelector('span');
+  try{ await navigator.clipboard.writeText(text); label.textContent=ui('已复制','Copied'); }
+  catch{ label.textContent=ui('无法复制','Copy failed'); }
+  setTimeout(()=>{ label.textContent=ui('复制','Copy'); },1400);
+};
+$('#jsonDownload').onclick=()=>{
+  const text=lastRaw?JSON.stringify(lastRaw.value,null,2):$('#jsonview').textContent||'';
+  const blob=new Blob([text],{type:'application/json'}), url=URL.createObjectURL(blob), link=document.createElement('a');
+  link.href=url; link.download=(lastRaw?.name||'perfumer-result')+'.json'; document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+};
 /* ---------- event stream handling ---------- */
 let agentEl=null, agentAcc="";
 function handleEvent(ev){
@@ -834,7 +690,7 @@ function handleEvent(ev){
     agentAcc+=ev.text; setAgent(agentEl,agentAcc);
     agentEl.querySelector(".body").classList.add("streaming");
   } else if(ev.type==="tool_call"){
-    stopStream(agentEl); agentEl=null; agentAcc="";
+    stopStream(agentEl); dropEmptyAgent(); agentEl=null; agentAcc="";
     addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments);
   } else if(ev.type==="tool_result"){
     const row=openTools[ev.name];if(row)row.toolResult=ev;
@@ -849,7 +705,7 @@ function handleEvent(ev){
   } else if(ev.type==="done"){
     if(ev.run) updateRun(ev.run);
     if(looseLog){looseLog.logState='recorded';looseLog.querySelector('.stepline').classList.remove('working');looseLog.querySelector('.tsum').textContent=ui('已保存运行详情','Recorded run details');looseLog=null;}
-    stopStream(agentEl);
+    stopStream(agentEl); dropEmptyAgent();
     agentEl=null; agentAcc="";
   }
 }
@@ -982,7 +838,9 @@ function clearArtifacts(){
   $('#band-display-note').textContent='';$('#bandSmoothing').disabled=false;$('#bandSmoothing').checked=currentConfig.band_smoothing!==false;
   $("#relaxinfo").textContent="";
   $("#struct3d").innerHTML='<div class="vtools"><button id="btnResetView">reset view</button></div><div class="tip">drag to rotate · scroll to zoom</div>';
-  $("#structtable").innerHTML="";
+  $("#structtable").innerHTML=""; $('#struct-legend').innerHTML=''; lastStructExtra=null;
+  $('#band-stats').innerHTML=''; $('#band-legend').innerHTML='';
+  lastRaw=null; $('#jsonMeta').textContent='';
   $("#jsonview").textContent=ui('原始工具结果将在此显示。','Raw tool results appear here.');
   $('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
   closeArtifactsPanel();
@@ -996,15 +854,18 @@ function newChat(){
   curSession=null; agentEl=null; agentAcc="";
   rememberSelection();
   clearArtifacts();
-  document.body.classList.remove("sb-closed");
+  if(isNarrow()) document.body.classList.add("sb-closed"); else document.body.classList.remove("sb-closed");
   msgs.classList.remove("replay");
   setChatTitle(ui("新对话","New conversation"));
   renderWelcome();
   document.querySelectorAll("#chatlist .srow").forEach(r=>r.classList.remove("on"));
   updateArchiveLabels();
 }
+function modelConfigured(){ const c=currentConfig||{}; return c.builtin?!!c.builtin_available:!!(c.base_url&&c.model); }
 function renderWelcome(){
+  const notice=modelConfigured()?'':`<div class="notice"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>${ui('尚未连接模型。请在设置中填写兼容 OpenAI 的接口地址、模型名称和密钥，或启动本机模型服务。','No model is connected yet. Add an OpenAI-compatible endpoint, model name and API key in Settings, or start the local model service.')}</span><button type="button" class="notice-cfg">${ui('打开设置','Open settings')}</button></div>`;
   msgs.innerHTML=`<div class="empty">
+    ${notice}
     <div class="emark">P</div>
     <div class="eh">${ui('需要计算什么材料？','What can I compute for you?')}</div>
     <div class="ep">${ui('上传晶体结构后，可以制备单层，使用 Perfumer relax model 和 Quantum ESPRESSO 弛豫，再用 Perfumer band model 预测能带。','Upload a crystal structure to prepare a monolayer, relax it with Perfumer relax model and Quantum ESPRESSO, then predict bands with Perfumer band model.')}</div>
@@ -1015,6 +876,7 @@ function renderWelcome(){
     </div></div>`;
   msgs.querySelectorAll(".echip").forEach(b=>b.onclick=()=>{
     $("#inp").value=b.textContent; $("#btnSend").click(); });
+  const cfg=msgs.querySelector('.notice-cfg'); if(cfg) cfg.onclick=()=>$('#btnCfg').click();
 }
 function rel(t){ const s=(Date.now()-t)/1000;
   if(s<60) return "just now"; if(s<3600) return Math.floor(s/60)+" min ago";
@@ -1022,7 +884,7 @@ function rel(t){ const s=(Date.now()-t)/1000;
 function updateArchiveLabels(){
   const zh=uiLanguage==='zh';
   $('#chatListLabel').textContent=showingArchives?(zh?'已归档会话':'Archived conversations'):(zh?'会话':'Conversations');
-  $('#btnArchives').textContent=showingArchives?(zh?'← 返回会话':'← Back to conversations'):(zh?'▤ 已归档会话':'▤ Archived conversations');
+  $('#btnArchivesLabel').textContent=showingArchives?(zh?'← 返回会话':'← Back to conversations'):(zh?'已归档会话':'Archived conversations');
 }
 function refreshSessionRowLanguage(row){
   const session=row.sessionMetadata;if(!session)return;
@@ -1167,6 +1029,7 @@ async function loadSession(id){
   finally { sessionAction=false; syncInteractionState(); }
   curSession=id;
   rememberSelection();
+  if(isNarrow()) document.body.classList.add('sb-closed');
   lastEventSeq=0;
   replyLanguage=s.language||replyLanguage;
   updateContext(s.context||null);
@@ -1196,7 +1059,8 @@ $("#btnSend").onclick=()=>{ if(interactionLocked()) return; const t=$("#inp").va
   if(!curSession){ curSession="s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     agentEl=null; agentAcc=""; msgs.innerHTML="";
     setChatTitle(t); }
-  addUser(t); $("#inp").value=""; send("/api/chat",{session:curSession,message:t}); };
+  addUser(t); $("#inp").value=""; autosize(); send("/api/chat",{session:curSession,message:t}); };
+$("#inp").addEventListener('input',autosize);
 let composing=false;
 $("#inp").addEventListener('compositionstart',()=>{ composing=true; });
 $("#inp").addEventListener('compositionend',()=>{ composing=false; });
@@ -1276,6 +1140,7 @@ function refreshUILanguage(){
   if(lastBand)drawBand(lastBand);else{$('#bandchart .pane-empty').textContent=ui('运行 Perfumer band model 后，能带将在此显示。','Bands appear here after Perfumer band model runs.');}
   if(lastRelax)drawRelax(lastRelax);else{$('#relaxchart .pane-empty').textContent=ui('结构弛豫后，能量曲线将在此显示。','Energy curves appear here after structure relaxation.');}
   if(lastStruct)updateStructTable(lastStruct);
+  if(!curSession&&msgs.querySelector('.notice-cfg'))renderWelcome();
   $('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
   if(!curSession&&msgs.querySelector('.empty')){renderWelcome();setChatTitle(ui('新对话','New conversation'));}
   window.perfumerMotionLanguageChanged?.();window.perfumerMemoryLanguageChanged?.();
@@ -1330,7 +1195,13 @@ function refreshModelLabels(){
 function setBuiltin(on){ $("#cfBuiltin").classList.toggle("on",on);
   $('#cfEndpointToggle').textContent=on?ui('改用自定义接口','Use a custom endpoint'):ui('使用本地模型','Use the local model');
   $("#cfCustom").classList.toggle("off",on); }
-$("#btnCfg").onclick=async()=>{ $('#cf_error').textContent=''; $("#modal").style.display="flex"; try{ await loadConfig(); await refreshRuntime(); }catch{ $('#cf_error').textContent=ui('无法读取设置，请检查本地服务。','Could not load settings. Check the local service.'); } };
+$("#btnCfg").onclick=async()=>{ $('#cf_error').textContent=''; $("#modal").style.display="flex"; $('#cf_ui_language').focus?.(); try{ await loadConfig(); await refreshRuntime(); }catch{ $('#cf_error').textContent=ui('无法读取设置，请检查本地服务。','Could not load settings. Check the local service.'); } };
+function closeSettings(){ if(!$('#cfCancel').disabled) $('#cfCancel').click(); }
+$('#modalClose').onclick=()=>closeSettings();
+$('#modal').onclick=e=>{ if(e?.target===$('#modal')) closeSettings(); };
+$('#modal').addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); closeSettings(); } });
+$('#memoryModal').onclick=e=>{ if(e?.target===$('#memoryModal')) $('#memoryClose').click(); };
+$('#memoryModal').addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('#memoryNotes').disabled){ e.preventDefault(); e.stopPropagation(); $('#memoryClose').click(); } });
 $('#contextStat').onclick=()=>$('#btnCfg').click();
 $("#cfCancel").onclick=()=>{uiLanguage=currentConfig.ui_language;refreshUILanguage();$("#modal").style.display="none";};
 $("#cf_ui_language").onchange=()=>{uiLanguage=$("#cf_ui_language").value==='zh'?'zh':'en';refreshUILanguage();refreshRuntime();};
@@ -1356,6 +1227,8 @@ $("#cfSave").onclick=async()=>{ const builtin=$("#cfBuiltin").classList.contains
 let storedSession=null; try{storedSession=localStorage.getItem('perfumer.session');}catch{}
 (async()=>{
   if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  applyTheme(themeMode,false);
+  if(isNarrow()) document.body.classList.add('sb-closed');
   await loadConfig().catch(()=>addStatus(ui('无法读取模型设置。','Unable to load model settings.')));
   refreshChatlist();
   newChat();
