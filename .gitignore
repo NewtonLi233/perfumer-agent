@@ -1,0 +1,30 @@
+# Local user data and secrets
+**/sessions/
+**/workspaces/
+**/uploads/
+**/logs/
+data/
+**/config.json
+**/qe-config.json
+.env
+.env.*
+!.env.example
+*.perfumer.json.gz
+*.pid
+*.log
+*.bak
+*.tmp
+# Installed environments and model weights are release assets, not Git blobs
+node_modules/
+.venv/
+venv/
+runtime/
+models/
+**/__pycache__/
+*.pyc
+*.pt
+*.model
+*.npz
+*.gguf
+*.zip
+*.tar.gz

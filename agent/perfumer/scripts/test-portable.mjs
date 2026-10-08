@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import {gzipSync, gunzipSync} from 'node:zlib';
+import {exportSessionBundle, importSessionBundle, MAX_BUNDLE_FILES, MAX_BUNDLE_BYTES} from '../src/portable.mjs';
+
+const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'perfumer-portable-'));
+let tests = 0;
+function test(name, callback) { callback(); tests++; console.log('ok', name); }
+const source = path.join(temporary, '来源 空间', 'original_session');
+const destination = {sessionsRoot: path.join(temporary, '迁移 目标', 'sessions'),
+  workspacesRoot: path.join(temporary, '迁移 目标', 'workspaces')};
+fs.mkdirSync(path.join(source, 'uploads'), {recursive: true});
+fs.mkdirSync(path.join(source, 'exports', 'result-1'), {recursive: true});
+const originalCif = Buffer.from('data_WSe2\n# 中文原始数据\n');
+const originalState = Buffer.from(JSON.stringify({converged: true, engine: 'Quantum ESPRESSO pw.x',
+  input_hash: 'claimed input hash', output_hash: 'claimed output hash', qe_artifacts: {input: path.join(source, 'qe', 'pw.in')}}));
+const originalResult = Buffer.from(JSON.stringify({energy: -2734.562, structure_path: path.join(source, 'relaxed_structure.json')}));
+fs.writeFileSync(path.join(source, 'uploads', '二硒化钨 WSe2.cif'), originalCif);
+fs.writeFileSync(path.join(source, 'exports', 'result-1', 'result.json'), originalResult);
+fs.writeFileSync(path.join(source, 'relaxation-state.json'), originalState);
+fs.writeFileSync(path.join(source, 'ai-state.json'), '{"converged":true,"input_hash":"claimed"}');
+fs.writeFileSync(path.join(source, 'config.json'), '{"api_key":"secret-not-exported"}');
+fs.writeFileSync(path.join(source, '.env'), 'API_KEY=secret-not-exported');
+fs.writeFileSync(path.join(source, 'weights.gguf'), 'model-not-exported');
+const sourcePath = path.join(source, 'uploads', '二硒化钨 WSe2.cif');
+const sourceUrl = '/artifacts/original_session/uploads/' + encodeURIComponent('二硒化钨 WSe2.cif') + '?download=1';
+const session = {id: 'original_session', title: '中文 WSe2 memory', title_source:'custom', language: 'zh', created: 123, updated: 456,
+  api_key: 'top-secret-not-exported', config: {api_key: 'config-secret-not-exported'},
+  memory: {version: 1, notes: '请保持单层，100 次优化', facts: [{path: sourcePath}]},
+  messages: [{role: 'user', content: [{type: 'text', text: '请计算单层 WSe2'}]},
+    {role: 'assistant', content: [{type: 'text', text: `[下载](${sourceUrl})\n${sourcePath}\n[历史绝对链接](http://old-computer:8261${sourceUrl})`} ]},
+    {role: 'toolResult', toolName: 'inspect_structure', content: [{type: 'text', text: JSON.stringify({path: sourcePath})}]}],
+  events: [{type: 'user', text: '请计算单层 WSe2'}, {type: 'tool_result', result: {structure_path: sourcePath,
+    api_key: 'nested-secret-not-exported', downloads: [{path: sourcePath, url: sourceUrl}]}}],
+  run: {status: 'running', pid: 12345, cancelPath: 'unsafe source cancel path'}, context: {input_tokens: 4000}};
+const bundle = exportSessionBundle(session, source);
+const decoded = JSON.parse(gunzipSync(bundle));
+function altered(change) { const copy = structuredClone(decoded); change(copy); return gzipSync(JSON.stringify(copy)); }
+function fileEntry(name, bytes = Buffer.from('inert')) {
+  return {path: name, size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), data: bytes.toString('base64')};
+}
+function rejectBundle(bytes, code, customDestination = destination) {
+  const before = fs.existsSync(customDestination.sessionsRoot) ? fs.readdirSync(customDestination.sessionsRoot) : [];
+  const workBefore = fs.existsSync(customDestination.workspacesRoot) ? fs.readdirSync(customDestination.workspacesRoot) : [];
+  assert.throws(() => importSessionBundle(bytes, customDestination), error => error.code === code);
+  assert.deepEqual(fs.existsSync(customDestination.sessionsRoot) ? fs.readdirSync(customDestination.sessionsRoot) : [], before);
+  assert.deepEqual(fs.existsSync(customDestination.workspacesRoot) ? fs.readdirSync(customDestination.workspacesRoot) : [], workBefore);
+}
+try {
+  test('export excludes application settings, credentials and model weights', () => {
+    const raw = gunzipSync(bundle).toString('utf8');
+    assert.equal(raw.includes('secret-not-exported'), false);
+    assert.equal(raw.includes('model-not-exported'), false);
+    assert.equal(decoded.files.length, 4);
+    assert.equal(decoded.omitted.length, 3);
+    assert.equal(decoded.session.config, undefined);
+    assert.equal(decoded.session.events[1].result.api_key, undefined);
+  });
+  let first;
+  test('roundtrip relocates Unicode file references and preserves file bytes', () => {
+    first = importSessionBundle(bundle, destination);
+    assert.notEqual(first.id, session.id);
+    assert.equal(first.file_count, 4);
+    const restored = JSON.parse(fs.readFileSync(path.join(destination.sessionsRoot, first.id + '.json')));
+    const newRoot = path.join(destination.workspacesRoot, first.id);
+    assert.deepEqual(fs.readFileSync(path.join(newRoot, 'uploads', '二硒化钨 WSe2.cif')), originalCif);
+    assert.deepEqual(fs.readFileSync(path.join(newRoot, 'exports', 'result-1', 'result.json')), originalResult);
+    assert.equal(restored.memory.notes, session.memory.notes);
+    assert.equal(restored.title_source, 'custom', 'Preserve custom-title provenance during migration');
+    assert.equal(path.resolve(restored.memory.facts[0].path), path.join(newRoot, 'uploads', '二硒化钨 WSe2.cif'));
+    const download = restored.events[1].result.downloads[0];
+    assert.equal(download.url, sourceUrl.replace('original_session', first.id));
+    assert.equal(path.resolve(download.path), path.join(newRoot, 'uploads', '二硒化钨 WSe2.cif'));
+    assert.equal(path.resolve(JSON.parse(restored.messages[2].content[0].text).path), path.join(newRoot, 'uploads', '二硒化钨 WSe2.cif'));
+    assert.equal(restored.messages[1].content[0].text.includes('/artifacts/' + first.id + '/'), true);
+    assert.equal(restored.messages[1].content[0].text.includes('old-computer'), false);
+    assert.equal(restored.context, undefined);
+  });
+  test('import never resumes processes or accepts unverified optimizer/QE state', () => {
+    const restored = JSON.parse(fs.readFileSync(path.join(destination.sessionsRoot, first.id + '.json')));
+    assert.equal(restored.run.status, 'interrupted');
+    assert.equal(restored.run.pid, undefined);
+    assert.equal(restored.run.cancelPath, undefined);
+    assert.equal(restored.imported_from.requires_local_verification, true);
+    assert.equal(restored.imported_from.original_event_count, session.events.length);
+    const newRoot = path.join(destination.workspacesRoot, first.id);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(newRoot, 'relaxation-state.json'))).converged, false);
+    assert.equal(fs.existsSync(path.join(newRoot, 'ai-state.json')), false);
+    const provenance = fs.readdirSync(newRoot).find(name => name.startsWith('.perfumer-import-'));
+    assert.deepEqual(fs.readFileSync(path.join(newRoot, provenance, 'relaxation-state.json')), originalState);
+    assert.equal(first.warnings.some(warning => warning.code === 'COMPUTATION_STATE_QUARANTINED'), true);
+  });
+  test('repeated imports use new IDs and never overwrite previous files', () => {
+    const second = importSessionBundle(bundle, destination);
+    assert.notEqual(second.id, first.id);
+    assert.equal(fs.existsSync(path.join(destination.sessionsRoot, first.id + '.json')), true);
+    assert.equal(fs.existsSync(path.join(destination.sessionsRoot, second.id + '.json')), true);
+  });
+  test('Windows source paths rebase after cross-platform relocation', () => {
+    const oldRoot = 'D:\\Old machine\\workspaces\\original_session';
+    const bytes = altered(copy => {
+      copy.source.workspace = oldRoot;
+      copy.session.events = [{type: 'tool_result', result: {structure_path: oldRoot + '\\uploads\\二硒化钨 WSe2.cif',
+        forward: oldRoot.replaceAll('\\', '/') + '/exports/result-1/result.json',
+        sibling: oldRoot + '-backup/uploads/keep.cif'}}];
+      copy.session.messages = [{role: 'toolResult', content: [{type: 'text', text: JSON.stringify({path: oldRoot + '\\uploads\\二硒化钨 WSe2.cif'})}]}];
+    });
+    const result = importSessionBundle(bytes, destination);
+    const restored = JSON.parse(fs.readFileSync(path.join(destination.sessionsRoot, result.id + '.json')));
+    const expected = path.join(destination.workspacesRoot, result.id, 'uploads', '二硒化钨 WSe2.cif');
+    assert.equal(path.resolve(restored.events[0].result.structure_path), expected);
+    assert.equal(path.resolve(JSON.parse(restored.messages[0].content[0].text).path), expected);
+    assert.equal(restored.events[0].result.sibling, oldRoot + '-backup/uploads/keep.cif');
+  });
+  test('POSIX source paths rebase on Windows', () => {
+    const bytes = altered(copy => { copy.source.workspace = '/home/user/perfumer/workspaces/original_session';
+      copy.session.events = [{type: 'tool_result', result: {path: copy.source.workspace + '/uploads/二硒化钨 WSe2.cif'}}]; });
+    const result = importSessionBundle(bytes, destination);
+    const restored = JSON.parse(fs.readFileSync(path.join(destination.sessionsRoot, result.id + '.json')));
+    assert.equal(path.resolve(restored.events[0].result.path), path.join(destination.workspacesRoot, result.id, 'uploads', '二硒化钨 WSe2.cif'));
+  });
+  test('tampered file content and wrong hashes fail before writes', () => {
+    rejectBundle(altered(copy => {copy.files[0].sha256 = '0'.repeat(64);}), 'BUNDLE_HASH_MISMATCH');
+    rejectBundle(altered(copy => {copy.files[0].data = Buffer.from('tampered').toString('base64');}), 'BUNDLE_HASH_MISMATCH');
+  });
+  test('traversal, Windows ADS, drive paths and reserved filenames are rejected', () => {
+    for (const name of ['../escape', '/absolute', 'C:/absolute', 'safe/../../escape', 'safe\\escape',
+      'safe/file:stream', 'CON', 'foo/NUL.txt', 'foo/COM¹.log', 'foo/ trailing.', 'safe//x'])
+      rejectBundle(altered(copy => {copy.files = [fileEntry(name)];}), 'INVALID_BUNDLE_PATH');
+  });
+  test('case-insensitive, Unicode and file/directory collisions are rejected', () => {
+    for (const names of [['A.txt', 'a.txt'], ['a', 'a/b'], ['é.txt', 'e\u0301.txt']])
+      rejectBundle(altered(copy => {copy.files = names.map(name => fileEntry(name));}), 'BUNDLE_PATH_COLLISION');
+  });
+  test('schema version, unsupported roles and oversized file count are rejected', () => {
+    rejectBundle(altered(copy => {copy.version = 999;}), 'INVALID_BUNDLE_SCHEMA');
+    rejectBundle(altered(copy => {copy.session.messages.push({role: 'system', content: 'untrusted override'});}), 'INVALID_SESSION_SCHEMA');
+    rejectBundle(altered(copy => {copy.files = Array.from({length: MAX_BUNDLE_FILES + 1}, (_, i) => fileEntry('f' + i));}), 'BUNDLE_TOO_LARGE');
+    rejectBundle(Buffer.from('not gzip'), 'INVALID_BUNDLE');
+  });
+  test('gzip decompression is bounded against compressed oversized payloads', () => {
+    rejectBundle(gzipSync(Buffer.alloc(MAX_BUNDLE_BYTES + 1, 32)), 'BUNDLE_TOO_LARGE');
+  });
+  test('injected configuration and model entries are rejected', () => {
+    for (const name of ['config.json', '.env.secret', 'uploads/model.gguf', 'models/data'])
+      rejectBundle(altered(copy => {copy.files = [fileEntry(name)];}), 'EXCLUDED_BUNDLE_FILE');
+  });
+  test('export rejects linked folders and import rejects redirected ancestors', () => {
+    const linked = path.join(temporary, 'linked');
+    fs.symlinkSync(source, linked, process.platform === 'win32' ? 'junction' : 'dir');
+    assert.throws(() => exportSessionBundle(session, linked), error => error.code === 'LINKED_BUNDLE_PATH');
+    const childLink = path.join(source, 'linked-child');
+    fs.symlinkSync(destination.workspacesRoot, childLink, process.platform === 'win32' ? 'junction' : 'dir');
+    assert.throws(() => exportSessionBundle(session, source), error => error.code === 'LINKED_BUNDLE_PATH');
+    fs.unlinkSync(childLink);
+    rejectBundle(bundle, 'LINKED_BUNDLE_PATH', {sessionsRoot: path.join(temporary, 'uncreated-sessions'), workspacesRoot: linked});
+    fs.unlinkSync(linked);
+  });
+  test('missing workspace still exports a chat-only session', () => {
+    const empty = exportSessionBundle({...session, run: {status: 'complete'}}, path.join(temporary, 'missing-workspace'));
+    const result = importSessionBundle(empty, destination);
+    assert.equal(result.file_count, 0);
+  });
+  test('publication failure rolls back only the new workspace and staging file', () => {
+    const link = fs.linkSync;
+    fs.linkSync = () => { const error = new Error('Injected publication failure'); error.code = 'EIO'; throw error; };
+    try { rejectBundle(bundle, 'EIO'); }
+    finally { fs.linkSync = link; }
+    assert.equal(fs.existsSync(path.join(destination.sessionsRoot, first.id + '.json')), true);
+    assert.deepEqual(fs.readFileSync(path.join(source, 'uploads', '二硒化钨 WSe2.cif')), originalCif);
+  });
+  console.log(`${tests} portable bundle tests passed.`);
+} finally {
+  // Every test artifact lives under this single freshly-created temporary root.
+  const root = path.resolve(temporary);
+  assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
+  assert.equal(path.basename(root).startsWith('perfumer-portable-'), true);
+  fs.rmSync(root, {recursive: true, force: true});
+}

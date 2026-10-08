@@ -2,7 +2,7 @@
 
 **用自然语言完成晶体结构处理、结构弛豫与能带预测的本地材料计算助手。**
 
-[English introduction](README.en.md) · [下载与安装](INSTALL.md) · [模型与计算方法](MODELS.md) · [版本变化](CHANGELOG.md)
+[English introduction](README.en.md) · [下载与安装](docs/INSTALL.md) · [模型与计算方法](docs/MODELS.md) · [版本变化](CHANGELOG.md)
 
 Perfumer 将对话式 LLM、结构处理工具、Perfumer relax model、真实的 Quantum ESPRESSO（QE）计算和 Perfumer band model 连接起来，在浏览器内展示结构、原子移动、能带与可下载结果。LLM 负责理解任务和调用工具；科学模型与 QE 负责计算。
 
@@ -29,14 +29,14 @@ Perfumer 将对话式 LLM、结构处理工具、Perfumer relax model、真实�
 | `perfumer-agent-v1.1.0-source.zip` | 完整目录结构的源码包，不含模型权重，供开发使用 |
 | GitHub 自动生成的 Source code / 仓库 Download ZIP | GitHub 生成的仓库快照，不是可部署完整包；普通使用请下载上面的完整包 |
 
-完整包不含 Node.js、Python 环境、LLM 权重、QE 可执行文件与赝势，需要按 [安装说明](INSTALL.md) 配置。它不是免安装的独立 Windows 程序。此次浏览器发布将应用源码按目录保存在 Release ZIP 内，仓库首页保留介绍和安装文档。
+完整包不含 Node.js、Python 环境、LLM 权重、QE 可执行文件与赝势，需要按 [安装说明](docs/INSTALL.md) 配置。它不是免安装的独立 Windows 程序。此次浏览器发布将应用源码按目录保存在 Release ZIP 内，仓库首页保留介绍和安装文档。
 
 ## 快速开始（Windows）
 
 1. 下载完整包并解压到普通本地目录，例如 `C:\Perfumer`；保留包内目录层级。
 2. 安装 Node.js 22.19 或更新版本、Python 3.12、Git for Windows。运行 `Install-Perfumer.cmd` 安装应用依赖。
 3. 双击 `Start-Perfumer.cmd`，打开 `http://127.0.0.1:8261`，在设置中填写你自己的兼容 API 地址、模型名称与密钥。
-4. 配置 QE 和赝势后再运行完整的弛豫流程。详细命令、配置字段及故障排查见 [安装说明](INSTALL.md)。
+4. 配置 QE 和赝势后再运行完整的弛豫流程。详细命令、配置字段及故障排查见 [安装说明](docs/INSTALL.md)。
 
 示例请求：
 
@@ -48,11 +48,11 @@ Perfumer 将对话式 LLM、结构处理工具、Perfumer relax model、真实�
 
 仅保留 `Al.json`、`Si.json`、`GeSi.json` 和历史演示 `GeSi.showcase.json`。历史演示用于界面展示，不代表本次运行完成了 QE。首次启动没有真实聊天记录。
 
-真实对话、上传文件、计算工作区、记忆、API 密钥、本机配置和日志均不在发布包内。应用运行后生成的数据默认位于 `agent/perfumer`；可通过 `PERFUMER_DATA_DIR` 指定独立目录。迁移方法见 [记忆与迁移](MEMORY.md)。
+真实对话、上传文件、计算工作区、记忆、API 密钥、本机配置和日志均不在发布包内。应用运行后生成的数据默认位于 `agent/perfumer`；可通过 `PERFUMER_DATA_DIR` 指定独立目录。迁移方法见 [记忆与迁移](docs/MEMORY.md)。
 
 ## 计算适用范围
 
-当前 QE 流程是固定晶胞、非自旋极化的 PBE 弛豫，不包含 SOC；ML 预测能带不等同于 QE/DFT 能带。平滑图线只改善连接显示，不增加预测信息。用于研究时请保留原始输出，并按目标材料单独验证参数与结果。详见 [模型与计算方法](MODELS.md)。
+当前 QE 流程是固定晶胞、非自旋极化的 PBE 弛豫，不包含 SOC；ML 预测能带不等同于 QE/DFT 能带。平滑图线只改善连接显示，不增加预测信息。用于研究时请保留原始输出，并按目标材料单独验证参数与结果。详见 [模型与计算方法](docs/MODELS.md)。
 
 默认只监听本机回环地址。此版本面向单用户本地工作站，未实现面向公网的账户认证与多租户隔离，不应直接暴露到公网。
 
@@ -64,4 +64,4 @@ npm ci
 npm run test:release
 ```
 
-Python 科学回归测试命令见 [验证说明](VALIDATION.md)。第三方组件保留其原有许可与署名，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+Python 科学回归测试命令见 [验证说明](docs/VALIDATION.md)。第三方组件保留其原有许可与署名，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

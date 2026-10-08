@@ -1,0 +1,540 @@
+{
+  "version": "1.1.0",
+  "files": [
+    {
+      "path": ".gitattributes",
+      "size": 109,
+      "sha256": "449b5fb1dce029c29718485e354195b3ba58c544b2f430a29fc8d220f03864ac"
+    },
+    {
+      "path": ".gitignore",
+      "size": 371,
+      "sha256": "da58eb3df44776956905c4e987c41cfd4c4d8b1f88a90b199eb3e20bc81af259"
+    },
+    {
+      "path": "agent/perfumer/config.example.json",
+      "size": 427,
+      "sha256": "666f71b50ccfa8cb0099c35a17ba979f8e88ab54be10ed259ee07de92cde50f8"
+    },
+    {
+      "path": "agent/perfumer/examples/Al.json",
+      "size": 313,
+      "sha256": "74de40464b5412fa49d6223fdd59a06924d1e78b1de7481d88f47e9697246e1a"
+    },
+    {
+      "path": "agent/perfumer/examples/GeSi.json",
+      "size": 517,
+      "sha256": "9d1d4f388290144b4522f7356a280a407406979833080577dc002540d8c89477"
+    },
+    {
+      "path": "agent/perfumer/examples/GeSi.showcase.json",
+      "size": 14415,
+      "sha256": "f6e431c0754ca2af97e45ee991ce34c6a207b3bcfabb9acb89ea423e23b8218f"
+    },
+    {
+      "path": "agent/perfumer/examples/Si.json",
+      "size": 403,
+      "sha256": "30e6a472c65aa0673326cf25342afe16e7407c17d531c543c56665aec7b9539e"
+    },
+    {
+      "path": "agent/perfumer/package-lock.json",
+      "size": 61840,
+      "sha256": "a0e171e583691997385982cb02b0e7d6979be81a786cfddbb9dc2486bfa7a14e"
+    },
+    {
+      "path": "agent/perfumer/package.json",
+      "size": 572,
+      "sha256": "bfacaff1ca5c5da6df0c25548662e5fdd039ab4cbf04a4a946ecbdacf8fd701a"
+    },
+    {
+      "path": "agent/perfumer/python/atomic_motion.py",
+      "size": 8662,
+      "sha256": "0700e69a15a3e3dca93866d4fe3197247bf694d406f197648d6935546e448af9"
+    },
+    {
+      "path": "agent/perfumer/python/band_infer.py",
+      "size": 10756,
+      "sha256": "2b2148b87bc93d3f7d72896cad57eec9521bbf6a5207ddd81c5e4b289b5ceef1"
+    },
+    {
+      "path": "agent/perfumer/python/qe_infer.py",
+      "size": 9430,
+      "sha256": "fc21960335d43d425b13863a5d6f92d7dbdf7bc1ef77fccaf6988c92269b98da"
+    },
+    {
+      "path": "agent/perfumer/python/relax_infer.py",
+      "size": 6718,
+      "sha256": "a251af879f69b4e479df9117e96e286b72de924d5a00876261ad1676190d4a30"
+    },
+    {
+      "path": "agent/perfumer/python/result_exports.py",
+      "size": 8318,
+      "sha256": "01e74eeba94d6655b6ecd23be33ae17c911d56660250b949383ed5cb6ce54118"
+    },
+    {
+      "path": "agent/perfumer/python/run_qe_wsl.py",
+      "size": 3645,
+      "sha256": "0a2f093f667646ae81c1a0376dbf93b6adc98ae9ea2073e0620c1cb40c3c4b48"
+    },
+    {
+      "path": "agent/perfumer/python/structures.py",
+      "size": 8937,
+      "sha256": "3540682445475f2dda652fee5b82d584afb6e21f4a0a5ed39acdda5603ddfc38"
+    },
+    {
+      "path": "agent/perfumer/python/worker.py",
+      "size": 5249,
+      "sha256": "ebf5fc2e78244f97a6f970e6e0b33abda88bb68c8da2c431a82904362dfb6f8f"
+    },
+    {
+      "path": "agent/perfumer/qe-config.example.json",
+      "size": 541,
+      "sha256": "fec0c12eb0fa1813a7dbbe02cd7f64a04de6b644fe1fbdf93bb0d69413d9e70c"
+    },
+    {
+      "path": "agent/perfumer/requirements.txt",
+      "size": 92,
+      "sha256": "92db3dfa6e8ee62ab927faba4ff8dd2ae2cc6f01c2b6ba6178929a5559edf54f"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-atomic-motion.py",
+      "size": 16711,
+      "sha256": "8d011567ef21f4e82bc733a1ad2f4f802b9d281af3e0668246eb85daf19ca60f"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-band-display.mjs",
+      "size": 9635,
+      "sha256": "bbc7bbf2d401bd268958a16e0e0ffa82532c695e07dab5fd8033e33b2bb7e8da"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-band-smoothing.py",
+      "size": 9169,
+      "sha256": "82e27f7bed308ea4a3a09da0ad2d9429423b1713e0379cedd3e32f1cb728990a"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-context.mjs",
+      "size": 7143,
+      "sha256": "80bd3b300ab6f7720f3676b883b512163ef449372077edca7736ac25a46a7835"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-delete-sessions.mjs",
+      "size": 14265,
+      "sha256": "637a872eecd84f9af636dba2c7a4cc37113b0f51821c9c532324bdd92c84954c"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-memory-context.mjs",
+      "size": 10484,
+      "sha256": "ea9e7a9400ce90c8fd1017e35026217138e14b2df5971d1e665523c762b5ae6f"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-memory.mjs",
+      "size": 15361,
+      "sha256": "2157b3a43d564796e2793aa3067f2967a1dd26abc6dd84dda62417b7d8bb1d99"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-model-runtime.mjs",
+      "size": 4541,
+      "sha256": "2dc42219d11a058d08afa57aa68aab83006256417d5addc591320a24e916167f"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-motion-summary.mjs",
+      "size": 7021,
+      "sha256": "5768c9602f3f652ac3d6e9305fa724ac61aa1ce0a493287d2c46fed33e87be3b"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-portable-http.mjs",
+      "size": 10319,
+      "sha256": "33321f705303efda0e1f5ec05e56cccdfb0fe0a95fdc575331a183c6e576de9f"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-portable.mjs",
+      "size": 13517,
+      "sha256": "2884408bf34352b80a30576d725b1d50f16abb4278ddab207dab13116cad02bf"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-presentation-settings.mjs",
+      "size": 9547,
+      "sha256": "2e90cf89b06d529e3141583a55ca0f1f672b09b9162c6b8dad06298a373d9702"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-recovery.mjs",
+      "size": 10117,
+      "sha256": "67a7b53f634e3b8063d3a8ca6ddb7d443c8bfd76d6611a5c892902f17da9cd04"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-release.mjs",
+      "size": 1084,
+      "sha256": "5ecd0994c370ee064f992e1cddeac3057d0d083b6520ad356ca8040881741814"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-runs.mjs",
+      "size": 9318,
+      "sha256": "8ef409732e314762710a2e287cd2b19fd0a2750113301c21ec83f1be22875291"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-session-isolation.mjs",
+      "size": 1394,
+      "sha256": "ac6221365c6287c04dfbb1f840a17eb4bf7d2c466b762c2c20da205eb950ae6d"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-session-lifecycle.mjs",
+      "size": 17512,
+      "sha256": "bf9df433db20b7786b882082ae54ef233ffbcc5a10aad327514801f6770da742"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-storage.mjs",
+      "size": 6368,
+      "sha256": "107ddb5d82c13606b6e2c8b73c617a62dea74b09a7c201135f5833b8a64f3599"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-ui-context.mjs",
+      "size": 1720,
+      "sha256": "58b525bff1d6696ca68217df855f3fb6aea7f2f6720289a31cb366d609731047"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-ui-delete.mjs",
+      "size": 18697,
+      "sha256": "1a815c1aedaff59861aa80d16cee9b059d00f14a248001b02d55ddf578bc2998"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-ui-lifecycle.mjs",
+      "size": 24170,
+      "sha256": "9b728ac13758665b2f327592d802380aafdc625237b0fa18ff8117a2aa706ff6"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-ui-motion.mjs",
+      "size": 15697,
+      "sha256": "d97f33caf77e28c505f1c0ab64583c87ce5659e71e8f42a3d84cbb38eda91c69"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-ui-presentation.mjs",
+      "size": 14420,
+      "sha256": "f5b332fc0aa4bb0f6509b4c58987a35a4647edaa11a0940921f71ceb4a80e14e"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-ui-usability.mjs",
+      "size": 7111,
+      "sha256": "952db28cb05f147dbd4079caac3d4479ce6a87324373f8919224cff4edec5005"
+    },
+    {
+      "path": "agent/perfumer/src/agent.mjs",
+      "size": 11220,
+      "sha256": "b689c994f5491f954481ec4d575791dc0ab48531df3105a3bbc038d80c26b614"
+    },
+    {
+      "path": "agent/perfumer/src/config.mjs",
+      "size": 2584,
+      "sha256": "6a7c78a877a704bca71ec0d7d3eaae69639eb9755e0c8f02dc61da0935fedad5"
+    },
+    {
+      "path": "agent/perfumer/src/context.mjs",
+      "size": 10601,
+      "sha256": "aaed920bf8be51302e6925c1332b7d4ca3e7723ae3462db85957db527995d24f"
+    },
+    {
+      "path": "agent/perfumer/src/downloads.mjs",
+      "size": 2401,
+      "sha256": "168c32cc38b4baf28b52ad8b9973d2cb4244c58f99c2cbae428c3c65e732e137"
+    },
+    {
+      "path": "agent/perfumer/src/language.mjs",
+      "size": 11123,
+      "sha256": "ae6252a52677fc2c499ff89c6611eaae049fa8a6bc8b375861637058b9b12925"
+    },
+    {
+      "path": "agent/perfumer/src/memory.mjs",
+      "size": 27982,
+      "sha256": "279965f54dfce4dbdcf4c90df9e3dac3678074247137e89e1ba156f178110293"
+    },
+    {
+      "path": "agent/perfumer/src/model-runtime.mjs",
+      "size": 5043,
+      "sha256": "579ec890b45f04fe3883650c62a073d7124e05df17070c41394937cd6de2cc3c"
+    },
+    {
+      "path": "agent/perfumer/src/motion-summary.mjs",
+      "size": 3801,
+      "sha256": "441a15199a0155bc322e8bd3f2424f015d9499ca159e0f750f9205c98b0c0fe6"
+    },
+    {
+      "path": "agent/perfumer/src/paths.mjs",
+      "size": 485,
+      "sha256": "4b92c0edfa959b7a4879586ee88955329acb0ba14a5d102fc9b181edc183018f"
+    },
+    {
+      "path": "agent/perfumer/src/portable.mjs",
+      "size": 17184,
+      "sha256": "e5c5bb482aeb27d7c9cfd91001dbf0506304d47a3fd4ff4ec2124f6ce29c7e82"
+    },
+    {
+      "path": "agent/perfumer/src/recovery.mjs",
+      "size": 8517,
+      "sha256": "0c4fd64ea38b24384d1c07dd0b4c77ef05914b00265b801b0d3e468df7f9aaec"
+    },
+    {
+      "path": "agent/perfumer/src/response.mjs",
+      "size": 2162,
+      "sha256": "a4f5c1cce815abcf11d174c37caf90d0367a94f457c825a46d7bef3a65f134f3"
+    },
+    {
+      "path": "agent/perfumer/src/runs.mjs",
+      "size": 14222,
+      "sha256": "c209a011595d293c67a570ddbcac271d4966e5496afcff31a5274b1e0fe1f296"
+    },
+    {
+      "path": "agent/perfumer/src/server.mjs",
+      "size": 35400,
+      "sha256": "d45502c543321a6a9717a8c51e4f0d6b4087f224c653c8cf0ecc31c31c2f1101"
+    },
+    {
+      "path": "agent/perfumer/src/storage.mjs",
+      "size": 13825,
+      "sha256": "863259bc5d5b3e463a0c84e5447db1de416a4cec6db82f6c86a606f57005f395"
+    },
+    {
+      "path": "agent/perfumer/src/tools.mjs",
+      "size": 17956,
+      "sha256": "b2e30086add0ebf3bde07036a734300de7e1af65638fedff5f932d7d0aa94b5f"
+    },
+    {
+      "path": "agent/perfumer/web/band-display.js",
+      "size": 8180,
+      "sha256": "0bd7432db7a5c2ccee35ea18f5285b040f8d51dd89adc99305808ccc5df53ab3"
+    },
+    {
+      "path": "agent/perfumer/web/index.html",
+      "size": 95278,
+      "sha256": "12e2d2d8bc2cb3cdfea18810a878f2bd1ce4ce157cadb75a31c5f0072a850be3"
+    },
+    {
+      "path": "agent/perfumer/web/lib/3Dmol-min.js",
+      "size": 513478,
+      "sha256": "e46d1a006a87d0255b384e6bdf8e831344f2e8e0a2b34468fc125cfc5b3da00f"
+    },
+    {
+      "path": "agent/perfumer/web/lib/echarts.min.js",
+      "size": 1121883,
+      "sha256": "b66b25aeb4df84e33199dc21694014d336d222cbd9deb0e5a7c14bd6aa0d0fd0"
+    },
+    {
+      "path": "agent/perfumer/web/lib/marked.min.js",
+      "size": 45843,
+      "sha256": "b147274a9ce27d17276587167e49483d719f6893eeca3a3667a59797661d3556"
+    },
+    {
+      "path": "agent/perfumer/web/lib/purify.min.js",
+      "size": 29369,
+      "sha256": "f263b05369e050fa175d4ecb9c9358eb4253602d510297adfb31df48b2f1c4d5"
+    },
+    {
+      "path": "agent/perfumer/web/memory.js",
+      "size": 11421,
+      "sha256": "2bf647c73ed37cc0765ae7e8bc3c66120963a8940f9539f393c3224b7a98d9dc"
+    },
+    {
+      "path": "agent/perfumer/web/motion.js",
+      "size": 17130,
+      "sha256": "c902647920f81b857edf38d5983e7503bd0ab3972c7c9aa0dd39af381bfc4059"
+    },
+    {
+      "path": "agent/perfumer/web/ui-language.js",
+      "size": 10393,
+      "sha256": "7cbb64dc6ba6bcab150b7c32aa367833b18be2a29267c7ecb1072407ac1488a5"
+    },
+    {
+      "path": "band8-prediction/exp/band/models.py",
+      "size": 24495,
+      "sha256": "73e238b38e13388d90c7722e2e9ca30952ef19c96dca9d0ea40ad8dfb75db3e4"
+    },
+    {
+      "path": "band8-prediction/exp/band2/__init__.py",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "band8-prediction/exp/band2/features.py",
+      "size": 13733,
+      "sha256": "443f0b88adac960ef57281589c3797f94dffc1fa0c53ba05ffa45c1672cd0bf7"
+    },
+    {
+      "path": "band8-prediction/exp/band2/models.py",
+      "size": 21501,
+      "sha256": "d4ec959c93abcbc0c77d2d6179d11d86f038aea50b7734c0e0b6f1f6d04b391f"
+    },
+    {
+      "path": "band8-prediction/exp/band3/__init__.py",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "band8-prediction/exp/band3/data.py",
+      "size": 23556,
+      "sha256": "4bc73ea4dbbe5fac9688c788a9e9ebcb94d0544d4f0867d676c7272c274390d8"
+    },
+    {
+      "path": "band8-prediction/exp/band3/evaluate.py",
+      "size": 8450,
+      "sha256": "7dc76a713c6ec385b492df2ca329cb0f6863d8b57cda1d75b30543488f660eb9"
+    },
+    {
+      "path": "band8-prediction/exp/band3/features.py",
+      "size": 6614,
+      "sha256": "2352931d4fe592074f46bf9525fc18c36b5da8ac5e1cd8476ea640a2184f2749"
+    },
+    {
+      "path": "band8-prediction/exp/band3/losses.py",
+      "size": 14495,
+      "sha256": "3c589b32803ab8443c170b2d79b131c21dbec62dd6142e39baa01dda9101c62b"
+    },
+    {
+      "path": "band8-prediction/exp/band3/models.py",
+      "size": 51121,
+      "sha256": "3aba7292f43ddbd09695ff74709a496ea00f6c53bedb707099710856d4048a6a"
+    },
+    {
+      "path": "band8-prediction/exp/band3/preprocess.py",
+      "size": 23493,
+      "sha256": "967c06c1f8f94e9ebc5747cce70624c988840cbcd69b6e8b0dc3016a1932b547"
+    },
+    {
+      "path": "band8-prediction/exp/band3/symm_features.py",
+      "size": 7771,
+      "sha256": "5ee95f6f1b3414d463aa16a94bc1fbb198ac2fa785047895a82139ac3f6fde99"
+    },
+    {
+      "path": "band_overfit/checkpoints/pooled_point.pt",
+      "size": 236140846,
+      "sha256": "bdb5d20e8fa381a0c60597881109843deacff4647af590ad4fff1f103b0c3c6e"
+    },
+    {
+      "path": "band_package/models/mace_model.model",
+      "size": 44431951,
+      "sha256": "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"
+    },
+    {
+      "path": "band_package/models/mace_norm.npz",
+      "size": 2360,
+      "sha256": "fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc"
+    },
+    {
+      "path": "band_package/predict.py",
+      "size": 14520,
+      "sha256": "067c3768b8ca41cd5abd36d3252da08214848c3517c87d2c10d2f1e213f8dd44"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "size": 824,
+      "sha256": "ca99181ff3e49857392fc9b3e6da9b3c47d85e36754b15f53ece408c2488cf07"
+    },
+    {
+      "path": "Create-Desktop-Shortcut.ps1",
+      "size": 924,
+      "sha256": "6891b004972788f993642df755b7ce81ec6f8a84957f5f08a16e54688f78f3a4"
+    },
+    {
+      "path": "docs/INSTALL.md",
+      "size": 8707,
+      "sha256": "6047fa65deecf963d98c826388bdbd6dd3e312a7e5d456e6f84c20d4cfa81016"
+    },
+    {
+      "path": "docs/MEMORY.md",
+      "size": 1583,
+      "sha256": "886f2c9bd56a264bbae4edde7ec532c3a9334e36cd3eec636e91cb5428b26b3a"
+    },
+    {
+      "path": "docs/MODELS.md",
+      "size": 2805,
+      "sha256": "2584f2aa1e26130f75ba1c6147ec234de46b46a92c650a4ad51650bf9116a48c"
+    },
+    {
+      "path": "docs/VALIDATION.md",
+      "size": 1790,
+      "sha256": "bde457d51277babee1e33bbb13cfc22cbc6d3ec66bc25ca2daa7466398e3724e"
+    },
+    {
+      "path": "Install-Perfumer.cmd",
+      "size": 116,
+      "sha256": "d29a43e0530dbc26cc7d974e1e5ad7e9840911d117d45be9402cc1d1b588d332"
+    },
+    {
+      "path": "Install-Perfumer.ps1",
+      "size": 1769,
+      "sha256": "2cb497099ba33d4690019e7572c86dd00d3fbbb5e52e3a9588164799d737f73e"
+    },
+    {
+      "path": "licenses/3Dmol-LICENSE.txt",
+      "size": 4283,
+      "sha256": "4c6eaaed856f3f28a3b1a98e74f4a8a71618de7d51ea4155c29f6f793bcef861"
+    },
+    {
+      "path": "licenses/DOMPurify-LICENSE.txt",
+      "size": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "licenses/ECharts-LICENSE.txt",
+      "size": 11990,
+      "sha256": "634293835b43a6dd2094fa39182a3d9a6b9ca43b7fdb9ac354e8037af2a3093a"
+    },
+    {
+      "path": "licenses/ECharts-NOTICE.txt",
+      "size": 168,
+      "sha256": "d491d358344f842685c1b1585970999db65fe30ecf7ef3867af8814f4016c016"
+    },
+    {
+      "path": "licenses/Marked-LICENSE.txt",
+      "size": 2942,
+      "sha256": "8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c"
+    },
+    {
+      "path": "MODEL_MANIFEST.json",
+      "size": 738,
+      "sha256": "d6bb8153afd0a29cf96d71ab4a06d6f1af388ad4c252eaf38af754b415847833"
+    },
+    {
+      "path": "README.en.md",
+      "size": 3765,
+      "sha256": "55d17d0d24fd8c0e454c1b1dc137c7a34436dc0081e17804708fb395bdcb32e5"
+    },
+    {
+      "path": "README.md",
+      "size": 5016,
+      "sha256": "0ff5f8e1d421ab7ad2d34f2c050e2dad13b59dfc18013dc67a80bb9b35b9b8f4"
+    },
+    {
+      "path": "relax_package/models/relax_model.model",
+      "size": 44431951,
+      "sha256": "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"
+    },
+    {
+      "path": "requirements-reference.txt",
+      "size": 831,
+      "sha256": "d72a79ff37f3640cdb2c74899c0b858d46c4e0ef5585c3f47040f48b39710cec"
+    },
+    {
+      "path": "Start-Perfumer.cmd",
+      "size": 114,
+      "sha256": "44d885cef5f70ad12b68b75f9c8213bede1c5b98693202ce2dcac9362fff28fe"
+    },
+    {
+      "path": "Start-Perfumer.ps1",
+      "size": 3413,
+      "sha256": "d15f0098a9361a810232608b7fefc67a0accb2dd3d5d20e7e4fd81e377f8b42c"
+    },
+    {
+      "path": "Stop-Perfumer.cmd",
+      "size": 113,
+      "sha256": "df4492705b1cbdc4a5f112fe771d979c7ee416fb204a76e8d8116a0586dd0d85"
+    },
+    {
+      "path": "Stop-Perfumer.ps1",
+      "size": 1646,
+      "sha256": "92e85a93c59bcbc8aad950b802d02ce227ce8feaa78a55209bcf8a287410c605"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "size": 1660,
+      "sha256": "43a1226a226345bb61be40326d9413555cd6d201234290d7eaafaec5820ef1a8"
+    }
+  ]
+}

@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perfumer — relaxation &amp; band prediction</title>
+<script src="/web/lib/echarts.min.js"></script>
+<script src="/web/lib/3Dmol-min.js"></script>
+<script src="/web/lib/marked.min.js"></script>
+<script src="/web/lib/purify.min.js"></script>
+<style>
+:root{
+  --bg:#FAFAF8; --chat:#F4F3EF; --card:#FFFFFF; --line:#E8E6E0; --line2:#D9D6CD;
+  --ink:#1B1A16; --ink2:#4A473F; --dim:#8B857A; --faint:#B8B2A6;
+  --acc:#C05B3B; --acc-soft:#F6E9E2; --blue:#2F6FEB; --ok:#2E7D46; --warn:#B45309; --err:#C93B3B;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --sans:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;
+  --r-s:9px; --r-m:13px; --r-l:18px;
+  --sh-s:0 1px 2px rgba(27,26,22,.05);
+  --sh-m:0 4px 16px rgba(27,26,22,.07);
+  --sh-l:0 12px 40px rgba(27,26,22,.13);
+  --ease:cubic-bezier(.22,.7,.3,1);
+  --sbw:272px;
+}
+*{box-sizing:border-box} html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14.5px/1.6 var(--sans);
+     display:flex;height:100vh;overflow:hidden}
+::selection{background:rgba(192,91,59,.18)}
+button{background:var(--acc);color:#fff;border:none;border-radius:10px;padding:8px 15px;
+       cursor:pointer;font-size:13px;font-family:var(--sans);font-weight:600;transition:.15s var(--ease)}
+button:hover{filter:brightness(1.06)}
+button:active{transform:translateY(1px)}
+button.ghost{background:transparent;color:var(--ink2);border:none;font-weight:500}
+button.ghost:hover{background:rgba(27,26,22,.06);color:var(--ink);filter:none}
+button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.iconbtn{background:transparent;color:var(--ink2);width:34px;height:34px;padding:0;border-radius:9px;
+  display:inline-flex;align-items:center;justify-content:center;flex:none}
+.iconbtn:hover{background:rgba(27,26,22,.07);color:var(--ink);filter:none}
+
+/* ================= sidebar (conversation drawer) ================= */
+#sidebar{width:var(--sbw);flex:none;background:var(--chat);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;overflow:hidden;
+  transition:width .32s var(--ease),opacity .25s var(--ease)}
+body.sb-closed #sidebar{width:0;opacity:0;border-right-color:transparent}
+.sb-head{display:flex;align-items:center;gap:10px;padding:16px 14px 10px}
+.sb-head .mark{width:29px;height:29px;border-radius:9px;flex:none;
+  background:linear-gradient(140deg,#DA8B67,#B34E2E);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;
+  box-shadow:inset 0 -2px 4px rgba(0,0,0,.14)}
+.sb-head .name{font-size:15.5px;font-weight:700}
+#btnNew{margin:6px 14px 4px;width:calc(100% - 28px);display:flex;align-items:center;gap:9px;justify-content:center}
+.sb-label{font-size:11px;color:var(--faint);font-weight:650;letter-spacing:.8px;
+  padding:18px 22px 7px;text-transform:uppercase}
+#chatlist{flex:1;overflow-y:auto;padding:0 10px 10px}
+#chatlist .empty{color:var(--faint);font-size:12.5px;padding:14px 12px;text-align:center;line-height:1.5}
+#chatlist .srow{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;cursor:pointer;transition:.12s}
+#chatlist .srow:hover{background:rgba(27,26,22,.055)}
+#chatlist .srow.on{background:var(--acc-soft)}
+#chatlist .st{flex:1;min-width:0}
+#chatlist .stt{font-size:13px;color:var(--ink);white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+#chatlist .stm{font-size:11px;color:var(--dim);margin-top:1px}
+#chatlist .sdel{border:none;background:none;color:transparent;font-size:12px;padding:4px 6px;border-radius:7px;flex:none}
+#chatlist .srow:hover .sdel{color:var(--faint)}
+#chatlist .sdel:hover{color:var(--err)!important;background:#F4E3E1}
+#chatlist .sactions{display:flex;flex-direction:column;align-items:stretch;gap:2px;flex:none}
+#chatlist .sdelete{border:none;background:transparent;color:var(--dim);font-size:11px;padding:4px 6px;border-radius:7px}
+#chatlist .sdelete:hover{color:var(--err);background:#F4E3E1}
+#chatlist .sdelete:disabled,#chatlist .sdel:disabled{opacity:.4;cursor:default}
+#chatlist .sdelete:focus-visible,#chatlist .sdel:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sb-foot{border-top:1px solid var(--line);padding:8px 10px 10px;display:flex;flex-direction:column;gap:1px}
+.sb-foot button{justify-content:flex-start;display:flex;align-items:center;gap:9px;
+  font-size:13px;padding:8px 12px;font-weight:500}
+.llmstat{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--dim);
+  padding:8px 12px 4px}
+.llmstat .dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:none}
+.llmstat.on .dot{background:var(--ok);box-shadow:0 0 0 3px rgba(46,125,70,.15)}
+
+/* ================= main column ================= */
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+#hdr{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 14px;flex:none;flex-wrap:wrap;
+  border-bottom:1px solid transparent;transition:border-color .3s}
+#hdr .hdr-title{font-size:14px;font-weight:620;color:var(--ink2);white-space:normal;overflow-wrap:anywhere;line-height:1.5;min-width:0;flex:1 1 240px;max-height:120px;overflow-y:auto}
+body.artifacts-on #hdr{border-bottom-color:var(--line)}
+
+/* ================= stage: chat + artifacts ================= */
+#stage{flex:1;display:flex;min-height:0;min-width:0}
+#chatcol{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg);
+  transition:width .34s var(--ease)}
+body.artifacts-on #chatcol{width:47%;flex:none;border-right:1px solid var(--line);background:var(--chat)}
+#chatcol.drag{outline:2px dashed var(--acc);outline-offset:-8px}
+#msgs{flex:1;overflow-y:auto;padding:28px 24px 20px;display:flex;flex-direction:column;gap:20px;scroll-behavior:smooth}
+#msgs>*{width:100%;max-width:760px;margin:0 auto;animation:rise .3s var(--ease) both}
+#msgs.replay>*{animation:none}
+
+/* user message */
+.msg.user{display:flex;justify-content:flex-end}
+.msg.user .body{background:var(--acc-soft);border:1px solid #EDD8CC;color:var(--ink);
+  border-radius:var(--r-l) var(--r-l) 5px var(--r-l);padding:11px 16px;max-width:86%;
+  white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px}
+
+/* agent message */
+.msg.agent{display:flex;gap:13px}
+.msg.agent .ava{flex:none;width:31px;height:31px;border-radius:10px;margin-top:2px;
+  background:linear-gradient(140deg,#DA8B67,#B34E2E);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13.5px;
+  box-shadow:var(--sh-s)}
+.msg.agent .col{min-width:0;flex:1}
+.msg .who{font-size:11px;font-weight:650;color:var(--dim);margin-bottom:6px;letter-spacing:.3px}
+.msg.agent .body{color:var(--ink);font-size:14.5px;line-height:1.68}
+.msg.agent .body.streaming::after{content:"▍";color:var(--acc);margin-left:1px;animation:blink 1s steps(2,start) infinite}
+
+/* markdown */
+.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
+.md h1,.md h2,.md h3,.md h4{margin:16px 0 7px;line-height:1.3;font-weight:680}
+.md h1{font-size:17.5px}.md h2{font-size:16px}.md h3{font-size:15px}.md h4{font-size:14.5px}
+.md p{margin:8px 0}
+.md strong{font-weight:680;color:#9A4526}
+.md em{font-style:italic}
+.md a{color:var(--blue);text-decoration:none;border-bottom:1px solid rgba(47,111,235,.35)}
+.md a:hover{border-bottom-color:var(--blue)}
+.md ul,.md ol{margin:8px 0;padding-left:22px}
+.md li{margin:3.5px 0}
+.md li::marker{color:var(--acc)}
+.md code{font-family:var(--mono);font-size:.86em;background:#EFEDE6;padding:2px 6px;border-radius:5px;color:#6B4E3F}
+.md pre{background:#23211C;color:#EDEAE2;border-radius:var(--r-m);padding:14px 16px;
+        overflow-x:auto;margin:10px 0}
+.md pre code{background:none;color:inherit;padding:0;font-size:12.5px;line-height:1.6}
+.md blockquote{margin:10px 0;padding:6px 14px;border-left:3px solid var(--line2);color:var(--ink2)}
+.md hr{border:none;border-top:1px solid var(--line);margin:14px 0}
+.md table{border-collapse:collapse;margin:10px 0;font-size:13.5px;width:auto}
+.md th,.md td{border:1px solid var(--line);padding:6px 12px;text-align:left}
+.md th{background:var(--chat);font-weight:650}
+
+/* tool steps */
+.msg.tool{padding-left:44px}
+.stepline{display:flex;align-items:center;gap:11px;background:var(--card);border:1px solid var(--line);
+          border-radius:var(--r-m);padding:10px 14px;font-size:13px;color:var(--ink2);
+          box-shadow:var(--sh-s)}
+.stepline .tick{flex:none;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;background:#E8F2EB;color:var(--ok)}
+.stepline .tick svg{animation:pop .3s var(--ease) both}
+.stepline.working .tick{background:#F1EDE4;position:relative;overflow:hidden;color:transparent}
+.stepline.working .tick::after{content:"";position:absolute;inset:3px;border-radius:50%;
+  border:2px solid #DDD4C4;border-top-color:var(--acc);animation:spin .75s linear infinite}
+.stepline .tname{font-weight:600;color:var(--ink)}
+.stepline .tsum{color:var(--ink2);font-size:12.5px;min-width:0;flex:1;overflow:hidden;
+                text-overflow:ellipsis;white-space:nowrap}
+.stepline details{flex:none}
+.stepline summary{cursor:pointer;color:var(--faint);font-size:11.5px;list-style:none;user-select:none}
+.stepline summary:hover{color:var(--acc)}
+.stepline summary::before{content:"⋯ "}
+.stepline .targs{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:8px;
+                 word-break:break-all;background:var(--chat);border-radius:8px;padding:9px 11px}
+.status{color:var(--dim);font-size:13px;padding-left:44px}
+.tool-log>summary{cursor:pointer;list-style:none;flex-wrap:wrap}
+.tool-log>summary::before{content:"▸";color:var(--dim)}
+.tool-log[open]>summary::before{content:"▾"}
+.tool-log .tsum{white-space:normal;overflow-wrap:anywhere;flex-basis:100%;padding-left:31px}
+.tool-detail{padding:10px 14px;border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;background:var(--card)}
+.tool-detail .status{padding:3px 0;font-size:12px}
+.tool-detail .targs{white-space:pre-wrap;overflow-wrap:anywhere;font:11px var(--mono);color:var(--dim)}
+.band-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;margin:8px 0}
+#band-display-note{margin:5px 0 12px}
+@media(max-width:760px){body.artifacts-on #stage{flex-direction:column;overflow:auto}body.artifacts-on #chatcol{width:100%;min-height:42vh;flex:none}body.artifacts-on #rescol{min-height:65vh;flex:none}#hdr .hdr-title{flex-basis:180px}.msg.tool{padding-left:0}.motion-controls select{max-width:230px}}
+
+/* empty / hero state */
+.empty{margin:auto auto 30px;text-align:center;max-width:510px;padding:12px}
+.emark{width:56px;height:56px;border-radius:18px;background:linear-gradient(140deg,#DA8B67,#B34E2E);
+  color:#fff;font-weight:800;font-size:28px;display:flex;align-items:center;justify-content:center;
+  margin:0 auto 20px;box-shadow:0 12px 30px rgba(179,78,46,.30);animation:rise .4s var(--ease) both}
+.eh{font-size:21px;font-weight:680;margin-bottom:9px;letter-spacing:.1px}
+.ep{color:var(--ink2);font-size:14px;line-height:1.6;margin-bottom:26px}
+.echips{display:flex;flex-direction:column;gap:9px}
+.echip{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:12px 17px;
+  font-size:13.5px;color:var(--ink2);cursor:pointer;text-align:left;font-family:var(--sans);
+  box-shadow:var(--sh-s);transition:border-color .15s,box-shadow .15s,color .15s;
+  animation:rise .35s var(--ease) both}
+.echip:nth-child(2){animation-delay:.06s}.echip:nth-child(3){animation-delay:.12s}
+.echip:hover{border-color:var(--acc);color:var(--ink);box-shadow:0 4px 14px rgba(192,91,59,.12)}
+
+/* input dock */
+#inputrow{display:flex;gap:9px;padding:14px 24px 16px}
+body.artifacts-on #inputrow{padding:14px 18px 16px}
+.attach{width:46px;height:49px;padding:0;border-radius:var(--r-m);background:var(--card);border:1px solid var(--line2);
+  color:var(--ink2);display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer;
+  box-shadow:var(--sh-s);transition:border-color .15s,color .15s}
+.attach:hover{border-color:var(--acc);color:var(--acc)}
+#inp{flex:1;background:var(--card);border:1px solid var(--line2);border-radius:var(--r-m);color:var(--ink);
+     padding:13px 16px;font-size:14.5px;resize:none;height:49px;font-family:var(--sans);
+     box-shadow:var(--sh-s);transition:border-color .15s,box-shadow .15s}
+#inp:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(192,91,59,.13),var(--sh-s)}
+#inp::placeholder{color:var(--faint)}
+#btnSend{height:49px;padding:0 22px;border-radius:var(--r-m);display:flex;align-items:center;gap:8px}
+
+/* ================= artifacts panel ================= */
+#rescol{display:none;flex:1;flex-direction:column;min-width:0;background:var(--bg)}
+body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
+#artabs{display:flex;gap:4px;padding:12px 18px 10px;flex:none;align-items:center;flex-wrap:wrap}
+.atab{display:flex;align-items:center;gap:7px;padding:8px 15px;border-radius:10px;cursor:pointer;
+      color:var(--dim);font-size:13px;font-family:var(--sans);font-weight:500;transition:.15s var(--ease);
+      border:1px solid transparent}
+.atab svg{opacity:.75}
+.atab:hover{color:var(--ink);background:rgba(27,26,22,.045)}
+.atab.on{color:var(--ink);background:var(--card);border-color:var(--line);font-weight:620;
+         box-shadow:var(--sh-s)}
+#artabs .spacer{flex:1}
+#panelClose{margin-left:4px}
+.pane{flex:1;display:none;overflow:auto;padding:6px 20px 20px}
+.pane.on{display:block;animation:fadein .22s var(--ease) both}
+.subtitle{font-size:13px;color:var(--dim);margin:4px 2px 14px;line-height:1.5}
+.motion-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
+.motion-controls label{display:flex;gap:7px;align-items:center;font-size:12px;color:var(--ink2)}
+.motion-controls select{max-width:270px;padding:7px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink)}
+#motion-status{font-size:13px;padding:9px 12px;border-radius:8px;background:var(--acc-soft);color:var(--warn);margin-bottom:10px}
+#motion-summary{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0;font-variant-numeric:tabular-nums}
+#motion-summary span{padding:9px 12px;background:var(--card);border:1px solid var(--line);border-radius:8px;font-size:13px}
+#motion-view{height:360px;min-height:260px;width:100%;position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+#motion-chart{width:100%;height:340px}
+#motion-table-wrap{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+#motion-table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+#motion-table th,#motion-table td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+#motion-table th{position:sticky;top:0;background:var(--bg);z-index:1}
+#motion-table tr.motion-selected{background:var(--acc-soft)}
+#motion-table tbody tr{cursor:pointer}
+#motion-empty{padding:36px 16px;color:var(--dim);line-height:1.7}
+.pane-empty{height:100%;min-height:340px;display:flex;align-items:center;justify-content:center;
+             color:var(--faint);font-size:14px;text-align:center;padding:0 40px}
+#bandswrap{height:calc(100vh - 200px)}
+#bandswrap .chart{width:100%;height:100%}
+#struct3d{width:100%;height:calc(100vh - 300px);border:1px solid var(--line);border-radius:var(--r-m);
+          overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;
+          cursor:grab;background:radial-gradient(circle at 50% 40%,#F8F7F3 0%,#ECEAE3 82%)}
+#struct3d:active{cursor:grabbing}
+#struct3d .tip{position:absolute;bottom:10px;left:14px;color:var(--dim);font-size:11.5px;
+               font-family:var(--mono);z-index:5}
+#struct3d .vtools{position:absolute;top:10px;right:12px;z-index:5;display:flex;gap:6px}
+#struct3d .vtools button{padding:5px 11px;font-size:11.5px;border-radius:8px;background:rgba(255,255,255,.9);
+  color:var(--ink2);border:1px solid var(--line2);box-shadow:var(--sh-s)}
+#structtable{font-family:var(--mono);font-size:12px;color:var(--dim);padding:12px 2px}
+#relaxwrap{height:calc(100vh - 222px)}
+#relaxwrap .chart{width:100%;height:100%}
+#relaxinfo{font-family:var(--mono);font-size:12px;color:var(--dim);padding:11px 2px}
+#jsonview{font-family:var(--mono);font-size:12px;white-space:pre;color:var(--ink2);
+          background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);
+          padding:16px 18px;overflow:auto;max-height:calc(100vh - 202px);box-shadow:var(--sh-s)}
+
+/* ================= modal ================= */
+#modal{position:fixed;inset:0;background:rgba(27,26,22,.34);display:none;align-items:center;
+       justify-content:center;z-index:50;backdrop-filter:blur(2px)}
+#modal .card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r-l);
+             padding:26px 28px;width:min(540px,95vw);max-height:92vh;overflow-y:auto;box-shadow:var(--sh-l);animation:rise .22s var(--ease) both}
+#modal h3{margin:0 0 5px;font-size:16px;font-weight:680}
+#modal .sub{color:var(--dim);font-size:13px;margin-bottom:16px;line-height:1.5}
+#cfBuiltin{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;
+           background:var(--bg);color:var(--ink);border:1px solid var(--line2);border-radius:var(--r-m);padding:12px 15px;
+           font-family:var(--sans);transition:.15s var(--ease)}
+#cfBuiltin .bt-name{font-size:13.5px;font-weight:650}
+#cfBuiltin .bt-meta{font-size:12px;color:var(--dim)}
+#cfBuiltin:hover{border-color:var(--acc)}
+#cfBuiltin.on{border-color:var(--acc);background:var(--acc-soft);box-shadow:0 0 0 3px rgba(192,91,59,.10)}
+#cfBuiltin.on .bt-name::after{content:"✓";color:var(--acc);margin-left:8px;font-size:12px}
+#cfBuiltin .bt-meta .down{color:var(--err)}
+#cfCustom.off{display:none}
+#modal .or{display:flex;align-items:center;gap:10px;color:var(--faint);font-size:11px;margin:15px 0 4px}
+#modal .or::before,#modal .or::after{content:"";flex:1;height:1px;background:var(--line)}
+#modal label{display:block;font-size:11px;color:var(--dim);margin:13px 0 4px;font-family:var(--mono)}
+#modal input{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:10px;
+             color:var(--ink);padding:10px 12px;font-size:13px;font-family:var(--mono);transition:.15s}
+#modal input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(192,91,59,.12)}
+#modal .row{display:flex;gap:10px;justify-content:flex-end;margin-top:24px}
+#modal select{width:100%;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--ink)}
+#modal input[type=checkbox]{width:auto;margin-right:8px}
+#contextStat{font-size:11px;white-space:nowrap;padding:5px 8px;color:var(--dim)}
+#contextNote{font-size:12px;color:var(--warn);padding:5px 24px 0}
+#cf_runtime{margin:8px 0;color:var(--dim);font-size:12px}
+#runBar{padding:6px 24px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dim)}
+#runBar[hidden]{display:none} #runText{flex:1} #btnStop{background:var(--err);padding:5px 12px}
+#memoryModal{position:fixed;inset:0;background:rgba(27,26,22,.34);z-index:55;display:none;align-items:center;justify-content:center}
+#memoryModal .card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r-l);padding:24px;width:min(760px,95vw);max-height:90vh;overflow:auto;box-shadow:var(--sh-l)}
+#memoryModal h3{margin:0} #memoryModal .sub{color:var(--dim);font-size:13px;margin:8px 0 16px}
+#memoryModal textarea,#memoryModal input[type=text]{width:100%;border:1px solid var(--line2);border-radius:9px;padding:10px;background:var(--bg);color:var(--ink);font:13px/1.6 var(--sans)}
+#memoryModal textarea{min-height:100px;resize:vertical} #memoryModal pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:14px;font-size:12px;max-height:220px;overflow:auto}
+#memoryModal .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+#memoryFiles a{display:block;padding:5px 0;overflow-wrap:anywhere;color:var(--blue)}
+#memoryResults{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
+#deleteModal{position:fixed;inset:0;background:rgba(27,26,22,.44);z-index:65;display:none;align-items:center;justify-content:center;padding:16px}
+#deleteModal .card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r-l);padding:24px;width:min(520px,100%);max-height:90vh;overflow:auto;box-shadow:var(--sh-l)}
+#deleteModal h3{margin:0 0 14px} #deleteSessionTitle{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22vh;overflow:auto;font-weight:600}
+#deleteWarning{font-size:14px;line-height:1.6;color:var(--dim)} #deleteError{font-size:13px;color:var(--err);white-space:pre-wrap;overflow-wrap:anywhere}
+#deleteModal .actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:20px}
+#deleteConfirm{background:var(--err)} #deleteModal button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+
+/* scrollbars + motion */
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-thumb{background:#D4D0C6;border-radius:7px;border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:#BDB8AB;border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-track{background:transparent}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes slidein{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<aside id="sidebar">
+  <div class="sb-head">
+    <span class="mark">P</span>
+    <span class="name">Perfumer</span>
+    <span style="flex:1"></span>
+    <button class="iconbtn" id="sbCollapse" title="Hide sidebar">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+  </div>
+  <button id="btnNew">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    <span data-ui="newChat">New chat</span></button>
+  <div class="sb-label" id="chatListLabel">Conversations</div>
+  <div id="chatlist"></div>
+  <div class="sb-foot">
+    <button class="ghost" id="btnMemory">▤&ensp;<span data-ui="memory">Memory &amp; files / 记忆与文件</span></button>
+    <button class="ghost" id="btnImport">↑&ensp;<span data-ui="import">Import conversation / 导入会话</span></button>
+    <input id="bundleInput" type="file" accept=".gz,.perfumer.json.gz" hidden>
+    <button class="ghost" id="btnArchives">▤&ensp;Archived conversations</button>
+    <button class="ghost" id="btnShow">★&ensp;<span data-ui="showcase">Showcase — GeSi</span></button>
+    <button class="ghost" id="btnDemo">▶&ensp;<span data-ui="demo">Run live demo</span></button>
+    <button class="ghost" id="btnCfg">⚙&ensp;<span data-ui="settings">Settings / 设置</span></button>
+    <div class="llmstat" id="llmStat"><span class="dot"></span><span id="llmStatTxt">model</span></div>
+  </div>
+</aside>
+
+<div id="main">
+  <header id="hdr">
+    <button class="iconbtn" id="sbToggle" title="Conversations">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <span class="hdr-title" id="chatTitle">New conversation</span>
+    <span style="flex:1"></span>
+    <button class="ghost" id="contextStat" title="Context settings">Context 16K</button>
+    <button class="ghost" id="panelReopen" hidden title="Show artifacts panel">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      <span data-ui="artifacts">artifacts</span></button>
+  </header>
+  <div id="stage">
+    <div id="chatcol">
+      <div id="msgs"></div>
+      <div id="contextNote" role="status" hidden></div>
+      <div id="runBar" hidden><span id="runText" role="status"></span><button id="btnReconnect" class="ghost" hidden>Reconnect</button><button id="btnStop" hidden>Stop</button></div>
+      <div id="inputrow">
+        <button id="btnAttach" class="attach" title="Attach a structure file (JSON, CIF, POSCAR, xyz) — or drag &amp; drop onto the chat">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
+        <textarea id="inp" placeholder="Ask about a material…"></textarea>
+        <button id="btnSend"><span data-ui="send">Send</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M12 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+      <input type="file" id="fileInput" hidden accept=".json,.cif,.xyz,.vasp,.poscar,.xsf,.txt">
+    </div>
+    <div id="rescol">
+      <div id="artabs">
+        <div class="atab on" data-pane="p-band">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17c2-6 4-9 6-9s3 8 5 8 3-5 5-9"/></svg>
+          <span data-ui="bandTab">Band structure</span></div>
+        <div class="atab" data-pane="p-struct">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5zM3 7l9 5 9-5M12 12v10"/></svg>
+          <span data-ui="structureTab">Crystal structure</span></div>
+        <div class="atab" data-pane="p-relax">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20c8 0 10-16 18-16M3 20h4"/></svg>
+          <span data-ui="relaxTab">Relaxation</span></div>
+        <div class="atab" data-pane="p-motion"><span id="motion-tab-title">Atomic displacement</span></div>
+        <div class="atab" data-pane="p-json">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2"/></svg>
+          <span data-ui="dataTab">Data</span></div>
+        <span class="spacer"></span>
+        <button class="iconbtn" id="panelClose" title="Hide artifacts panel">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="pane on" id="p-band">
+        <div class="subtitle" data-ui="bandHelp">Predicted electron energies (eV) along the k-path. Hover for exact values. Green dash = valence-band max, orange dash = conduction-band min, blue ticks = segment breaks.</div>
+        <div class="band-controls"><label><input type="checkbox" id="bandSmoothing" checked> <span data-ui="smoothing">Smooth curve connections</span></label></div>
+        <div class="subtitle" id="band-display-note"></div>
+        <div id="bandswrap"><div class="chart" id="bandchart"><div class="pane-empty">Band structure predictions appear here once the agent runs the band tool.</div></div></div>
+      </div>
+      <div class="pane" id="p-struct">
+        <div class="subtitle" data-ui="structureHelp">The crystal structure — drag to rotate, scroll to zoom. Colours follow the CPK convention.</div>
+        <div id="struct3d">
+          <div class="vtools"><button id="btnResetView">reset view</button></div>
+          <div class="tip">drag to rotate · scroll to zoom</div>
+        </div>
+        <div id="structtable"></div>
+      </div>
+      <div class="pane" id="p-relax">
+        <div class="subtitle" data-ui="relaxHelp">Recorded energy changes: <b style="color:#2F6FEB">MACE / FIRE</b> and <b style="color:#2E7D46">Quantum ESPRESSO / PBE</b>. Each phase uses its own starting energy as zero; absolute ML and DFT energies are not comparable.</div>
+        <div id="relaxwrap"><div class="chart" id="relaxchart"><div class="pane-empty">Relaxation energy curves appear here once the agent relaxes a structure.</div></div></div>
+        <div id="relaxinfo"></div>
+      </div>
+      <div class="pane" id="p-motion">
+        <div id="motion-description" class="subtitle"></div>
+        <div id="motion-empty"></div>
+        <div id="motion-content" hidden>
+          <div class="motion-controls">
+            <label><span id="motion-stage-label"></span><select id="motion-stage"></select></label>
+            <label><span id="motion-scale-label"></span><select id="motion-scale"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option><option value="100">100×</option></select></label>
+            <label><span id="motion-atom-label"></span><select id="motion-atom"></select></label>
+            <button class="ghost" id="motion-reset"></button>
+          </div>
+          <div id="motion-status" role="status"></div>
+          <div id="motion-scale-note" class="subtitle"></div>
+          <div id="motion-summary"></div>
+          <div id="motion-view"></div>
+          <div id="motion-view-note" class="subtitle"></div>
+          <div id="motion-trend-note" class="subtitle"></div>
+          <div id="motion-chart"></div>
+          <div id="motion-table-note" class="subtitle"></div>
+          <div id="motion-table-wrap"><table id="motion-table"><thead id="motion-table-head"></thead><tbody id="motion-table-body"></tbody></table></div>
+        </div>
+      </div>
+      <div class="pane" id="p-json"><div id="jsonview">Tool outputs land here.</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="modal"><div class="card">
+  <h3 data-ui="settings">Settings</h3>
+  <div class="sub" data-ui="settingsHelp">Pick the model served by this server, or any OpenAI-compatible /chat/completions endpoint.</div>
+  <label for="cf_ui_language" data-ui="uiLanguage">Interface language</label>
+  <select id="cf_ui_language"><option value="en" data-ui="english">English</option><option value="zh" data-ui="chinese">Chinese</option></select>
+  <label><input id="cf_band_smoothing" type="checkbox" checked> <span data-ui="smoothing">Smooth curve connections</span></label>
+  <div class="sub" data-ui="smoothingHelp"></div>
+  <button id="cfBuiltin">
+    <span class="bt-name" data-ui="builtin">Local model</span>
+    <span class="bt-meta" id="cfBtMeta">Qwen3.8-27B Q4_K_M</span>
+  </button>
+  <button class="ghost" id="cfEndpointToggle" style="font-size:12px;margin-top:8px">改用自定义接口</button>
+  <div id="cfCustom">
+    <label data-ui="baseURL">Base URL</label><input id="cf_base" placeholder="https://api.openai.com/v1">
+    <label data-ui="apiKey">API key</label><input id="cf_key" type="password" placeholder="sk-...">
+    <label data-ui="model">Model</label><input id="cf_model" placeholder="gpt-4o-mini / deepseek-chat / qwen3-32b …">
+    <label for="cf_token_field" data-ui="tokenField">输出上限参数（按接口要求选择）</label><select id="cf_token_field"><option value="max_tokens">max_tokens</option><option value="max_completion_tokens">max_completion_tokens</option></select>
+    <label><input id="cf_usage" type="checkbox" checked><span data-ui="usage">请求流式用量；接口不支持时关闭</span></label>
+  </div>
+  <label for="cf_context" data-ui="context">上下文长度（tokens）</label>
+  <select id="cf_context">
+    <option value="16384" data-ui="default16">16K · 16,384（默认）</option>
+    <option value="24576">24K · 24,576</option>
+    <option value="32768">32K · 32,768</option>
+    <option value="65536">64K · 65,536</option>
+    <option value="131072">128K · 131,072</option>
+    <option value="262144">256K · 262,144</option>
+  </select>
+  <div class="sub" data-ui="contextHelp" style="margin:8px 0">本机默认 16K，较长对话可试 32K。更大的上下文增加内存占用和等待时间；128K 已通过短对话验证，接近满容量的长对话尚未验收。保存后从下一轮对话生效。</div>
+  <div id="cf_runtime" role="status"></div>
+  <label for="cf_output" data-ui="output">单次回答上限（包含在上下文预算内）</label>
+  <select id="cf_output">
+    <option value="512">512</option><option value="1024">1,024</option>
+    <option value="2048" data-ui="defaultOutput">2,048 tokens（默认）</option><option value="4096">4,096</option>
+    <option value="6144">6,144</option><option value="8192" data-ui="largeOutput">8,192 tokens（需更大上下文）</option>
+  </select>
+  <label style="font-family:var(--sans);font-size:13px"><input id="cf_compact" type="checkbox" checked><span data-ui="compact">接近容量时自动整理较早对话</span></label>
+  <label style="font-family:var(--sans);font-size:13px"><input id="cf_memory" type="checkbox" checked><span data-ui="persistentMemory">使用应用保存的会话记忆（所有兼容模型）</span></label>
+  <div class="sub" data-ui="memoryHelp" style="margin:8px 0">模型会收到有限的历史摘要及近期完整回合；完整聊天记录和计算文件仍保留。当前请求与工具结果本身过大时会提示调整设置。</div>
+  <label for="cf_steps" data-ui="steps">AI relax 优化步数（1–500）</label>
+  <input id="cf_steps" type="number" min="1" max="500" step="1" value="100">
+  <label for="cf_mode" data-ui="mode">执行方式</label>
+  <select id="cf_mode" style="width:100%;padding:10px;margin-top:6px">
+    <option value="fixed" data-ui="fixed">固定步数：提前收敛也完成全部优化步</option>
+    <option value="budget" data-ui="budget">最多步数：达到收敛条件即可提前结束</option>
+  </select>
+  <div class="sub" data-ui="relaxSettingsHelp" style="margin-top:10px">完成 AI 优化后运行真实 QE relax；最终结果在计算结束后输出。此设置从下一次计算生效。</div>
+  <div id="cf_error" role="alert" style="color:#b42318"></div>
+  <div class="row"><button id="cfCancel" class="ghost" style="border:1px solid var(--line2)" data-ui="cancel">Cancel</button><button id="cfSave" data-ui="save">Save</button></div>
+</div></div>
+<div id="memoryModal" role="dialog" aria-modal="true" aria-labelledby="memoryTitle"><div class="card">
+  <h3 id="memoryTitle"></h3><p class="sub" id="memoryHelp"></p>
+  <label><input id="memoryEnabled" type="checkbox"> <span id="memoryEnabledLabel"></span></label>
+  <label for="memoryNotes" id="memoryNotesLabel" style="display:block;margin-top:12px"></label>
+  <textarea id="memoryNotes" maxlength="6000"></textarea>
+  <div class="actions"><button id="memorySave"></button><button id="memoryExport" class="ghost"></button><button id="memoryClose" class="ghost"></button></div>
+  <p id="memoryError" role="alert" style="color:var(--err)"></p>
+  <h4 id="memoryPreviewLabel"></h4><pre id="memoryPreview"></pre>
+  <label for="memoryQuery" id="memoryQueryLabel"></label><div class="actions"><input id="memoryQuery" type="text" style="flex:1;width:auto"><button id="memorySearch"></button></div>
+  <div id="memoryResults"></div><h4 id="memoryFilesLabel"></h4><div id="memoryFiles"></div>
+</div></div>
+<div id="deleteModal" role="alertdialog" aria-modal="true" aria-labelledby="deleteTitle" aria-describedby="deleteSessionTitle deleteWarning deleteError" tabindex="-1"><div class="card">
+  <h3 id="deleteTitle" data-ui="deleteTitle">Permanently delete conversation?</h3>
+  <p id="deleteSessionTitle"></p>
+  <p id="deleteWarning" data-ui="deleteWarning">This permanently deletes the conversation, its memory, uploaded files and calculation results. This cannot be undone.</p>
+  <p id="deleteError" role="alert" aria-live="polite"></p>
+  <div class="actions"><button id="deleteCancel" class="ghost" data-ui="cancel" type="button">Cancel</button><button id="deleteConfirm" data-ui="permanentDelete" type="button">Permanently delete</button></div>
+</div></div>
+<script>/*__SHOWCASE__*/</script>
+<script>
+const $=s=>document.querySelector(s);
+const msgs=$("#msgs");
+let lastBand=null,lastRelax=null,lastStruct=null;
+let lastMotion=undefined;
+let _bandChart=null,_relaxChart=null,_mol=null;
+let busy=false, uploading=false, sessionAction=false;
+let replyLanguage=navigator.language.toLowerCase().startsWith('zh')?'zh':'en';
+let uiLanguage='en';
+const ui=(zh,en)=>uiLanguage==='zh'?zh:en;
+function setChatTitle(value){ $('#chatTitle').textContent=value; $('#chatTitle').title=value; }
+function interactionLocked(){ return busy||uploading||sessionAction; }
+function syncInteractionState(){
+  const locked=interactionLocked();
+  ['#btnSend','#btnDemo','#btnShow','#btnNew','#btnAttach','#btnArchives'].forEach(id=>$(id).disabled=locked);
+  document.querySelectorAll('#chatlist .sdel').forEach(button=>button.disabled=locked);
+  document.querySelectorAll('#chatlist .sdelete').forEach(button=>button.disabled=locked||!!button.sessionRunning);
+  $('#btnImport').disabled=locked;
+}
+function uiError(zh,en,error){
+  if(error) $('#jsonview').textContent=JSON.stringify({error:String(error?.message||error)},null,2);
+  return ui(zh,en);
+}
+
+/* ---------- markdown (marked + DOMPurify, self-hosted) ---------- */
+marked.setOptions({gfm:true,breaks:true});
+function md(t){ return DOMPurify.sanitize(marked.parse(t||"")); }
+
+/* ---------- stage / layout: chat-only -> chat+artifacts ---------- */
+function hasArtifactsNow(){ return !!(lastBand||lastRelax||lastStruct); }
+function openArtifacts(){
+  document.body.classList.add("artifacts-on");
+  document.body.classList.add("sb-closed");          // give the artifacts room
+  $("#panelReopen").hidden=true;
+  setTimeout(()=>{ if(_bandChart) _bandChart.resize(); if(_relaxChart) _relaxChart.resize(); window.perfumerMotionResize?.(); },380);
+}
+function closeArtifactsPanel(){
+  document.body.classList.remove("artifacts-on");
+  if(hasArtifactsNow()) $("#panelReopen").hidden=false;
+}
+$("#panelClose").onclick=()=>closeArtifactsPanel();
+$("#panelReopen").onclick=()=>openArtifacts();
+$("#sbCollapse").onclick=()=>document.body.classList.add("sb-closed");
+$("#sbToggle").onclick=()=>document.body.classList.toggle("sb-closed");
+
+/* ---------- responsive charts: re-fit whenever the panel width changes ---------- */
+function positionHsLabels(res){
+  const wrap=$("#bandswrap"), lbl=wrap.querySelector("#hslabels");
+  if(!lbl) return;
+  const X=res.kpath_x, xmax=X[X.length-1]||1;
+  lbl.innerHTML="";
+  const plotLeft=62, plotW=(wrap.clientWidth||900)-62-22;
+  Object.entries(res.highsym_labels||{}).forEach(([name,idxs])=>{
+    idxs.forEach(i=>{
+      const pos=plotLeft+(X[i]/xmax)*plotW;
+      const t=document.createElement("div");
+      t.textContent=((name==="Gamma"||name==="G")?"Γ":name);
+      t.style.cssText=`position:absolute;left:${pos-8}px;top:0;width:16px;text-align:center`;
+      lbl.appendChild(t);
+    });
+  });
+}
+function relayoutCharts(){
+  if(_bandChart){ _bandChart.resize(); if(lastBand) positionHsLabels(lastBand); }
+  if(_relaxChart){ _relaxChart.resize(); }
+  if(_mol&&typeof _mol.resize==="function"){ try{ _mol.resize(); }catch{} }
+  window.perfumerMotionResize?.();
+}
+let _relayoutTimer=null;
+function scheduleRelayout(){ clearTimeout(_relayoutTimer); _relayoutTimer=setTimeout(relayoutCharts,190); }
+new ResizeObserver(scheduleRelayout).observe($("#rescol"));
+window.addEventListener("resize",scheduleRelayout);
+
+/* ---------- message DOM ---------- */
+function nearLatest(){ return msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight<80; }
+function followLatest(follow){ if(follow) msgs.scrollTop=msgs.scrollHeight; }
+function addUser(text){ const d=document.createElement("div"); d.className="msg user";
+  const b=document.createElement("div"); b.className="body"; b.textContent=text;
+  d.appendChild(b); msgs.appendChild(d); msgs.scrollTop=msgs.scrollHeight; return d; }
+function addAgent(){ const follow=nearLatest(); const d=document.createElement("div"); d.className="msg agent";
+  d.innerHTML=`<div class="ava">P</div><div class="col"><div class="who">PERFUMER</div><div class="body md"></div></div>`;
+  msgs.appendChild(d); followLatest(follow); return d; }
+function setAgent(el,text){ const follow=nearLatest(); el.querySelector(".body").innerHTML=md(text); window.PerfumerUI?.brandAssistant(el.querySelector(".body")); followLatest(follow); }
+function stopStream(el){ el?.querySelector(".body")?.classList.remove("streaming"); }
+function addStatus(text){ const follow=nearLatest(); const d=document.createElement("div"); d.className="status"; d.textContent=text;
+  msgs.appendChild(d); followLatest(follow); return d; }
+
+const openTools={};let looseLog=null;
+function addToolStep(name,summary,args){
+  if(name!=='runtime'&&looseLog){looseLog.querySelector('.stepline').classList.remove('working');looseLog.logState='recorded';looseLog.querySelector('.tsum').textContent=ui('已保存运行详情','Recorded run details');looseLog=null;}
+  const follow=nearLatest();
+  const d=document.createElement("div"); d.className="msg tool";
+  d.dataset.tool=name;
+  d.innerHTML=`<details class="tool-log"><summary class="stepline working"><span class="tick"></span><span class="tname"></span>
+    <span class="tsum"></span></summary><div class="tool-detail"><div class="input-label">${ui('输入','Input')}</div><pre class="targs"></pre><div class="log-lines"></div></div></details>`;
+  d.querySelector('.tname').textContent=prettyName(name);
+  d.querySelector('.tsum').textContent=summary||'';
+  d.querySelector('.targs').textContent=(args||'').slice(0,1000);
+  msgs.appendChild(d); followLatest(follow);
+  openTools[name]=d; return d; }
+function addProgress(value){
+  let row=Object.values(openTools).at(-1);
+  if(!row){
+    if(!looseLog){looseLog=addToolStep('runtime','','');delete openTools.runtime;looseLog.querySelector('.input-label').hidden=true;looseLog.querySelector('.targs').hidden=true;}
+    row=looseLog;
+  }
+  const follow=nearLatest(),line=document.createElement('div');line.className='status';
+  line.dataset.progress=String(value||'');line.textContent=window.PerfumerUI?.progress(value)||value;
+  row.querySelector('.log-lines').appendChild(line);
+  row.querySelector('.tsum').textContent=line.textContent;row.querySelector('.tsum').title=line.textContent;
+  followLatest(follow);
+}
+function finishToolStep(name,summary,isError=false){
+  const row=openTools[name]; if(!row) return;
+  const line=row.querySelector(".stepline");
+  if(line){ line.classList.remove("working");
+    const t=line.querySelector(".tick");
+    if(t) t.innerHTML=isError?'✕':`<svg width="11" height="11" viewBox="0 0 12 12"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    if(isError) line.style.color='#b42318'; }
+  const s=row.querySelector(".tsum"); if(s&&summary){ s.textContent=summary; s.title=summary; }
+  delete openTools[name]; }
+function prettyName(n){ if(n==='runtime')return ui('运行日志','Run log'); if(uiLanguage==='zh') return ({relax_structure:'Perfumer relax model → Quantum ESPRESSO',inspect_structure:'检查实际原子数与层数',prepare_structure:'提取并验证单层',predict_band_structure:'Perfumer band model',memory_search:'检索本会话记忆',bash:'执行命令',read:'读取文件',write:'写入文件',edit:'编辑文件'})[n]||n;
+  return n==="relax_structure"?"Perfumer relax model → Quantum ESPRESSO":
+  n==="inspect_structure"?"Inspect actual atoms and layers":
+  n==="prepare_structure"?"Extract and validate a monolayer":
+  n==="predict_band_structure"?"Perfumer band model":
+  n==="memory_search"?"Search conversation memory":n==="bash"?"Ran a shell command":n==="read"?"Read a file":
+  n==="write"?"Wrote a file":n==="edit"?"Edited a file":n; }
+
+/* ---------- tabs ---------- */
+document.querySelectorAll(".atab").forEach(t=>t.onclick=()=>{
+  document.querySelectorAll(".atab").forEach(x=>x.classList.remove("on"));
+  document.querySelectorAll(".pane").forEach(x=>x.classList.remove("on"));
+  t.classList.add("on"); $("#"+t.dataset.pane).classList.add("on");
+  if(t.dataset.pane==="p-band"&&lastBand) drawBand(lastBand);
+  if(t.dataset.pane==="p-relax"&&lastRelax) drawRelax(lastRelax);
+  if(t.dataset.pane==="p-struct"&&lastStruct) drawStruct3D(lastStruct);
+  if(t.dataset.pane==="p-motion") window.perfumerMotionShow?.();
+});
+function showPane(id){ document.querySelectorAll(".atab").forEach(t=>{ if(t.dataset.pane===id) t.click(); }); }
+
+/* ---------- band chart (ECharts) ---------- */
+function drawBand(res){
+  const display=window.PerfumerBandDisplay?.compute(res,currentConfig.band_smoothing!==false)||{values:res.eigenvalues_ev[0],smoothed:false,reason:'display_module_unavailable'};
+  const S=display.values;
+  if(!Array.isArray(S)||!S.length||!Array.isArray(S[0])||!S[0].length||!Array.isArray(res.kpath_x)||res.kpath_x.length!==S.length||!res.kpath_x.every(Number.isFinite)){
+    if(_bandChart){_bandChart.dispose();_bandChart=null;}
+    $('#bandchart').textContent=ui('能带数据不完整，无法绘图。原始记录保留在数据面板中。','The band data are incomplete and cannot be plotted. The original record remains in Raw data.');
+    $('#band-display-note').textContent='';return;
+  }
+  const B=S[0].length;
+  $('#bandSmoothing').checked=currentConfig.band_smoothing!==false;
+  const legacy=display.reason==='legacy_smoothed_raw_unavailable';
+  $('#bandSmoothing').disabled=legacy;
+  $('#band-display-note').textContent=legacy?ui('此历史结果已平滑且未保存原始值，无法恢复原始曲线。','This historical result is already smoothed and has no saved raw values; its raw curve cannot be restored.'):
+    display.smoothed?ui('平滑曲线经过所有原始预测点；点间仅作插值，各路径段分别连接。采样值、带隙和下载数据均不变。','Smooth curves pass through every original prediction point, with interpolation within each path segment. Sample values, band gaps and downloads are unchanged.'):
+    ui('以直线连接原始模型值；采样值、带隙和下载数据均不变。','Straight connections between raw model values. Sample values, band gaps and downloads are unchanged.');
+  const source=res.geometry_source||'historical';
+  const geometry=source.toLowerCase()==='qe-relaxed'?ui('Quantum ESPRESSO 弛豫结构','Geometry relaxed with Quantum ESPRESSO'):
+    source.includes('unrelaxed')?ui('未经弛豫结构','Unrelaxed geometry'):ui('历史或未经验证结构','Historical or unverified geometry');
+  $('#p-band .subtitle').textContent=ui(`Perfumer band model · ${geometry} · 不含显式 SOC。能量单位 eV，当前结果的路径距离单位 Å⁻¹。`,`Perfumer band model · ${geometry} · no explicit SOC. Energies in eV; current path distances in Å⁻¹.`);
+  const X=res.kpath_x, xmax=Math.max(...X)||1;
+  const plotX=display.curveX?.length?display.curveX:X;
+  const plotValues=display.curveValues?.length?display.curveValues:S;
+  const breaks=new Set(display.curveBreaks||display.segmentBreaks||res.segment_breaks||[]);
+  const originalPoints=new Map((display.curveKnotIndices||X.map((_,i)=>i)).map((curveIndex,k)=>[curveIndex,k]));
+  const series=[];
+  for(let b=0;b<B;b++){
+    const data=[];
+    for(let k=0;k<plotValues.length;k++){
+      if(breaks.has(k)&&k>0&&data.length&&data[data.length-1][1]!==null)
+        data.push([plotX[k], null, -1]);
+      data.push([plotX[k], plotValues[k][b], originalPoints.get(k)??-1]);
+    }
+    series.push({ name:ui('能带 ','Band ')+b, type:"line", showSymbol:plotValues.length===1,smooth:false,connectNulls:false,encode:{x:0,y:1},
+      lineStyle:{width:1.7,color:`hsl(${214+b*9}, 68%, 46%)`},
+      itemStyle:{color:`hsl(${214+b*9}, 68%, 46%)`},
+      data });
+  }
+  const markLines=(res.segment_breaks||[]).map(i=>({xAxis:X[i]}));
+  const chartDom=$("#bandchart");
+  if(_bandChart){ _bandChart.dispose(); _bandChart=null; }
+  chartDom.innerHTML="";
+  _bandChart=echarts.init(chartDom,null,{useDirtyRect:false});
+  _bandChart.setOption({
+    animation:false, backgroundColor:"transparent",
+    grid:{left:62,right:22,top:24,bottom:52},
+    tooltip:{trigger:"axis",
+      formatter:params=>{
+        const points=(Array.isArray(params)?params:[params]).filter(p=>Array.isArray(p.data)&&Number.isFinite(p.data[1]));
+        if(!points.length)return '';
+        const raw=points.every(p=>Number.isInteger(p.data[2])&&p.data[2]>=0);
+        const label=legacy?ui('历史保存值','Historical saved values'):raw?ui('原始预测点','Original prediction point'):ui('曲线插值（仅用于绘图）','Curve interpolation (display only)');
+        return label+'<br>k = '+Number(points[0].data[0]).toFixed(4)+' Å⁻¹<br>'+points.map(p=>p.marker+p.seriesName+': '+Number(p.data[1]).toPrecision(6)+' eV').join('<br>');
+      },
+      order:"valueAsc",
+      backgroundColor:"#fff",borderColor:"#E8E6E0",textStyle:{color:"#1B1A16"},
+      extraCssText:"box-shadow:0 6px 18px rgba(27,26,22,.10);border-radius:10px"},
+    xAxis:{type:"value",min:0,max:xmax,axisLabel:{show:false},splitLine:{show:false},
+      axisLine:{show:true,lineStyle:{color:"#C9C2B4"}}},
+    yAxis:{type:"value",name:"E (eV)",nameTextStyle:{color:"#8B857A"},
+      splitLine:{lineStyle:{color:"#EBE9E2"}},axisLabel:{color:"#8B857A"}},
+    series:series.map(sr=>({...sr,
+      markLine:{symbol:"none",silent:true,lineStyle:{color:"#C9C2B4",type:"solid"},
+        label:{show:false},data:markLines}})),
+  });
+  const wrap=$("#bandswrap");
+  let lbl=wrap.querySelector("#hslabels");
+  if(!lbl){ lbl=document.createElement("div"); lbl.id="hslabels";
+    lbl.style.cssText="font-family:ui-monospace,monospace;font-size:11.5px;color:#8B857A;padding:2px 12px;display:flex;position:relative;height:22px";
+    wrap.appendChild(lbl); }
+  positionHsLabels(res);
+}
+
+/* ---------- structure viewer (3Dmol) ---------- */
+function xyzString(st){
+  const n=st.sites.length, lat=st.lattice.map(r=>r.map(Number));
+  const lines=[String(n), st.formula||st.name||"structure"];
+  st.sites.forEach(s=>{
+    const f=s.frac.map(Number);
+    const c=[f[0]*lat[0][0]+f[1]*lat[1][0]+f[2]*lat[2][0],
+             f[0]*lat[0][1]+f[1]*lat[1][1]+f[2]*lat[2][1],
+             f[0]*lat[0][2]+f[1]*lat[1][2]+f[2]*lat[2][2]];
+    lines.push(`${s.element} ${c[0].toFixed(5)} ${c[1].toFixed(5)} ${c[2].toFixed(5)}`);
+  });
+  return lines.join("\n");
+}
+function drawStruct3D(st){
+  const host=$("#struct3d");
+  if(!st||!window.$3Dmol){ return; }
+  host.innerHTML='<div class="vtools"><button id="btnResetView">reset view</button></div>'+
+                 '<div class="tip">drag to rotate · scroll to zoom</div>';
+  host.querySelector('#btnResetView').textContent=ui('重置视角','Reset view');
+  host.querySelector('.tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
+  host.querySelector("#btnResetView").onclick=()=>drawStruct3D(lastStruct);
+  const viewer=$3Dmol.createViewer(host,{backgroundColor:"rgba(0,0,0,0)"});
+  viewer.addModel(xyzString(st),"xyz");
+  viewer.setStyle({},{sphere:{scale:.32},stick:{radius:.14}});
+  viewer.zoomTo(); viewer.render(); viewer.zoom(1.4);
+  _mol=viewer;
+}
+function updateStructTable(st){
+  $("#structtable").textContent=`${st.formula||st.name||""} — ${st.sites.length} `+ui('个原子 · 晶格 ','atoms · lattice ')+
+    st.lattice.map(r=>r.map(v=>+v.toFixed(3)).join(", ")).join(" | ");
+}
+
+/* ---------- relax chart (ECharts): AI phase (blue) + refinement (green) ---------- */
+function drawRelax(res){
+  const tr=(res.trajectory||[]).filter(p=>Number.isFinite(p.energy_ev));
+  const dom=$("#relaxchart");
+  if(_relaxChart){ _relaxChart.dispose(); _relaxChart=null; }
+  dom.innerHTML="";
+  const modern=!!res.qe||res.engine?.includes("Quantum ESPRESSO");
+  const phaseNames=modern?[["ai","Perfumer relax model","#2F6FEB"],["qe","Quantum ESPRESSO","#2E7D46"]]:
+    [["ai",ui('历史 Perfumer relax model','Historical Perfumer relax model'),"#2F6FEB"],["refine",ui('历史模型细化','Historical model refinement'),"#95703a"]];
+  const series=phaseNames.map(([phase,name,color])=>{
+    const points=tr.filter(p=>p.phase===phase||(!p.phase&&phase==="ai"));
+    const zero=points[0]?.energy_ev||0;
+    return {name,type:"line",showSymbol:points.length<4,smooth:false,
+      lineStyle:{color,width:2.3},itemStyle:{color},
+      data:points.map(p=>[p.step,p.energy_ev-zero])};
+  }).filter(s=>s.data.length);
+  if(series.length){
+    _relaxChart=echarts.init(dom,null,{useDirtyRect:false});
+    _relaxChart.setOption({
+      animation:false,legend:{top:3},grid:{left:72,right:24,top:45,bottom:48},
+      tooltip:{trigger:"axis",valueFormatter:v=>Number(v).toFixed(6)+" eV"},
+      xAxis:{type:"value",name:ui('记录的优化步 / 能量评估','Recorded step / energy evaluation'),nameLocation:"middle",nameGap:28},
+      yAxis:{type:"value",name:"ΔE (eV)",scale:true},series
+    });
+  }else dom.textContent=ui('没有已记录的优化轨迹。','No recorded optimization trajectory is available.');
+  const phases=(res.phases||[]).map((p,index)=>(index===0?'Perfumer relax model':'Quantum ESPRESSO')+': '+p.steps+ui(' 步（',' steps (')+(p.converged?ui('已收敛','converged'):ui('未收敛','not converged'))+ui('）',')'));
+  const mode=res.ai_step_mode==='fixed'?ui('固定步数','fixed steps'):ui('最多步数','step budget');
+  const info=modern?phases.join(' · ')+ui(' · 执行方式：',' · Mode: ')+mode+
+    ui(' · Quantum ESPRESSO 最大力：',' · Quantum ESPRESSO maximum force: ')+(res.fmax_final_ev_per_A??ui('待计算','pending'))+' eV/Å':
+    ui('历史模型弛豫结果，未通过 Quantum ESPRESSO 验证。','Historical model-only relaxation; no verified Quantum ESPRESSO output.');
+  $("#relaxinfo").textContent=info;
+}
+
+/* ---------- tool results -> artifacts panel ---------- */
+function handleToolResult(ev){
+  const r=ev.result||{};
+  $("#jsonview").textContent=JSON.stringify(r,null,2).slice(0,400000);
+  if(ev.name==='inspect_structure'||ev.name==='prepare_structure'){
+    lastMotion=undefined; window.perfumerMotionClear?.();
+  }
+  if(ev.name==='relax_structure'){
+    lastMotion=r.atomic_motion??null; window.perfumerMotionResult?.(lastMotion);
+  }
+  if(ev.isError) return;
+  const toolRow=[...msgs.querySelectorAll('.msg.tool')].at(-1);
+  if(toolRow) for(const [label,url] of Object.entries(r.artifact_urls||{})){
+    if(!url.startsWith('/artifacts/')) continue;
+    const link=document.createElement('a'); link.href=url;
+    link.dataset.downloadLabel=label;link.textContent=downloadLabel(label);
+    link.target='_blank'; link.rel='noopener'; link.style.cssText='display:inline-block;margin:6px 12px 4px 0';
+    toolRow.appendChild(link);
+  }
+  if(ev.name==='inspect_structure'||ev.name==='prepare_structure'){
+    const st=r.structure||r.input_structure;
+    if(st){ lastStruct=st; drawStruct3D(st); updateStructTable(st); showPane('p-struct'); openArtifacts(); }
+    const info=r.inspection||r;
+    if(info.layer_count!==undefined) $("#structtable").textContent+=` · ${info.layer_count} `+ui('个完整原子层','bonded layers');
+  }
+  if(ev.name==="relax_structure"&&r.trajectory){
+    lastRelax=r; drawRelax(r);
+    if(r.relaxed_structure){ lastStruct=r.relaxed_structure; drawStruct3D(r.relaxed_structure); updateStructTable(r.relaxed_structure); }
+    showPane("p-relax"); openArtifacts();
+  }
+  if(ev.name==='relax_structure'&&r.atomic_motion?.available&&!r.trajectory){
+    lastRelax=r; showPane('p-motion'); openArtifacts();
+  }
+  if(ev.name==="predict_band_structure"&&r.eigenvalues_ev){
+    lastBand=r; drawBand(r);
+    if(r.input_structure){ lastStruct=r.input_structure; drawStruct3D(r.input_structure); updateStructTable(r.input_structure); }
+    showPane("p-band"); openArtifacts();
+  }
+}
+
+/* ---------- event stream handling ---------- */
+let agentEl=null, agentAcc="";
+function handleEvent(ev){
+  if(Number.isSafeInteger(ev.seq)){
+    if(ev.seq<=lastEventSeq) return;
+    lastEventSeq=ev.seq;
+  }
+  if(ev.type==='language'){
+    replyLanguage=ev.language==='zh'?'zh':'en';
+    updateArchiveLabels();
+  } else if(ev.type==='run_status'){
+    updateRun(ev.run);
+  } else if(ev.type==='context'){
+    updateContext(ev);
+  } else if(ev.type==='llm_replace'){
+    if(!agentEl) agentEl=addAgent();
+    agentAcc=ev.text; setAgent(agentEl,agentAcc);
+  } else if(ev.type==="llm_delta"){
+    if(!agentEl){ agentEl=addAgent(); agentAcc=""; }
+    agentAcc+=ev.text; setAgent(agentEl,agentAcc);
+    agentEl.querySelector(".body").classList.add("streaming");
+  } else if(ev.type==="tool_call"){
+    stopStream(agentEl); agentEl=null; agentAcc="";
+    addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments);
+  } else if(ev.type==="tool_result"){
+    const row=openTools[ev.name];if(row)row.toolResult=ev;
+    finishToolStep(ev.name, window.PerfumerUI?.toolSummary(ev)||ev.summary, ev.isError);
+    handleToolResult(ev);
+  } else if(ev.type==="status"){
+    addProgress(ev.text);
+  } else if(ev.type==="error"){
+    $('#jsonview').textContent=JSON.stringify(ev,null,2);
+    stopStream(agentEl);
+    agentEl=addAgent(); agentAcc='⚠ '+ui('请求或计算未完成，详细错误见原始数据。','The request or calculation did not finish. See Raw data for the error details.'); setAgent(agentEl,agentAcc); agentEl=null;
+  } else if(ev.type==="done"){
+    if(ev.run) updateRun(ev.run);
+    if(looseLog){looseLog.logState='recorded';looseLog.querySelector('.stepline').classList.remove('working');looseLog.querySelector('.tsum').textContent=ui('已保存运行详情','Recorded run details');looseLog=null;}
+    stopStream(agentEl);
+    agentEl=null; agentAcc="";
+  }
+}
+
+/* ---------- showcase replay ---------- */
+function playShowcase(){
+  if(interactionLocked()) return;
+  const sc=window.__SHOWCASE__||{};
+  msgs.classList.add("replay");
+  msgs.innerHTML="";
+  addStatus(ui('历史模型演示：此存档示例未运行 Quantum ESPRESSO。','Historical model-only demonstration. This archived example did not run Quantum ESPRESSO.'));
+  addUser(sc.user_message||"Relax GeSi for me, predict its band structure, and tell me whether it is a semiconductor.");
+    for(const ev of (sc.events||[])){ try{ handleEvent(ev); }catch(e){ console.warn("replay:",e); } }
+  showPane("p-band");
+  msgs.classList.remove("replay");
+  setChatTitle(ui("历史示例 — GeSi","Historical example — GeSi"));
+  setTimeout(()=>{ if(_bandChart) _bandChart.resize(); },400);
+}
+
+/* ---------- NDJSON stream consume ---------- */
+let currentRun=null, lastEventSeq=0, eventSession=null, streamActive=false;
+function runActive(run=currentRun){ return !!run&&['queued','running','cancelling'].includes(run.status); }
+function rememberSelection(){
+  if(eventSession!==curSession){ eventSession=curSession; lastEventSeq=0; updateRun(null); }
+  try { if(curSession)localStorage.setItem('perfumer.session',curSession); else localStorage.removeItem('perfumer.session'); }catch{}
+}
+function updateRun(run){
+  currentRun=run;
+  const zh=uiLanguage==='zh', active=runActive(run);
+  const labels=zh?{queued:'等待执行',running:'正在执行',cancelling:'正在停止计算，请等待进程退出',completed:'已完成',failed:'执行失败',cancelled:'已取消',interrupted:'服务曾中断；未自动重新计算'}:
+    {queued:'Queued',running:'Running',cancelling:'Stopping; waiting for the process to exit',completed:'Completed',failed:'Failed',cancelled:'Cancelled',interrupted:'Server interrupted; calculations were not restarted'};
+  $('#runBar').hidden=!run;
+  $('#runText').textContent=run?(labels[run.status]||run.status):'';
+  $('#btnStop').hidden=!active; $('#btnStop').disabled=run?.status==='cancelling'; $('#btnStop').textContent=zh?'取消任务':'Cancel run';
+  $('#btnReconnect').textContent=zh?'重新连接':'Reconnect';
+  if(!active) $('#btnReconnect').hidden=true;
+  if(run&&!active){
+    for(const row of [...Object.values(openTools),...(looseLog?[looseLog]:[])]){
+      row.querySelector('.stepline').classList.remove('working');
+      row.logState=run.status;
+      row.querySelector('.tsum').textContent=labels[run.status]||run.status;
+    }
+    for(const key of Object.keys(openTools))delete openTools[key];looseLog=null;
+  }
+  window.perfumerMemoryRunChanged?.();
+}
+async function reconnectRun(){
+  if(!curSession||streamActive) return;
+  const id=curSession;
+  streamActive=true; busy=true; syncInteractionState();
+  try {
+    let connected=false, lastError;
+    for(let attempt=0;attempt<3&&!connected;attempt++){
+      try {
+        const statusResponse=await fetch('/api/sessions/'+encodeURIComponent(id));
+        if(statusResponse.status===404){updateRun(null);connected=true;break;}
+        if(!statusResponse.ok) throw new Error((await statusResponse.json()).error||statusResponse.statusText);
+        const saved=await statusResponse.json();
+        if(!saved.run){updateRun(null);connected=true;break;}
+        updateRun(saved.run);
+        const response=await fetch(`/api/sessions/${encodeURIComponent(id)}/events?after=${lastEventSeq}`);
+        if(!response.ok) throw new Error((await response.json()).error||response.statusText);
+        $('#btnReconnect').hidden=true;
+        await consume(response);
+        if(runActive()) throw new Error('The progress connection ended before a terminal event.');
+        connected=true;
+      }catch(error){lastError=error;if(attempt<2) await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));}
+    }
+    if(!connected){
+      $('#runBar').hidden=false; $('#btnReconnect').hidden=false;
+      $('#runText').textContent=uiError('连接已断开；后台任务可能仍在运行，请重新连接。','Connection lost; the task may still be running. Reconnect to check.',lastError);
+    }
+  }finally{ streamActive=false; busy=runActive(); syncInteractionState(); await refreshChatlist(); }
+}
+$('#btnReconnect').onclick=()=>reconnectRun();
+$('#btnStop').onclick=async()=>{
+  if(!curSession||!runActive()||currentRun.status==='cancelling')return;
+  $('#btnStop').disabled=true;
+  try{
+    const response=await fetch('/api/sessions/'+encodeURIComponent(curSession)+'/cancel',{method:'POST'});
+    if(!response.ok)throw new Error((await response.json()).error||response.statusText);
+    const data=await response.json();updateRun(data.run);
+  }catch(error){ addStatus(uiError('取消请求失败，请重新连接查看任务状态。','Could not request cancellation. Reconnect to check task status.',error));$('#btnStop').disabled=false; }
+};
+async function consume(resp){
+  const reader=resp.body.getReader(), dec=new TextDecoder();
+  let buf="";
+  while(true){
+    const {done,value}=await reader.read(); if(done) break;
+    buf+=dec.decode(value,{stream:true}); let idx;
+    while((idx=buf.indexOf("\n"))>=0){
+      const line=buf.slice(0,idx).trim(); buf=buf.slice(idx+1);
+      if(!line||line==="data: [DONE]") continue;
+      let ev; try{ ev=JSON.parse(line); }catch{ continue; }
+      try{ handleEvent(ev); }catch(e){ console.warn("render error (non-fatal):",e); }
+    }
+  }
+}
+async function send(url,body){
+  if(interactionLocked()) return;
+  rememberSelection();
+  busy=true;
+  streamActive=true;
+  syncInteractionState();
+  let responseReceived=false, accepted=false, connectionLost=false;
+  try{ const resp=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    responseReceived=true;
+    if(!resp.ok) throw new Error((await resp.json()).error||resp.statusText);
+    accepted=true;
+    await consume(resp); }
+  catch(e){
+    connectionLost=!responseReceived||accepted;
+    if(connectionLost) addStatus(uiError('连接已断开，正在读取后台任务状态。','Connection lost; checking the background task.',e));
+    else {stopStream(agentEl); agentEl=addAgent(); agentAcc='⚠ '+uiError('请求失败，原始错误见结果数据。','Request failed.',e); setAgent(agentEl,agentAcc); agentEl=null;}
+  }
+  finally { streamActive=false; if(connectionLost||runActive())await reconnectRun(); busy=runActive(); syncInteractionState(); await refreshChatlist(); }
+}
+
+/* ---------- conversation sessions ---------- */
+let curSession=null;
+let showingArchives=false, chatListRequest=0;
+function clearArtifacts(){
+  for(const key of Object.keys(openTools))delete openTools[key];looseLog=null;
+  lastBand=null; lastRelax=null; lastStruct=null;
+  lastMotion=undefined; window.perfumerMotionClear?.();
+  if(_bandChart){ _bandChart.dispose(); _bandChart=null; }
+  if(_relaxChart){ _relaxChart.dispose(); _relaxChart=null; }
+  $("#bandchart").innerHTML='<div class="pane-empty">'+ui('运行 Perfumer band model 后，能带将在此显示。','Bands appear here after Perfumer band model runs.')+'</div>';
+  $("#relaxchart").innerHTML='<div class="pane-empty">'+ui('结构弛豫后，能量曲线将在此显示。','Energy curves appear here after structure relaxation.')+'</div>';
+  $('#band-display-note').textContent='';$('#bandSmoothing').disabled=false;$('#bandSmoothing').checked=currentConfig.band_smoothing!==false;
+  $("#relaxinfo").textContent="";
+  $("#struct3d").innerHTML='<div class="vtools"><button id="btnResetView">reset view</button></div><div class="tip">drag to rotate · scroll to zoom</div>';
+  $("#structtable").innerHTML="";
+  $("#jsonview").textContent=ui('原始工具结果将在此显示。','Raw tool results appear here.');
+  $('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
+  closeArtifactsPanel();
+  $("#panelReopen").hidden=true;
+}
+function newChat(){
+  if(interactionLocked()) return;
+  if(showingArchives){ showingArchives=false; refreshChatlist(); }
+  replyLanguage=navigator.language.toLowerCase().startsWith('zh')?'zh':'en';
+  updateContext(null);
+  curSession=null; agentEl=null; agentAcc="";
+  rememberSelection();
+  clearArtifacts();
+  document.body.classList.remove("sb-closed");
+  msgs.classList.remove("replay");
+  setChatTitle(ui("新对话","New conversation"));
+  renderWelcome();
+  document.querySelectorAll("#chatlist .srow").forEach(r=>r.classList.remove("on"));
+  updateArchiveLabels();
+}
+function renderWelcome(){
+  msgs.innerHTML=`<div class="empty">
+    <div class="emark">P</div>
+    <div class="eh">${ui('需要计算什么材料？','What can I compute for you?')}</div>
+    <div class="ep">${ui('上传晶体结构后，可以制备单层，使用 Perfumer relax model 和 Quantum ESPRESSO 弛豫，再用 Perfumer band model 预测能带。','Upload a crystal structure to prepare a monolayer, relax it with Perfumer relax model and Quantum ESPRESSO, then predict bands with Perfumer band model.')}</div>
+    <div class="echips">
+      <button class="echip">${ui('弛豫 GeSi 并预测能带，判断它是否为半导体。','Relax GeSi and predict its band structure — is it a semiconductor?')}</button>
+      <button class="echip">${ui('预测金刚石结构 Si 的带隙。','Predict the band gap of diamond-structure Si')}</button>
+      <button class="echip">${ui('使用费米能级约定，预测面心立方 Al 是否为金属。','Is fcc Al metallic? Use the Fermi convention')}</button>
+    </div></div>`;
+  msgs.querySelectorAll(".echip").forEach(b=>b.onclick=()=>{
+    $("#inp").value=b.textContent; $("#btnSend").click(); });
+}
+function rel(t){ const s=(Date.now()-t)/1000;
+  if(s<60) return "just now"; if(s<3600) return Math.floor(s/60)+" min ago";
+  if(s<86400) return Math.floor(s/3600)+" h ago"; return Math.floor(s/86400)+" d ago"; }
+function updateArchiveLabels(){
+  const zh=uiLanguage==='zh';
+  $('#chatListLabel').textContent=showingArchives?(zh?'已归档会话':'Archived conversations'):(zh?'会话':'Conversations');
+  $('#btnArchives').textContent=showingArchives?(zh?'← 返回会话':'← Back to conversations'):(zh?'▤ 已归档会话':'▤ Archived conversations');
+}
+function refreshSessionRowLanguage(row){
+  const session=row.sessionMetadata;if(!session)return;
+  const turns=Number(session.turns)||0;
+  row.querySelector('.stm').textContent=ui(`${turns} 轮对话`,`${turns} turn${turns===1?'':'s'} · ${rel(session.updated)}`);
+  const action=row.querySelector('.sdel');
+  action.title=row.archived?ui('恢复会话','Restore conversation'):ui('归档会话，保留计算文件','Archive conversation and keep calculation files');
+  action.setAttribute('aria-label',action.title);
+  const remove=row.querySelector('.sdelete');
+  remove.textContent=ui('删除','Delete');
+  remove.title=ui('永久删除会话：','Permanently delete conversation: ')+(session.title||'');
+  remove.setAttribute('aria-label',remove.title);
+}
+let deletePrompt=null;
+function refreshDeleteDialogLanguage(){
+  if(!deletePrompt)return;
+  $('#deleteTitle').textContent=ui('永久删除此会话？','Permanently delete conversation?');
+  $('#deleteWarning').textContent=ui('这会永久删除该会话及其记忆、上传文件和计算结果，无法恢复。','This permanently deletes the conversation, its memory, uploaded files and calculation results. This cannot be undone.');
+  $('#deleteCancel').textContent=ui('取消','Cancel');
+  $('#deleteConfirm').textContent=deletePrompt.submitting?ui('正在删除…','Deleting…'):ui('永久删除','Permanently delete');
+  $('#deleteError').textContent=deletePrompt.error==='running'?ui('该会话仍在运行，请等待任务结束后再删除。','This conversation is still running. Wait for the run to finish before deleting it.'):
+    deletePrompt.error==='uncertain'?ui('未能确认删除结果。可重试或关闭此窗口；服务器可能已经完成删除。','Could not confirm deletion. Retry or close this dialog; the server may already have deleted the conversation.'):
+    deletePrompt.error?ui('删除未完成，请重试。','Deletion did not finish. Please retry.'):'';
+}
+function requestPermanentDelete(session,trigger){
+  if(interactionLocked()||streamActive||runActive()||runActive(session.run)||deletePrompt)return;
+  deletePrompt={id:session.id,title:String(session.title||ui('未命名会话','Untitled conversation')),trigger,submitting:false,error:null};
+  sessionAction=true;syncInteractionState();
+  $('#deleteSessionTitle').textContent=deletePrompt.title;
+  $('#deleteCancel').disabled=false;$('#deleteConfirm').disabled=false;
+  refreshDeleteDialogLanguage();$('#deleteModal').style.display='flex';$('#deleteCancel').focus();
+}
+function closeDeleteDialog(restoreFocus=true){
+  if(!deletePrompt||deletePrompt.submitting)return;
+  const trigger=deletePrompt.trigger;
+  deletePrompt=null;sessionAction=false;
+  $('#deleteModal').style.display='none';$('#deleteSessionTitle').textContent='';$('#deleteError').textContent='';
+  syncInteractionState();
+  if(restoreFocus){if(trigger?.isConnected)trigger.focus();else $('#btnNew').focus();}
+}
+async function confirmPermanentDelete(){
+  const prompt=deletePrompt;
+  if(!prompt||prompt.submitting||busy||uploading||streamActive||runActive())return;
+  prompt.submitting=true;prompt.error=null;
+  $('#deleteCancel').disabled=true;$('#deleteConfirm').disabled=true;
+  refreshDeleteDialogLanguage();$('#deleteModal').focus();
+  let deleted=false,receivedResponse=false;
+  try{
+    const response=await fetch('/api/sessions/'+encodeURIComponent(prompt.id)+'/permanent',{
+      method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});
+    receivedResponse=true;
+    if(!response.ok){
+      const failure=await response.json().catch(()=>null),code=failure?.code||failure?.error?.code;
+      prompt.error=response.status===409&&['SESSION_ACTIVE','SESSION_WORKER_ACTIVE'].includes(code)?'running':'failed';
+    }
+    else{
+      const result=await response.json();
+      deleted=response.status===200&&result?.ok===true&&result.id===prompt.id&&result.deleted===true&&result.files_deleted===true;
+      if(!deleted)prompt.error='failed';
+    }
+  }catch{prompt.error=receivedResponse?'failed':'uncertain';}
+  prompt.submitting=false;
+  if(!deleted){
+    $('#deleteCancel').disabled=false;$('#deleteConfirm').disabled=false;
+    refreshDeleteDialogLanguage();$('#deleteCancel').focus();return;
+  }
+  // Invalidate any list response begun before deletion, so it cannot restore the row.
+  chatListRequest++;
+  window.perfumerMemorySessionDeleted?.(prompt.id);
+  const wasCurrent=curSession===prompt.id;
+  closeDeleteDialog(false);
+  if(wasCurrent){newChat();updateRun(null);lastEventSeq=0;$('#inp').value='';}
+  await refreshChatlist();
+  if(wasCurrent)$('#inp').focus();else $('#btnNew').focus();
+}
+$('#deleteCancel').onclick=()=>closeDeleteDialog();
+$('#deleteConfirm').onclick=()=>confirmPermanentDelete();
+$('#deleteModal').addEventListener('keydown',event=>{
+  if(!deletePrompt)return;
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeDeleteDialog();}
+  if(event.key==='Tab'){
+    event.preventDefault();
+    if(deletePrompt.submitting)$('#deleteModal').focus();
+    else if(document.activeElement===$('#deleteCancel'))$('#deleteConfirm').focus();
+    else $('#deleteCancel').focus();
+  }
+});
+async function changeSessionArchive(session,restore){
+  if(interactionLocked()) return;
+  sessionAction=true; syncInteractionState();
+  let succeeded=false;
+  try {
+    const response=await fetch('/api/sessions/'+encodeURIComponent(session.id)+(restore?'/restore':''),{method:restore?'POST':'DELETE'});
+    if(!response.ok) throw new Error((await response.json()).error||response.statusText);
+    succeeded=true;
+  } catch(error){ addStatus(uiError(restore?'恢复会话失败，原始错误见结果数据。':'归档会话失败，原始错误见结果数据。',restore?'Could not restore the conversation.':'Could not archive the conversation.',error)); }
+  finally { sessionAction=false; syncInteractionState(); }
+  if(!succeeded) return;
+  if(restore) showingArchives=false;
+  else if(session.id===curSession) newChat();
+  await refreshChatlist();
+  if(restore) await loadSession(session.id);
+  else addStatus(uiLanguage==='zh'?'会话已归档，计算文件已保留；可在“已归档会话”中恢复。':'Conversation archived. Calculation files are preserved; restore it from Archived conversations.');
+}
+async function refreshChatlist(){
+  const request=++chatListRequest, archived=showingArchives;
+  let list=[];
+  try {
+    const response=await fetch(archived?'/api/archives':'/api/sessions');
+    if(!response.ok) throw new Error((await response.json()).error||response.statusText);
+    list=await response.json();
+  }catch(error){ if(request===chatListRequest) addStatus(uiError('无法载入会话列表，原始错误见结果数据。','Could not load the conversation list.',error)); return; }
+  if(request!==chatListRequest) return;
+  updateArchiveLabels();
+  const zh=uiLanguage==='zh';
+  const box=$("#chatlist");
+  box.innerHTML='';
+  if(!list.length){ const empty=document.createElement('div'); empty.className='empty'; empty.textContent=archived?(zh?'暂无已归档会话。':'No archived conversations.'):(zh?'暂无会话。可以开始新对话。':'No conversations yet. Start a new chat.'); box.appendChild(empty); }
+  list.forEach(s=>{
+    const row=document.createElement("div"); row.className="srow"+(s.id===curSession?" on":"");
+    row.innerHTML='<div class="st"><div class="stt"></div><div class="stm"></div></div><div class="sactions"><button type="button" class="sdel"></button><button type="button" class="sdelete"></button></div>';
+    row.querySelector(".stt").textContent=s.title; row.querySelector(".stt").title=s.title;
+    row.sessionMetadata={title:s.title,turns:s.turns,updated:s.updated};row.archived=archived;refreshSessionRowLanguage(row);
+    row.onclick=()=>{ if(!archived) loadSession(s.id); };
+    const action=row.querySelector('.sdel');
+    action.textContent=archived?'↶':'▤';
+    action.onclick=e=>{ e.stopPropagation(); changeSessionArchive(s,archived); };
+    const remove=row.querySelector('.sdelete');remove.sessionRunning=runActive(s.run);
+    remove.onclick=e=>{e.stopPropagation();requestPermanentDelete(s,remove);};
+    box.appendChild(row);
+  });
+  syncInteractionState();
+}
+$('#btnArchives').onclick=()=>{ if(interactionLocked()) return; showingArchives=!showingArchives; refreshChatlist(); };
+async function loadSession(id){
+  if(interactionLocked()) return;
+  sessionAction=true; syncInteractionState();
+  let s; try{ const response=await fetch('/api/sessions/'+encodeURIComponent(id));
+    if(!response.ok) throw new Error((await response.json()).error||response.statusText);
+    s=await response.json(); }
+  catch(error){ addStatus(uiError('载入会话失败，原始错误见结果数据。','Could not load the conversation.',error)); return; }
+  finally { sessionAction=false; syncInteractionState(); }
+  curSession=id;
+  rememberSelection();
+  lastEventSeq=0;
+  replyLanguage=s.language||replyLanguage;
+  updateContext(s.context||null);
+  msgs.classList.add("replay");
+  msgs.innerHTML=""; agentEl=null; agentAcc="";
+  clearArtifacts();
+  setChatTitle(s.title||ui("对话","Conversation"));
+  if((s.events||[]).some(e=>e.type==='tool_result'&&e.name==='relax_structure'&&!e.result?.qe))
+    addStatus(uiLanguage==='zh'?'此会话包含历史机器学习弛豫结果，未通过 QE 验证，也可能尚未完成请求的单层转换。':'Historical ML-only relaxation present. These earlier results are not verified QE calculations; requested monolayer conversion may also be missing.');
+  if(s.imported_from) addStatus(uiLanguage==='zh'?'此会话由迁移包导入。历史计算结果保留，但尚未在本机重新验证。':'This conversation was imported. Historical calculation results are preserved and have not been revalidated on this host.');
+  for(const ev of (s.events||[])){
+    if(ev.type==="user"){ if(ev.language) replyLanguage=ev.language; addUser(ev.text); lastEventSeq=Math.max(lastEventSeq,ev.seq||0); }
+    else { try{ handleEvent(ev); }catch(e){ console.warn("replay:",e); } }
+  }
+  if(!runActive(s.run)){ stopStream(agentEl); agentEl=null; agentAcc=""; }
+  msgs.classList.remove("replay");
+  document.querySelectorAll("#chatlist .srow").forEach(r=>r.classList.remove("on"));
+  msgs.scrollTop=msgs.scrollHeight;
+  updateArchiveLabels();
+  updateRun(s.run||null);
+  if(runActive()) await reconnectRun();
+}
+$("#btnNew").onclick=()=>newChat();
+
+/* ---------- send ---------- */
+$("#btnSend").onclick=()=>{ if(interactionLocked()) return; const t=$("#inp").value.trim(); if(!t) return;
+  if(!curSession){ curSession="s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    agentEl=null; agentAcc=""; msgs.innerHTML="";
+    setChatTitle(t); }
+  addUser(t); $("#inp").value=""; send("/api/chat",{session:curSession,message:t}); };
+let composing=false;
+$("#inp").addEventListener('compositionstart',()=>{ composing=true; });
+$("#inp").addEventListener('compositionend',()=>{ composing=false; });
+$("#inp").addEventListener("keydown",e=>{ if(e.isComposing||composing||e.keyCode===229||interactionLocked()) return; if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); $("#btnSend").click(); }});
+$("#btnDemo").onclick=()=>{ if(interactionLocked()) return; msgs.innerHTML=""; agentEl=null; agentAcc="";
+  clearArtifacts(); curSession="demo_"+Date.now().toString(36);
+  setChatTitle(ui("实时演示 — GeSi","Live demo — GeSi"));
+  send("/api/demo",{session:curSession,example:"GeSi",language:replyLanguage}); };
+$("#btnShow").onclick=()=>{ if(interactionLocked()) return; curSession=null; rememberSelection(); updateContext(null); playShowcase(); };
+
+/* ---------- file upload ---------- */
+async function uploadFile(file){
+  if(interactionLocked()){ addStatus(uiLanguage==='zh'?'请等待当前操作完成后再上传结构。':'Please wait for the current operation before uploading a structure.'); return; }
+  if(!curSession){ curSession="s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    agentEl=null; agentAcc=""; msgs.innerHTML=""; }
+  const session=curSession, language=replyLanguage;
+  rememberSelection();
+  uploading=true; syncInteractionState();
+  let j;
+  try {
+    const bytes=await file.arrayBuffer();
+    const response=await fetch(`/api/upload?session=${encodeURIComponent(session)}&name=${encodeURIComponent(file.name)}`,
+      {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes});
+    j=await response.json();
+    if(!response.ok||!j.ok) throw new Error(j.error||response.statusText);
+    addUser(`📎 ${file.name} (${(j.size/1024).toFixed(1)} KB) → ${j.path}`);
+    setChatTitle(file.name);
+  } catch(error){ addStatus(uiError('上传失败，原始错误见结果数据。','Upload failed.',error)); return; }
+  finally { uploading=false; syncInteractionState(); }
+  await send('/api/chat',{session,source:'upload',language,
+    message:language==='zh'?`我已上传结构文件 "${j.path}"。请读取并说明文件内容，保留它用于我接下来的请求。`:
+      `I uploaded the structure file "${j.path}" to the workspace. Read it, tell me what it contains, and keep it in mind for my next request.`});
+}
+$("#btnAttach").onclick=()=>{ if(!interactionLocked()) $("#fileInput").click(); };
+$("#fileInput").onchange=e=>{ const f=e.target.files[0]; if(f) uploadFile(f); e.target.value=""; };
+const chatcol=$("#chatcol");
+chatcol.addEventListener("dragover",e=>{ e.preventDefault(); chatcol.classList.add("drag"); });
+chatcol.addEventListener("dragleave",()=>chatcol.classList.remove("drag"));
+chatcol.addEventListener("drop",e=>{ e.preventDefault(); chatcol.classList.remove("drag");
+  const f=e.dataTransfer.files[0]; if(f) uploadFile(f); });
+
+/* ---------- endpoint config ---------- */
+let currentConfig={context_length:16384,max_output_tokens:2048,auto_compact:true,ui_language:'en',band_smoothing:true}, lastContext=null;
+function tokenLabel(value){ return value>=1024?(value/1024).toFixed(value%1024?1:0)+'K':String(value); }
+function updateContext(report){
+  lastContext=report;
+  const zh=uiLanguage==='zh', capacity=report?.context_length||currentConfig.context_length;
+  const actual=report?.input_tokens_actual;
+  const used=actual?actual+(report.output_tokens_actual||0):report?.input_tokens_estimate;
+  const changed=!!report&&capacity!==currentConfig.context_length;
+  $('#contextStat').textContent=used?`${actual?(zh?'上轮':'Last'):(zh?'估算':'Est.')} ${tokenLabel(used)} / ${tokenLabel(capacity)}`:(zh?'上下文 ':'Context ')+tokenLabel(capacity);
+  $('#contextStat').title=zh?`上下文上限 ${capacity.toLocaleString()} 词元；单次输出上限 ${report?.max_output_tokens||currentConfig.max_output_tokens}。${actual?'上轮占用为模型返回的输入和输出用量。':'占用为估算值，系统指令和工具也占空间。'}点击打开设置。`:
+    `Context limit: ${capacity.toLocaleString()} tokens; output limit: ${report?.max_output_tokens||currentConfig.max_output_tokens}. ${actual?'Last request usage reported by the model, including output.':'Estimated input includes instructions and tools.'} Click to open settings.`;
+  if(changed){
+    $('#contextStat').textContent+=(zh?' · 下轮 ':' · Next ')+tokenLabel(currentConfig.context_length);
+    $('#contextStat').title=(zh?`历史请求使用 ${tokenLabel(capacity)} 容量；下一轮采用当前设置 ${tokenLabel(currentConfig.context_length)}。`:
+      `Historical request used ${tokenLabel(capacity)}; the next request will use the current ${tokenLabel(currentConfig.context_length)} setting.`);
+  }
+  $('#contextNote').hidden=!report?.compacted;
+  $('#contextNote').textContent=report?.compacted?(zh?'较早对话已整理为有限摘要，部分细节可能省略。完整记录和文件保留；重要约束可在本轮再次说明。':'Earlier turns were condensed into a limited summary; some details may be omitted. Full transcripts and files are preserved. Restate important constraints when needed.'):'';
+}
+function selectSaved(id,value){ const select=$(id); if(![...select.options].some(o=>o.value===String(value))) select.add(new Option(Number(value).toLocaleString()+' tokens',value)); select.value=value; }
+function refreshUILanguage(){
+  window.PerfumerUI?.apply();updateArchiveLabels();updateContext(lastContext);updateRun(currentRun);
+  refreshDeleteDialogLanguage();
+  setBuiltin($('#cfBuiltin').classList.contains('on'));
+  refreshModelLabels();document.querySelectorAll('#chatlist .srow').forEach(refreshSessionRowLanguage);
+  document.querySelectorAll('.msg.tool').forEach(row=>{
+    row.querySelector('.tname').textContent=prettyName(row.dataset.tool);
+    row.querySelector('.input-label').textContent=ui('输入','Input');
+    row.querySelectorAll('[data-progress]').forEach(line=>line.textContent=window.PerfumerUI?.progress(line.dataset.progress)||line.dataset.progress);
+    if(row.toolResult)row.querySelector('.tsum').textContent=window.PerfumerUI?.toolSummary(row.toolResult)||row.toolResult.summary;
+    else if(row.logState)row.querySelector('.tsum').textContent=row.logState==='recorded'?ui('已保存运行详情','Recorded run details'):({completed:ui('已完成','Completed'),failed:ui('执行失败','Failed'),cancelled:ui('已取消','Cancelled'),interrupted:ui('曾中断','Interrupted')})[row.logState]||ui('已保存运行详情','Recorded run details');
+    else{const latest=[...row.querySelectorAll('[data-progress]')].at(-1);if(latest)row.querySelector('.tsum').textContent=latest.textContent;}
+    row.querySelectorAll('[data-download-label]').forEach(link=>link.textContent=downloadLabel(link.dataset.downloadLabel));
+  });
+  if(lastBand)drawBand(lastBand);else{$('#bandchart .pane-empty').textContent=ui('运行 Perfumer band model 后，能带将在此显示。','Bands appear here after Perfumer band model runs.');}
+  if(lastRelax)drawRelax(lastRelax);else{$('#relaxchart .pane-empty').textContent=ui('结构弛豫后，能量曲线将在此显示。','Energy curves appear here after structure relaxation.');}
+  if(lastStruct)updateStructTable(lastStruct);
+  $('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
+  if(!curSession&&msgs.querySelector('.empty')){renderWelcome();setChatTitle(ui('新对话','New conversation'));}
+  window.perfumerMotionLanguageChanged?.();window.perfumerMemoryLanguageChanged?.();
+}
+function downloadLabel(label){return ui('下载','Download ')+(({structure:ui('结构','structure'),cif:'CIF',input:ui('输入文件','input'),output:ui('输出日志','output log'),settings:ui('参数','settings'),runner:ui('运行记录','run record')})[label]||label);}
+$('#bandSmoothing').onchange=async()=>{
+  const previous=currentConfig.band_smoothing!==false,enabled=$('#bandSmoothing').checked;
+  currentConfig.band_smoothing=enabled;if(lastBand)drawBand(lastBand);$('#bandSmoothing').disabled=true;
+  try{
+    const response=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({band_smoothing:enabled})});
+    if(!response.ok)throw new Error((await response.json()).error||response.statusText);
+    $('#cf_band_smoothing').checked=enabled;
+  }catch(error){currentConfig.band_smoothing=previous;addStatus(uiError('平滑显示偏好未能保存。','The smoothing preference could not be saved.',error));}
+  finally{$('#bandSmoothing').disabled=false;if(lastBand)drawBand(lastBand);}
+};
+async function refreshRuntime(){
+  const element=$('#cf_runtime');
+  if(!$('#cfBuiltin').classList.contains('on')){ element.textContent=ui('自定义接口：此处控制本应用的上下文预算；服务端实际容量仍需在接口服务中设置。','Custom endpoint: this controls the application context budget. Configure the actual capacity on the endpoint server.'); return; }
+  element.textContent=ui('正在读取本地模型状态…','Reading local model status…');
+  try {
+    const runtime=await(await fetch('/api/runtime')).json();
+    if(!$('#cfBuiltin').classList.contains('on')) return;
+    const selected=runtime.models?.find(m=>m.model===currentConfig.model);
+    element.textContent=!runtime.available?ui('本地模型服务暂不可用。','The local model service is unavailable.'):selected?ui(`当前实际驻留：${Number(selected.context_length).toLocaleString()} 词元。`,`Currently loaded: ${Number(selected.context_length).toLocaleString()} tokens.`):
+      runtime.loaded_model?ui(`驻留模型：${tokenLabel(runtime.context_length)}；所选 ${tokenLabel(currentConfig.context_length)} 将在下一轮加载。`,`Loaded context: ${tokenLabel(runtime.context_length)}; selected ${tokenLabel(currentConfig.context_length)} will load on the next request.`):ui('模型目前未驻留；将在下一轮按所选长度加载。','The model is not loaded; the selected context will load on the next request.');
+  }catch{ element.textContent=ui('暂时无法读取模型驻留状态。','Could not read the loaded model status.'); }
+}
+async function loadConfig(){ const c=await(await fetch("/api/config")).json();
+  const changed=currentConfig.context_length!==c.context_length;
+  currentConfig={...c,ui_language:c.ui_language==='zh'?'zh':'en',band_smoothing:c.band_smoothing!==false};
+  uiLanguage=currentConfig.ui_language;
+  $('#cf_ui_language').value=uiLanguage;$('#cf_band_smoothing').checked=currentConfig.band_smoothing;$('#bandSmoothing').checked=currentConfig.band_smoothing;
+  selectSaved('#cf_context',c.context_length); selectSaved('#cf_output',c.max_output_tokens); $('#cf_compact').checked=c.auto_compact!==false;
+  $('#cf_memory').checked=c.memory_enabled!==false; $('#cf_usage').checked=c.stream_usage!==false; $('#cf_token_field').value=c.max_tokens_field||'max_tokens';
+  updateContext(changed?null:lastContext);
+  $('#cf_steps').value=c.ai_steps??100; $('#cf_mode').value=c.ai_step_mode||'fixed';
+  $("#cf_base").value=c.custom_base_url||c.base_url||""; $("#cf_model").value=c.custom_model||c.model||""; $("#cf_key").value="";
+  setBuiltin(!!c.builtin);
+  refreshUILanguage(); }
+function modelDisplayLabel(label){
+  const value=String(label||ui('本机模型','Local model'));
+  return uiLanguage==='zh'?value.replace(/\s*\(local\)\s*$/i,'（本地）'):value.replace(/\s*（本地）\s*$/,' (local)');
+}
+function refreshModelLabels(){
+  const c=currentConfig;
+  $('#cfBtMeta').textContent=modelDisplayLabel(c.builtin_label)+' · '+(c.builtin_available?ui('在线','online'):ui('离线','offline'));
+  const s=$("#llmStat");
+  const ok=c.builtin?c.builtin_available:!!(c.base_url&&c.model);
+  s.classList.toggle("on",!!ok);
+  $("#llmStatTxt").textContent=c.builtin?modelDisplayLabel(c.builtin_label):(ok?(c.model||ui("自定义模型","Custom model")):ui("尚未配置","Not configured"));
+}
+function setBuiltin(on){ $("#cfBuiltin").classList.toggle("on",on);
+  $('#cfEndpointToggle').textContent=on?ui('改用自定义接口','Use a custom endpoint'):ui('使用本地模型','Use the local model');
+  $("#cfCustom").classList.toggle("off",on); }
+$("#btnCfg").onclick=async()=>{ $('#cf_error').textContent=''; $("#modal").style.display="flex"; try{ await loadConfig(); await refreshRuntime(); }catch{ $('#cf_error').textContent=ui('无法读取设置，请检查本地服务。','Could not load settings. Check the local service.'); } };
+$('#contextStat').onclick=()=>$('#btnCfg').click();
+$("#cfCancel").onclick=()=>{uiLanguage=currentConfig.ui_language;refreshUILanguage();$("#modal").style.display="none";};
+$("#cf_ui_language").onchange=()=>{uiLanguage=$("#cf_ui_language").value==='zh'?'zh':'en';refreshUILanguage();refreshRuntime();};
+$("#cfBuiltin").onclick=()=>{ setBuiltin(!$("#cfBuiltin").classList.contains("on")); refreshRuntime(); };
+$('#cfEndpointToggle').onclick=()=>$('#cfBuiltin').click();
+$("#cfSave").onclick=async()=>{ const builtin=$("#cfBuiltin").classList.contains("on");
+  const body={builtin,ui_language:$('#cf_ui_language').value,band_smoothing:$('#cf_band_smoothing').checked,ai_steps:Number($('#cf_steps').value),ai_step_mode:$('#cf_mode').value,
+    context_length:Number($('#cf_context').value),max_output_tokens:Number($('#cf_output').value),auto_compact:$('#cf_compact').checked,
+    memory_enabled:$('#cf_memory').checked,stream_usage:$('#cf_usage').checked,max_tokens_field:$('#cf_token_field').value};
+  if(!Number.isInteger(body.ai_steps)||body.ai_steps<1||body.ai_steps>500){ $('#cf_error').textContent=ui('请输入 1–500 之间的整数。','Enter an integer from 1 to 500.'); return; }
+  if(body.context_length-body.max_output_tokens<10240){ $('#cf_error').textContent=ui('当前输出上限占用过多空间。请增大上下文，或降低单次回答上限。','The output limit leaves too little input space. Increase context length or reduce the response limit.'); return; }
+  if(!builtin){ body.base_url=$("#cf_base").value; body.api_key=$("#cf_key").value; body.model=$("#cf_model").value; }
+  $('#cfSave').disabled=true; $('#cfCancel').disabled=true; $('#cfSave').textContent=ui('正在应用…','Applying…'); $('#cf_error').textContent='';
+  try {
+    const response=await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if(!response.ok) throw new Error((await response.json()).error);
+    await loadConfig(); $("#modal").style.display="none";
+  }catch(error){ $('#cf_error').textContent=uiError('设置未保存，请检查接口或本地模型服务。原始错误见结果数据。','Settings were not saved.',error); }
+  finally { $('#cfSave').disabled=false; $('#cfCancel').disabled=false; $('#cfSave').textContent=ui('保存','Save'); }
+};
+
+/* ---------- boot: ChatGPT-like empty state; showcase via sidebar ---------- */
+let storedSession=null; try{storedSession=localStorage.getItem('perfumer.session');}catch{}
+(async()=>{
+  if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  await loadConfig().catch(()=>addStatus(ui('无法读取模型设置。','Unable to load model settings.')));
+  refreshChatlist();
+  newChat();
+  if(storedSession) await loadSession(storedSession);
+})();
+</script>
+<script src="/web/ui-language.js"></script>
+<script src="/web/band-display.js"></script>
+<script src="/web/memory.js"></script>
+<script src="/web/motion.js"></script>
+</body>
+</html>

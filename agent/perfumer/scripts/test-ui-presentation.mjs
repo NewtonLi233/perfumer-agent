@@ -1,0 +1,152 @@
+/** Presentation preferences, real UI modules and real inline event handlers; no services. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {test} from 'node:test';
+const html=fs.readFileSync(new URL('../web/index.html',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+const app=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].find(item=>! /\bsrc\s*=/.test(item[1])&&/^\s*const \$=/.test(item[2]))[2];
+const boot=app.indexOf('/* ---------- boot:');
+const modules=['ui-language','band-display','memory','motion'].map(name=>fs.readFileSync(new URL(`../web/${name}.js`,import.meta.url),'utf8'));
+for(const code of [app,...modules])new vm.Script(code);
+
+function harness(){
+  const nodes=new Map(),all=[],requests=[],charts=[],staticLabels=[],handlers={};
+  function node(tag='div'){
+    const children=[],queries=new Map(),classes=new Set(),attrs={},listeners={};let text='',markup='';
+    const n={tagName:tag.toUpperCase(),children,dataset:{},style:{},value:'',checked:false,disabled:false,hidden:false,open:false,
+      scrollTop:0,scrollHeight:1000,clientHeight:360,clientWidth:640,options:[],
+      classList:{add:(...keys)=>keys.forEach(key=>classes.add(key)),remove:(...keys)=>keys.forEach(key=>classes.delete(key)),contains:key=>classes.has(key),toggle(key,on){if(on??!classes.has(key))classes.add(key);else classes.delete(key);}},
+      setAttribute(key,value){attrs[key]=value;},getAttribute:key=>attrs[key],
+      appendChild(child){children.push(child);return child;},replaceChildren(...items){children.splice(0,children.length,...items);text='';markup='';},
+      querySelector(key){if(!queries.has(key))queries.set(key,node());return queries.get(key);},
+      querySelectorAll(selector){const found=[];const walk=item=>{for(const child of item.children){if(selector==='[data-progress]'&&child.dataset.progress!==undefined)found.push(child);walk(child);}for(const child of item._queries?.values()||[])walk(child);};walk(this);return found;},
+      add(option){this.options.push(option);},addEventListener(name,callback){listeners[name]=callback;},fire(name,event){return listeners[name]?.(event);},
+      click(){if(!this.disabled)return this.onclick?.({stopPropagation(){}});},remove(){},_queries:queries,
+    };
+    Object.defineProperties(n,{textContent:{get:()=>text,set:value=>{text=String(value);children.length=0;}},innerHTML:{get:()=>markup,set:value=>{markup=String(value);children.length=0;queries.clear();}}});all.push(n);return n;
+  }
+  const $=selector=>{if(!nodes.has(selector))nodes.set(selector,node());return nodes.get(selector);};
+  for(const match of html.matchAll(/data-ui="([^"]+)"/g)){const n=node();n.setAttribute('data-ui',match[1]);staticLabels.push(n);}
+  const selectAll=selector=>selector==='[data-ui]'?staticLabels:selector==='.msg.tool'?all.filter(n=>n.className==='msg tool'):selector==='#chatlist .srow'?$('#chatlist').children.filter(n=>n.className?.split(' ').includes('srow')):[];
+  const config={builtin:false,model:'local',base_url:'http://local/v1',ui_language:'en',band_smoothing:true,
+    context_length:16384,max_output_tokens:2048,auto_compact:true,memory_enabled:true,ai_steps:100,ai_step_mode:'fixed'};
+  const json=value=>({ok:true,json:async()=>structuredClone(value)});
+  const document={querySelector:$,querySelectorAll:selectAll,getElementById:id=>$('#'+id),createElement:node,body:node('body'),documentElement:node('html'),
+    readyState:'complete',addEventListener:(name,fn)=>{handlers[name]=fn;}};
+  const echarts={init(host){const chart={host,setOption(option){this.option=option;},dispose(){},resize(){}};charts.push(chart);return chart;}};
+  const context=vm.createContext({document,navigator:{language:'zh-CN'},window:{addEventListener(){},echarts},echarts,
+    ResizeObserver:class{observe(){}},Option:class{constructor(text,value){this.text=text;this.value=String(value);}},
+    marked:{setOptions(){},parse:text=>text},DOMPurify:{sanitize:text=>text},console,
+    localStorage:{getItem(){return null;},setItem(){},removeItem(){}},setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},TextDecoder,
+    fetch:async(url,options)=>{requests.push({url,options});if(url==='/api/config'){if(options?.method==='POST')Object.assign(config,JSON.parse(options.body));return json(config);}
+      if(url.includes('/memory'))return json({memory:{notes:'用户原始备注',enabled:true,files:[]},preview:url.includes('ui_language=zh')?'中文预览':'English preview'});return json([]);},
+  });
+  vm.runInContext(app.slice(0,boot),context);modules.forEach(code=>vm.runInContext(code,context));
+  return {$,context,config,requests,charts,staticLabels,handlers,document,run:code=>vm.runInContext(code,context),node,
+    event(event){context.event=event;vm.runInContext('handleEvent(event)',context);},boot:()=>vm.runInContext(app.slice(boot),context)};
+}
+
+test('saved UI language stays independent of old Chinese conversation and model events',async()=>{
+  const h=harness();await h.run('loadConfig()');assert.equal(h.run('uiLanguage'),'en');assert.equal(h.run('replyLanguage'),'zh');
+  assert(h.staticLabels.every(n=>!/[\u4e00-\u9fff]/.test(n.textContent)));
+  h.event({type:'language',language:'zh'});h.event({type:'tool_call',name:'relax_structure',arguments:'{}'});
+  h.event({type:'status',text:'MACE/FIRE：已完成 10/100 步（固定步数），最大力 0.02 eV/Å。'});
+  const row=h.$('#msgs').children.at(-1);
+  assert(row.querySelector('.tsum').textContent.includes('10/100 steps'));
+  h.event({type:'tool_result',name:'relax_structure',summary:'中文历史摘要',result:{phases:[{steps:100}],converged:true,fmax_final_ev_per_A:.02}});
+  assert(!/[\u4e00-\u9fff]/.test(row.querySelector('.tsum').textContent));
+  assert(row.querySelector('.tsum').textContent.includes('Perfumer relax model'));
+  h.run("uiLanguage='zh';refreshUILanguage()");assert(row.querySelector('.tsum').textContent.includes('已收敛'));
+  assert.equal(h.run('replyLanguage'),'zh');
+  h.event({type:'language',language:'en'});assert.equal(h.run('uiLanguage'),'zh');
+  const metals=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:{convention:'fermi',analysis:{n_bands_crossing_fermi:3}}});
+  assert(metals.includes('3 条能带'));assert(!metals.includes('未获得'));
+});
+
+test('tool progress is collapsed by default and retains every line with a visible final summary',()=>{
+  const h=harness();h.event({type:'status',text:'Requesting the local language model…'});
+  assert(h.$('#msgs').children[0].innerHTML.includes('<details class="tool-log">'));
+  h.event({type:'tool_call',name:'relax_structure',arguments:'{"steps":100}'});
+  assert.equal(h.$('#msgs').children[0].querySelector('.tsum').textContent,'Recorded run details');
+  const row=h.$('#msgs').children.at(-1);for(let n=1;n<=100;n++)h.event({type:'status',text:`Perfumer relax model: ${n}/100 steps (fixed), max force .02 eV/A.`});
+  assert.equal(row.querySelector('.log-lines').children.length,100);
+  assert(!/<details[^>]*\bopen\b/.test(row.innerHTML));assert(row.querySelector('.tsum').textContent.includes('100/100 steps'));
+  h.event({type:'tool_result',name:'relax_structure',isError:true,result:{error:'failed'}});
+  assert(row.querySelector('.tsum').textContent.startsWith('Failed'));assert.equal(row.querySelector('.stepline').querySelector('.tick').innerHTML,'✕');
+});
+
+test('branding changes assistant prose only, preserving code, links, filenames and input strings',()=>{
+  const h=harness(),api=h.context.window.PerfumerUI;
+  const values=[['MACE/FIRE and ML pointwise model',false],['MACE and pointwise model',true],['/models/MACE.json',false],['MACE',true],['Quantum ESPRESSO',false]];
+  const nodes=values.map(([nodeValue,protectedNode])=>({nodeValue,parentElement:{closest:()=>protectedNode?{}:null}}));
+  h.document.createTreeWalker=()=>{let index=0;return {nextNode:()=>nodes[index++]||null};};
+  api.brandAssistant({});assert.equal(nodes[0].nodeValue,'Perfumer relax model and Perfumer band model');
+  assert.equal(nodes[1].nodeValue,values[1][0]);assert.equal(nodes[2].nodeValue,values[2][0]);assert.equal(nodes[3].nodeValue,'MACE');assert.equal(nodes[4].nodeValue,'Quantum ESPRESSO');
+  assert.equal(api.brandText('使用 ML 逐点模型 预测能带'),'使用 Perfumer band model 预测能带');
+  assert.equal(api.brandText('ML pointwise-model bands'),'Perfumer band model bands');
+  assert.equal(api.brandText('/models/ML 逐点模型.json'),'/models/ML 逐点模型.json');
+});
+
+test('language preview refreshes existing session counts and local model status without touching titles',async()=>{
+  const h=harness();Object.assign(h.config,{builtin:true,builtin_available:true,builtin_label:'Qwen3.8-27B Q4_K_M (local)'});
+  await h.run('loadConfig()');
+  const row=h.node();row.className='srow';row.sessionMetadata={turns:1,updated:Date.now()-3*86400000};row.archived=false;
+  const title='A complete user title / 用户自己的完整标题';row.querySelector('.stt').textContent=title;row.querySelector('.stt').title=title;h.$('#chatlist').appendChild(row);
+  h.$('#cf_ui_language').value='zh';h.$('#cf_ui_language').onchange();
+  assert.equal(row.querySelector('.stm').textContent,'1 轮对话');assert.equal(row.querySelector('.sdel').title,'归档会话，保留计算文件');
+  assert.equal(h.$('#cfBtMeta').textContent,'Qwen3.8-27B Q4_K_M（本地） · 在线');assert.equal(h.$('#llmStatTxt').textContent,'Qwen3.8-27B Q4_K_M（本地）');
+  assert.equal(row.querySelector('.stt').textContent,title);assert.equal(row.querySelector('.stt').title,title);
+  h.$('#cf_ui_language').value='en';h.$('#cf_ui_language').onchange();
+  assert(row.querySelector('.stm').textContent.startsWith('1 turn · 3 d ago'));assert.equal(h.$('#cfBtMeta').textContent,'Qwen3.8-27B Q4_K_M (local) · online');
+  assert.equal(row.querySelector('.stt').textContent,title);
+});
+
+test('smooth connections render interpolated curves through exact raw knots and persist the preference',async()=>{
+  const h=harness();const res={eigenvalues_ev:[Array.from({length:9},(_,i)=>[Math.sin(i)*.6123456789,i*.2123456789+3])],kpath_x:Array.from({length:9},(_,i)=>i),highsym_labels:{G:[0],X:[8]},segment_breaks:[5],geometry_source:'QE-relaxed',analysis:{band_gap_ev:.77}};
+  const original=JSON.stringify(res);h.context.res=res;h.run('lastBand=res;drawBand(res)');assert.equal(h.$('#bandSmoothing').checked,true);
+  const chart=h.charts.at(-1).option;
+  for(let b=0;b<2;b++){
+    const series=chart.series[b];assert(series.data.length>res.kpath_x.length);assert.equal(series.smooth,false);assert.equal(series.connectNulls,false);
+    const knots=series.data.filter(p=>p[2]>=0);assert.equal(knots.length,res.kpath_x.length);
+    for(const [x,y,k] of knots){assert.equal(x,res.kpath_x[k]);assert.equal(y,res.eigenvalues_ev[0][k][b]);}
+    assert(series.data.some(p=>p[0]===5&&p[1]===null));
+  }
+  const point=data=>({data,marker:'',seriesName:'Band 0'});
+  assert(chart.tooltip.formatter([point(chart.series[0].data.find(p=>p[2]>=0))]).includes('Original prediction point'));
+  assert(chart.tooltip.formatter([point(chart.series[0].data.find(p=>p[2]===-1&&p[1]!==null))]).includes('Curve interpolation (display only)'));
+  assert(h.$('#band-display-note').textContent.includes('every original prediction point'));
+  h.$('#bandSmoothing').checked=false;await h.$('#bandSmoothing').onchange();assert.equal(h.config.band_smoothing,false);assert.equal(JSON.stringify(res),original);
+  assert(h.$('#band-display-note').textContent.includes('raw model values'));
+  const straight=h.charts.at(-1).option.series[0].data.filter(p=>p[1]!==null);assert.equal(straight.length,res.kpath_x.length);
+  for(const [x,y,k] of straight){assert.equal(x,res.kpath_x[k]);assert.equal(y,res.eigenvalues_ev[0][k][0]);}
+  h.run('drawBand({eigenvalues_ev:[],kpath_x:[]})');assert(h.$('#bandchart').textContent.includes('cannot be plotted'));
+  const nCharts=h.charts.length;h.run('drawBand({eigenvalues_ev:[[[1],[2]]],kpath_x:[0,Infinity]})');
+  assert.equal(h.charts.length,nCharts);assert(h.$('#bandchart').textContent.includes('cannot be plotted'));
+});
+
+test('disconnected paths retain the full axis range when a later segment resets its distance',()=>{
+  const h=harness();h.run('drawBand({eigenvalues_ev:[[[1],[2],[3],[4]]],kpath_x:[0,8,1,3]})');
+  const chart=h.charts.at(-1).option;assert.equal(chart.xAxis.max,8);assert(chart.series[0].data.some(p=>p[0]===1&&p[1]===null));
+});
+
+test('legacy filtered results without raw samples are not labelled as original predictions',()=>{
+  const h=harness();h.context.res={eigenvalues_ev:[[[0],[2],[1]]],kpath_x:[0,1,2],smoothed:true};h.run('drawBand(res)');
+  assert.equal(h.$('#bandSmoothing').disabled,true);assert(h.$('#band-display-note').textContent.includes('cannot be restored'));
+  const chart=h.charts.at(-1).option,point={data:chart.series[0].data[0],marker:'',seriesName:'Band 0'};
+  assert(chart.tooltip.formatter([point]).includes('Historical saved values'));
+});
+
+test('settings persist language and memory preview uses UI language without changing pinned text',async()=>{
+  const h=harness();await h.run('loadConfig()');h.$('#cf_ui_language').value='zh';h.$('#cf_ui_language').onchange();
+  assert.equal(h.run('replyLanguage'),'zh');await h.$('#cfSave').onclick();assert.equal(h.config.ui_language,'zh');
+  h.run("uiLanguage='en';curSession='saved';");await h.$('#btnMemory').click();
+  assert.equal(h.$('#memoryTitle').textContent,'Conversation memory and files');assert.equal(h.$('#memoryPreview').textContent,'English preview');assert.equal(h.$('#memoryNotes').value,'用户原始备注');
+  assert(h.requests.some(r=>r.url==='/api/sessions/saved/memory?ui_language=en'));
+});
+
+test('titles remain complete within a scrollable header and boot waits for presentation scripts',async()=>{
+  const h=harness(),title='完整的长标题 '.repeat(80);h.context.title=title;h.run('setChatTitle(title)');assert.equal(h.$('#chatTitle').textContent,title);assert.equal(h.$('#chatTitle').title,title);
+  assert(html.includes('max-height:120px;overflow-y:auto'));assert(!app.includes('textContent=t.slice(0,60)'));
+  h.document.readyState='loading';const bootPromise=h.boot();assert.equal(h.requests.length,0);assert.equal(typeof h.handlers.DOMContentLoaded,'function');
+  h.handlers.DOMContentLoaded();await bootPromise;assert(h.requests.some(r=>r.url==='/api/config'));
+});

@@ -2,7 +2,7 @@
 
 **A local conversational assistant for crystal preparation, structure relaxation and band-structure prediction.**
 
-[中文说明](README.md) · [Installation](INSTALL.md) · [Scientific methods](MODELS.md) · [Changes](CHANGELOG.md)
+[中文说明](README.md) · [Installation](docs/INSTALL.md) · [Scientific methods](docs/MODELS.md) · [Changes](CHANGELOG.md)
 
 Perfumer connects a tool-calling language model to structure-processing tools, the **Perfumer relax model**, real **Quantum ESPRESSO** calculations and the **Perfumer band model**. Its browser interface displays structures, atomic displacements, band plots and downloadable scientific artifacts.
 
@@ -26,12 +26,12 @@ The UI supports English and Chinese. Responses follow the user's request languag
 
 Download **`perfumer-agent-v1.1.0.zip`** from the [v1.1.0 release](https://github.com/NewtonLi233/perfumer-agent/releases/tag/v1.1.0). It includes application source, four default example files, installation helpers and scientific model weights. A separate `perfumer-agent-v1.1.0-source.zip` contains the complete source tree without weights. This browser-based release keeps application code inside those archives; the repository landing page contains introduction and installation documents. GitHub's automatic source archives are repository snapshots, not complete deployment packages.
 
-Install Node.js 22.19+, Python 3.12 and Git for Windows, then run `Install-Perfumer.cmd` and `Start-Perfumer.cmd`. Open `http://127.0.0.1:8261` and configure your LLM in Settings. Configure QE and its pseudopotentials before running the complete relaxation workflow. See [installation instructions](INSTALL.md) for Windows and Linux details.
+Install Node.js 22.19+, Python 3.12 and Git for Windows, then run `Install-Perfumer.cmd` and `Start-Perfumer.cmd`. Open `http://127.0.0.1:8261` and configure your LLM in Settings. Configure QE and its pseudopotentials before running the complete relaxation workflow. See [installation instructions](docs/INSTALL.md) for Windows and Linux details.
 
 LLM weights, QE, pseudopotentials and installed runtimes are separate dependencies. The release is not a standalone installer. Real conversations, uploaded files, calculation workspaces, credentials, local configuration and logs are excluded. The GeSi showcase is a historical UI demonstration, not a fresh QE calculation.
 
 ## Scientific scope
 
-The implemented QE workflow uses fixed-cell, non-spin-polarized PBE relaxation without explicit SOC. Predicted bands are machine-learning outputs, not QE/DFT bands. Validate materials, settings and results for the intended study. See [model notes](MODELS.md).
+The implemented QE workflow uses fixed-cell, non-spin-polarized PBE relaxation without explicit SOC. Predicted bands are machine-learning outputs, not QE/DFT bands. Validate materials, settings and results for the intended study. See [model notes](docs/MODELS.md).
 
 The server binds to loopback by default. It is intended for a single user's local workstation and has no public-service authentication or tenant isolation. See [third-party notices](THIRD_PARTY_NOTICES.md) for component attribution.
