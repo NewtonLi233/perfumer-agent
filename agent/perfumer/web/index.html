@@ -323,7 +323,9 @@ $('#scrim').onclick=()=>document.body.classList.add('sb-closed');
 function hasArtifactsNow(){ return !!(lastBand||lastRelax||lastStruct); }
 function openArtifacts(){
   document.body.classList.add("artifacts-on");
-  document.body.classList.add("sb-closed");          // give the artifacts room
+  // Three columns fit on a wide desktop; collapse the sidebar only when they do not.
+  let wide=false; try{ wide=!!window.matchMedia?.('(min-width: 1280px)').matches; }catch{}
+  if(!wide) document.body.classList.add("sb-closed");
   $("#panelReopen").hidden=true;
   setTimeout(()=>{ if(_bandChart) _bandChart.resize(); if(_relaxChart) _relaxChart.resize(); window.perfumerMotionResize?.(); },380);
 }

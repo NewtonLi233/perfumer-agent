@@ -17,6 +17,7 @@ Perfumer 将对话式 LLM、结构处理工具、Perfumer relax model、真实�
 - **可下载结果：** 在回答中附上结构 CIF / POSCAR / JSON、原子位移表、轨迹、QE 输入输出和原始能带数据等文件链接。
 - **记忆与上下文：** 会话记忆、笔记、历史检索、上下文长度设置、导入导出与换机迁移。记忆由应用管理，可切换兼容的 LLM；上下文上限仍受提供商和模型约束。
 - **界面与会话：** 可选中文或英文界面；回答跟随用户提问语言；完整标题、折叠计算日志、会话归档与删除。
+- **界面体验：** 浅色 / 深色主题（默认跟随系统，可手动切换）；窄屏下侧栏变为抽屉，平板与手机可用；结果面板提供带隙 / VBM / CBM 概览、VBM / CBM 参考线、元素图例与晶格表、原始数据的复制与下载；对话框支持 Esc 与点击遮罩关闭。
 
 ## 下载
 
@@ -64,4 +65,15 @@ npm ci
 npm run test:release
 ```
 
-Python 科学回归测试命令见 [验证说明](docs/VALIDATION.md)。第三方组件保留其原有许可与署名，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+Python 科学回归测试命令见 [验证说明](docs/VALIDATION.md)。
+
+### 前端开发
+
+前端位于 `agent/perfumer/web/`：`index.html` 包含页面结构与应用脚本，`app.css` 定义主题颜色变量（浅色与深色）和布局，`ui-language.js`、`band-display.js`、`memory.js`、`motion.js` 为独立模块；`lib/` 为自带的第三方库。只做界面开发时不需要 Python 环境和模型权重：安装 Node.js 22.19+ 后在任意平台运行
+
+```bash
+cd agent/perfumer && npm ci
+PERFUMER_DATA_DIR=/path/to/scratch PERFUMER_HOST=127.0.0.1 node src/server.mjs
+```
+
+即可在 `http://127.0.0.1:8261` 预览页面与历史示例；实际调用工具仍需完整安装。请始终使用独立的 `PERFUMER_DATA_DIR`，避免把测试会话写入程序目录。界面测试（`scripts/test-ui-*.mjs`）在无浏览器的轻量 DOM 中运行真实的内嵌脚本，修改 `index.html` 时需保留其中的区段注释标记与元素 id。第三方组件保留其原有许可与署名，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
