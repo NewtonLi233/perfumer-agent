@@ -2,7 +2,7 @@
 
 记忆由应用从会话和计算记录建立，保存在自己的数据目录中，不依赖某一家 LLM 的服务器会话 ID。切换模型后，应用仍将适用的历史、摘要、结构化记忆和用户笔记放入请求上下文。不同模型对相同上下文的理解和工具调用质量可能不同。
 
-默认数据目录为 `agent/perfumer`，其中 `sessions/` 保存会话，`workspaces/` 保存上传与计算结果。设置 `PERFUMER_DATA_DIR` 可将这两者及 LLM `config.json` 放到独立目录；QE 配置仍位于程序目录 `agent/perfumer/qe-config.json`。
+本版默认数据目录为仓库根目录下的 `data/`（旧版默认使用 `agent/perfumer`），其中 `sessions/` 保存会话，`workspaces/` 保存上传与计算结果。设置 `PERFUMER_DATA_DIR` 可将这两者及 LLM `config.json` 放到独立目录；QE 配置仍位于程序目录 `agent/perfumer/qe-config.json`。
 
 推荐使用网页的会话导出与导入来迁移单个会话及文件，文件链接会按导入后的工作区重建。导出包可能包含你的真实结构、笔记与结果，应自行保存，不要提交到代码仓库。换机后重新填写 API 密钥、模型和 QE 本机路径。
 

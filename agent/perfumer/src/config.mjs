@@ -1,0 +1,87 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { builtinModelName } from './model-runtime.mjs';
+import { DATA_ROOT } from './paths.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const CONFIG_PATH = path.join(DATA_ROOT, "config.json");
+
+/* Local Ollama endpoint; only the Perfumer server connects to it. */
+export const BUILTIN = {
+  base_url: "http://127.0.0.1:8262/v1",
+  api_key: "local-no-key",
+  model: "perfumer-qwen3.8:27b-q4",
+  label: "Qwen3.8-27B Q4_K_M (local)",
+};
+
+export const DEFAULT_CONFIG = {
+  builtin: true,
+  base_url: "https://api.openai.com/v1",
+  api_key: "",
+  model: "gpt-4o-mini",
+  temperature: 0.3,
+  ai_steps: 100,
+  ai_step_mode: "fixed",
+  context_length: 16384,
+  max_output_tokens: 2048,
+  auto_compact: true,
+  memory_enabled: true,
+  stream_usage: true,
+  max_tokens_field: 'max_tokens',
+  ui_language: 'zh',
+  band_smoothing: true,
+};
+
+/** Effective config: when builtin is on, the endpoint fields resolve to BUILTIN. */
+export function loadConfig() {
+  const cfg = { ...DEFAULT_CONFIG };
+  try {
+    Object.assign(cfg, JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8")));
+  } catch {
+    // first run: keep defaults
+  }
+  if (cfg.builtin) {
+    cfg.base_url = BUILTIN.base_url;
+    cfg.api_key = BUILTIN.api_key;
+    cfg.model = builtinModelName(cfg.context_length);
+  }
+  return cfg;
+}
+
+/** Raw saved state (for the settings UI: show what the user actually chose). */
+export function loadConfigRaw() {
+  const cfg = { ...DEFAULT_CONFIG };
+  try {
+    Object.assign(cfg, JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8")));
+  } catch {}
+  return cfg;
+}
+
+export function saveConfig(cfg) {
+  fs.mkdirSync(DATA_ROOT, {recursive:true});
+  const keep = { ...cfg };
+  if (keep.builtin) {
+    // don't persist the resolved builtin values over the user's custom fields
+    delete keep.base_url;
+    delete keep.api_key;
+    delete keep.model;
+  }
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify({ ...loadConfigRaw(), ...keep }, null, 2));
+}
+
+/** Is the local base model installed and its service reachable? */
+export async function builtinAvailable() {
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 2000);
+    const r = await fetch(BUILTIN.base_url.replace(/\/v1$/, "") + "/v1/models",
+      { signal: ctl.signal });
+    clearTimeout(t);
+    if (!r.ok) return false;
+    const models = await r.json();
+    return (models.data || []).some(model => model.id === BUILTIN.model);
+  } catch {
+    return false;
+  }
+}

@@ -1,0 +1,40 @@
+/** Actual structure render functions under a viewer double; no WebGL or calculation. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const html=fs.readFileSync(new URL('../web/index.html',import.meta.url),'utf8');
+const source=html.slice(html.indexOf('function xyzString('),html.indexOf('function updateStructTable('));
+const controls=new Map(),viewers=[];
+const host={innerHTML:'',querySelector(selector){if(!controls.has(selector))controls.set(selector,{});return controls.get(selector);}};
+const Jmol={Si:0xf0c8a0,Ge:0x668f8f};
+const mol={elementColors:{Jmol},createViewer(element,config){
+  const viewer={element,config,lines:[],models:[],zooms:[],renders:0,
+    setViewStyle(style){this.viewStyle=style;},addModel(xyz,format){this.models.push({xyz,format});},
+    setStyle(selection,style){this.style=style;},addLine(spec){this.lines.push(spec);},zoomTo(){this.fit=true;},
+    zoom(scale){this.zooms.push(scale);},render(){this.renders++;}};
+  viewers.push(viewer);return viewer;
+}};
+const st={formula:'GeSi',lattice:[[3,1,0],[.5,4,.25],[-.75,0,7]],sites:[
+  {element:'Si',frac:[0,0,0]},{element:'Ge',frac:[.25,.25,.25]}]};
+const before=JSON.stringify(st);
+const context=vm.createContext({window:{$3Dmol:mol},$3Dmol:mol,$:()=>host,ui:(zh,en)=>en,lastStruct:st,_mol:null});
+vm.runInContext(source,context);context.structure=st;vm.runInContext('drawStruct3D(structure)',context);
+const viewer=viewers[0];
+assert.equal(viewer.config.backgroundColor,'#ffffff');assert.equal(viewer.config.backgroundAlpha,1);
+assert.equal(viewer.viewStyle.style,'');assert.equal(viewer.style.sphere.scale,.32);assert.equal(viewer.style.stick.radius,.14);
+assert.equal(viewer.style.sphere.colorscheme.map,Jmol);assert.equal(viewer.style.stick.colorscheme.map,Jmol);
+assert.equal(viewer.models[0].format,'xyz');assert.match(viewer.models[0].xyz,/Ge 0.68750 1.25000 1.81250/);
+assert.equal(viewer.lines.length,12);
+const degree=new Map();
+for(const line of viewer.lines){
+  assert.equal(line.color,'#c5cbd1');assert.equal(line.linewidth,1);
+  for(const end of [line.start,line.end]){const key=JSON.stringify(end);degree.set(key,(degree.get(key)||0)+1);}
+  const vector=['x','y','z'].map(axis=>line.end[axis]-line.start[axis]);
+  assert(st.lattice.some(row=>row.every((value,axis)=>Math.abs(value-vector[axis])<1e-12)),JSON.stringify(vector));
+}
+assert.equal(degree.size,8);assert([...degree.values()].every(value=>value===3));
+assert(degree.has(JSON.stringify({x:2.75,y:5,z:7.25})),'Oblique cell opposite corner uses full lattice vectors');
+assert.equal(JSON.stringify(st),before,'Rendering must preserve saved scientific data');
+assert.equal(controls.get('#btnResetView').textContent,'Reset view');
+controls.get('#btnResetView').onclick();assert.equal(viewers.length,2);assert.equal(viewers[1].zooms[0],1.4);
+console.log('PASS opaque-white viewer, element palette, atom/bond scales, exact oblique cell edges, unchanged input and reset behavior.');

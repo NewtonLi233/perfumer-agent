@@ -1,0 +1,52 @@
+import {spawnSync} from 'node:child_process';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import fs from 'node:fs';
+import os from 'node:os';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tests=[
+  "test-band-display.mjs",
+  "test-context.mjs",
+  "test-memory.mjs",
+  "test-memory-context.mjs",
+  "test-portable.mjs",
+  "test-portable-http.mjs",
+  "test-delete-sessions.mjs",
+  "test-ui-delete.mjs",
+  "test-ui-presentation.mjs",
+  "test-motion-summary.mjs",
+  "test-presentation-settings.mjs",
+  "test-model-runtime.mjs",
+  "test-runs.mjs",
+  "test-recovery.mjs",
+  "test-storage.mjs",
+  "test-session-isolation.mjs",
+  "test-session-lifecycle.mjs",
+  "test-ui-context.mjs",
+  "test-ui-lifecycle.mjs",
+  "test-ui-motion.mjs",
+  "test-ui-usability.mjs",
+  "test-agent-transport-guard.mjs",
+  "test-chat-attachments.mjs",
+  "test-context-settings.mjs",
+  "test-error-diagnostics.mjs",
+  "test-library-discovery-tools.mjs",
+  "test-relax-display.mjs",
+  "test-response.mjs",
+  "test-result-zip-http.mjs",
+  "test-result-zip.mjs",
+  "test-selected-language.mjs",
+  "test-short-titles.mjs",
+  "test-structure-viewer.mjs",
+  "test-web-tools.mjs"
+];
+const dataRoot=fs.mkdtempSync(path.join(os.tmpdir(),'perfumer-release-tests-'));
+const failures=[];
+try { for (const test of tests) {
+  console.log(`\nRUN ${test}`);
+  const result=spawnSync(process.execPath,['scripts/'+test],{cwd:root,stdio:'inherit',windowsHide:true,timeout:120000,
+    env:{...process.env,PERFUMER_DATA_DIR:dataRoot}});
+  if(result.error || result.status!==0) failures.push(test);
+} } finally { fs.rmSync(dataRoot,{recursive:true,force:true}); }
+if(failures.length)throw new Error('Failed suites: '+failures.join(', '));
+console.log('Release regression suite passed. No real LLM or QE jobs were submitted.');

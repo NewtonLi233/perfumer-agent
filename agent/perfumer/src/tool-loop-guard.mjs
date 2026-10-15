@@ -1,0 +1,46 @@
+import {createHash} from 'node:crypto';
+
+function canonical(value) {
+  if(Array.isArray(value))return value.map(canonical);
+  if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])]));
+  return value;
+}
+export function toolCallKey(name,args) {
+  return name+':'+createHash('sha256').update(JSON.stringify(canonical(args??{}))).digest('hex');
+}
+function resultKey(result,isError) {
+  // Content is the model-visible result. Runtime timing/job bookkeeping in
+  // details must not make identical output appear to be new information.
+  return createHash('sha256').update(JSON.stringify(canonical({isError:!!isError,content:result?.content??[]}))).digest('hex');
+}
+
+export function createToolLoopGuard({limit=3,language='en',onTrip=()=>{}}={}) {
+  const results=new Map();let failure=null;
+  const reason=name=>language==='zh'
+    ? `工具 ${name} 使用相同参数连续得到 ${limit} 次相同结果，未取得进展，已停止本轮请求。请根据已保存的错误或结果调整输入后重试。`
+    : `Stopped this request because ${name} returned the same result ${limit} times with identical arguments and made no progress. Review the saved result or error and adjust the input before retrying.`;
+  return {
+    get failure(){return failure;},
+    beforeToolCall(){return failure?{block:true,terminate:true,reason:failure.message}:undefined;},
+    afterToolCall({toolCall,args,result,isError}){
+      if(failure)return {isError:true,terminate:true,content:[{type:'text',text:failure.message}],details:{...result?.details,loop_guard:{code:failure.code}}};
+      const key=toolCallKey(toolCall.name,args),signature=resultKey(result,isError),previous=results.get(key);
+      const count=previous?.signature===signature?previous.count+1:1;
+      // A successful file edit can legitimately change the purpose of a later
+      // read/inspection even if that particular read still has identical text.
+      if(!isError&&['write','edit'].includes(toolCall.name)) {
+        for(const [savedKey,item] of results)if(item.readOnly)results.delete(savedKey);
+      }
+      results.set(key,{signature,count,readOnly:['read','inspect_structure','search_material_library','memory_search','web_search','fetch_web_page'].includes(toolCall.name)});
+      if(count<limit)return;
+      failure=new Error(reason(toolCall.name));failure.code='TOOL_LOOP_GUARD';failure.phase='tool_execution';
+      failure.tool_name=toolCall.name;failure.repeat_count=count;failure.call_key=key;
+      onTrip(failure);
+      return {isError:true,terminate:true,
+        content:[...(result?.content??[]),{type:'text',text:failure.message}],
+        details:{...result?.details,loop_guard:{code:failure.code,tool_name:toolCall.name,repeat_count:count,call_key:key}},
+      };
+    },
+    shouldStopAfterTurn(){return !!failure;},
+  };
+}

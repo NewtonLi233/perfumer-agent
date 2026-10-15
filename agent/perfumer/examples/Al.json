@@ -1,0 +1,32 @@
+{
+ "name": "Al",
+ "formula": "Al",
+ "lattice": [
+  [
+   0,
+   2.02475,
+   2.02475
+  ],
+  [
+   2.02475,
+   0,
+   2.02475
+  ],
+  [
+   2.02475,
+   2.02475,
+   0
+  ]
+ ],
+ "sites": [
+  {
+   "element": "Al",
+   "frac": [
+    0,
+    0,
+    0
+   ]
+  }
+ ],
+ "note": "fcc aluminium (metallic -- use the fermi convention)"
+}

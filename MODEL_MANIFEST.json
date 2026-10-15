@@ -1,10 +1,10 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "files": [
     {
-      "path": "band_overfit/checkpoints/pooled_point.pt",
-      "size": 236140846,
-      "sha256": "bdb5d20e8fa381a0c60597881109843deacff4647af590ad4fff1f103b0c3c6e"
+      "path": "models/pooled_point_lr1e4_final.pt",
+      "size": 472277751,
+      "sha256": "46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101"
     },
     {
       "path": "band_package/models/mace_model.model",
@@ -21,5 +21,6 @@
       "size": 44431951,
       "sha256": "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"
     }
-  ]
+  ],
+  "distribution": "External scientific assets; not included in Git. See docs/MODELS.md."
 }

@@ -1,37 +1,65 @@
-# Perfumer Agent
+# Perfumer
 
-**A local conversational assistant for crystal preparation, structure relaxation and band-structure prediction.**
+A local materials-science workspace for crystal structures, relaxation, and band prediction. Describe a task in English or Chinese, upload a CIF/POSCAR/JSON structure, and inspect the geometry, predicted bands, optimization traces, and downloadable results in one browser interface.
 
-[中文说明](README.md) · [Installation](INSTALL.md) · [Scientific methods](MODELS.md) · [Changes](CHANGELOG.md)
+This is the complete portable application source from the latest local **lr1e4** version. The interface uses a white layout and the name **Perfumer**. The repository is private; access requires an authorized GitHub account. Existing third-party licenses and notices still apply.
 
-Perfumer connects a tool-calling language model to structure-processing tools, the **Perfumer relax model**, real **Quantum ESPRESSO** calculations and the **Perfumer band model**. Its browser interface displays structures, atomic displacements, band plots and downloadable scientific artifacts.
+## What it does
 
-This repository is **private**. Access and downloads require an authorized GitHub account. No new open-source license is granted by this release.
+- **Structure workflows:** inspect crystal symmetry and bonded layers; prepare monolayers with vacuum; preserve uploaded geometry unless you explicitly request a transformation or relaxation.
+- **Real calculations:** MACE/FIRE pre-relaxation (100 fixed steps by default), followed by actual Quantum ESPRESSO/PBE refinement, then the pinned lr1e4 band model. Failed or unconverged QE runs cannot be presented as successful relaxation.
+- **Input-only material library:** search formulas or MP IDs and explicitly load a candidate. Exact geometry matching can reuse the original full k path and known conditions, then run new model inference. Reference band answers are never loaded.
+- **Usable conversations:** staged attachments, short titles, archive/delete menus, persistent sidebar, per-turn response language, and one send/stop button. UI language is independent of response language.
+- **Inspect and export:** light crystal/displacement views, spin-channel selection, unchanged raw prediction values, collapsible downloads, and result ZIP archives.
+- **Model control:** custom OpenAI-compatible endpoints, or the existing local 27B Q4 model with application-specific context aliases, including **252K = 258,048 tokens**. Shared model aliases are not overwritten.
+- **Explicit web access:** web tools are registered only when the current user request asks for online access. Results include actual sources; authenticated structure downloads still require the appropriate credentials.
 
-## Workflow
+## Download the latest version
 
-1. Import a structure or use the built-in Al, Si and GeSi examples.
-2. Inspect symmetry and periodicity; extract a complete monolayer when requested.
-3. Run the Perfumer relax model, using 100 fixed AI optimization steps by default, even after early convergence.
-4. Run an actual QE `pw.x` DFT relaxation; missing configuration or failed convergence is reported explicitly.
-5. Predict bands with the Perfumer band model and inspect the original sampled values, atomic motion and downloadable files.
+1. Sign in to GitHub with access to this repository.
+2. Open the [main branch](https://github.com/NewtonLi233/perfumer-agent/tree/main), select **Code → Download ZIP**, and extract the archive. You can also use the [latest main source ZIP](https://github.com/NewtonLi233/perfumer-agent/archive/refs/heads/main.zip).
+3. Or clone it with Git:
 
-Band curves use display-only interpolation through the original samples. Exported values and gap analysis are unchanged. AI, QE and overall atomic displacements are distinguished; endpoint displacement is not presented as an unrecorded trajectory.
+   ```powershell
+   git clone --branch main https://github.com/NewtonLi233/perfumer-agent.git
+   cd perfumer-agent
+   ```
 
-Application-managed memory, conversation notes, context budgeting, history search and portable import/export work independently of any provider's server-side memory. Users may configure a compatible API and tool-calling model. Actual context capacity and tool behavior depend on that provider and model.
+4. Follow [Installation and asset setup](docs/INSTALL.md). Install dependencies, obtain the scientific weights, configure your LLM, and configure QE if you need relaxation.
+5. On Windows, run **Install-Perfumer.cmd**, then **Start-Perfumer.cmd**. Open **http://127.0.0.1:8261**. Use Settings to select your own endpoint or an already installed local model.
 
-The UI supports English and Chinese. Responses follow the user's request language. Detailed calculation logs are collapsible; conversations can be archived or deleted with confirmation.
+**The ZIP contains application source, examples, tests, and setup scripts.** Model weights, the optional material database, Node/Python environments, LLM weights, QE, and pseudopotentials are installed separately. The existing [v1.1.0 release](https://github.com/NewtonLi233/perfumer-agent/releases/tag/v1.1.0) is historical; its old band checkpoint is **not** a substitute for the required lr1e4 checkpoint. See the exact hashes and acquisition steps in [Models and assets](docs/MODELS.md).
 
-## Download and setup
+## Example requests
 
-Download **`perfumer-agent-v1.1.0.zip`** from the [v1.1.0 release](https://github.com/NewtonLi233/perfumer-agent/releases/tag/v1.1.0). It includes application source, four default example files, installation helpers and scientific model weights. A separate `perfumer-agent-v1.1.0-source.zip` contains the complete source tree without weights. This browser-based release keeps application code inside those archives; the repository landing page contains introduction and installation documents. GitHub's automatic source archives are repository snapshots, not complete deployment packages.
+> Inspect the uploaded CIF and explain its structure without changing its geometry.
 
-Install Node.js 22.19+, Python 3.12 and Git for Windows, then run `Install-Perfumer.cmd` and `Start-Perfumer.cmd`. Open `http://127.0.0.1:8261` and configure your LLM in Settings. Configure QE and its pseudopotentials before running the complete relaxation workflow. See [installation instructions](INSTALL.md) for Windows and Linux details.
+> Predict the bands of built-in Al directly using the fermi convention. Skip relaxation.
 
-LLM weights, QE, pseudopotentials and installed runtimes are separate dependencies. The release is not a standalone installer. Real conversations, uploaded files, calculation workspaces, credentials, local configuration and logs are excluded. The GeSi showcase is a historical UI demonstration, not a fresh QE calculation.
+> Relax built-in GeSi for 100 fixed AI steps, complete QE refinement, and predict its bands.
 
-## Scientific scope
+> Search the local material library for Dy2H6O6 and show the available candidates.
 
-The implemented QE workflow uses fixed-cell, non-spin-polarized PBE relaxation without explicit SOC. Predicted bands are machine-learning outputs, not QE/DFT bands. Validate materials, settings and results for the intended study. See [model notes](MODELS.md).
+> Read the official Materials Project API documentation online and cite the source.
 
-The server binds to loopback by default. It is intended for a single user's local workstation and has no public-service authentication or tenant isolation. See [third-party notices](THIRD_PARTY_NOTICES.md) for component attribution.
+## Data and reproducibility
+
+User conversations, uploads, credentials, logs, workspaces, and local deployment paths are excluded from Git. New installations store user data under `data/`; set `PERFUMER_DATA_DIR` to choose another location. Existing installations can keep their previous data directory explicitly. Conversation export/import is documented in [Memory and migration](docs/MEMORY.md).
+
+Predicted energies remain the raw model output: selecting `vb` supplies the training reference convention and does **not** force the predicted VBM to zero. Plot interpolation does not alter samples, gaps, CSV, or JSON. QE uses fixed-cell, non-spin-polarized PBE without explicit SOC. ML bands are predictions, not QE/DFT band calculations. See [scientific scope](docs/MODELS.md) and [validation](docs/VALIDATION.md).
+
+## Development
+
+Requires Node.js 22.19+ and Python 3.12. For the isolated regression suite, install `numpy scipy ase spglib`; full model inference additionally requires the dependencies and weights in the installation guide.
+
+```powershell
+cd agent/perfumer
+npm ci --ignore-scripts
+npm run test:release
+cd ../..
+python agent/perfumer/scripts/test-science.py
+```
+
+These suites use temporary data and mocked endpoints/calculators. They do not submit production LLM or QE jobs. For a UI preview, set a fresh `PERFUMER_DATA_DIR` and run `node agent/perfumer/src/server.mjs`; scientific tools require the configured assets.
+
+This is a single-user workstation application that binds to loopback by default. It has no public account authentication or multi-tenant isolation.

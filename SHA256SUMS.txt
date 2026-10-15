@@ -1,2 +1,3 @@
+# Historical v1.1.0 Release ZIP checksums; current source is described by FILE_MANIFEST.json.
 8a9c9b8fcf565af2a3d3c33e0ee720e41b873f2ec1f893bd050b04b7402ee61d  perfumer-agent-v1.1.0.zip
 e6bd7207437bc7b54e2db4ab266f4cb19f45214960bdb4c76f090d0321a91713  perfumer-agent-v1.1.0-source.zip

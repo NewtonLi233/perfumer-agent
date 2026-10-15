@@ -1,13 +1,14 @@
 # Changelog
 
-## 1.1.0 — 2026-09-26
+## 1.2.0 — 2026-10-15
 
-- 接入真实 QE 弛豫，记录收敛证据、输入输出及错误；修正单层结构准备与二维路径。
-- 默认 AI 弛豫执行 100 个固定优化步；提前收敛也完成步数。
-- 增加标准科学文件下载、原子位移方向及运动趋势。
-- 增加可配置上下文、应用记忆、会话导入导出与迁移。
-- 增加界面语言设置，回答跟随提问语言；修正标题并折叠详细日志。
-- 使用 Perfumer relax model / Perfumer band model 产品名称。
-- 能带平滑连接改为只影响绘图，原始预测与导出数值保持不变。
-- 增加会话删除及运行保护，防止已删除会话被过期请求恢复。
-- 整理干净的私有发布包、安装脚本、配置模板和下载说明；不包含真实用户数据。
+Published the latest local lr1e4 application as the authoritative main-branch snapshot.
+
+- White Perfumer UI, staged attachments, send/stop control, short titles, archive/delete menus, stable sidebar, and independent UI/reply language.
+- Pinned scientific weights, raw energy preservation, stronger QE convergence/geometry checks, exact input-library matching and formula/MP-ID discovery.
+- Input-only compressed-library build/read tools, result ZIPs, spin channels, clearer crystal and displacement views.
+- Cancellable native HTTP model transport, explicit timeouts/stage diagnostics, repeated-tool-result guard, and opt-in public web tools.
+- Application-specific local context aliases including 252K; startup recovers a lost local LLM even when the app is already available.
+- Portable path configuration, clean-install tests, English introduction, and current download/install instructions.
+
+Scientific assets and all private runtime/user data remain outside Git. Historical v1.1.0 release files remain available as historical artifacts; they are not updated by this source publication.

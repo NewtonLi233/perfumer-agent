@@ -1,67 +1,65 @@
-# Perfumer Agent
+# Perfumer
 
-**用自然语言完成晶体结构处理、结构弛豫与能带预测的本地材料计算助手。**
+A local materials-science workspace for crystal structures, relaxation, and band prediction. Describe a task in English or Chinese, upload a CIF/POSCAR/JSON structure, and inspect the geometry, predicted bands, optimization traces, and downloadable results in one browser interface.
 
-[English introduction](README.en.md) · [下载与安装](INSTALL.md) · [模型与计算方法](MODELS.md) · [版本变化](CHANGELOG.md)
+This is the complete portable application source from the latest local **lr1e4** version. The interface uses a white layout and the name **Perfumer**. The repository is private; access requires an authorized GitHub account. Existing third-party licenses and notices still apply.
 
-Perfumer 将对话式 LLM、结构处理工具、Perfumer relax model、真实的 Quantum ESPRESSO（QE）计算和 Perfumer band model 连接起来，在浏览器内展示结构、原子移动、能带与可下载结果。LLM 负责理解任务和调用工具；科学模型与 QE 负责计算。
+## What it does
 
-本仓库为 **Private / 私有仓库**，只有仓库拥有者及获授权的协作者可以访问。此版本不附加新的开源授权。
+- **Structure workflows:** inspect crystal symmetry and bonded layers; prepare monolayers with vacuum; preserve uploaded geometry unless you explicitly request a transformation or relaxation.
+- **Real calculations:** MACE/FIRE pre-relaxation (100 fixed steps by default), followed by actual Quantum ESPRESSO/PBE refinement, then the pinned lr1e4 band model. Failed or unconverged QE runs cannot be presented as successful relaxation.
+- **Input-only material library:** search formulas or MP IDs and explicitly load a candidate. Exact geometry matching can reuse the original full k path and known conditions, then run new model inference. Reference band answers are never loaded.
+- **Usable conversations:** staged attachments, short titles, archive/delete menus, persistent sidebar, per-turn response language, and one send/stop button. UI language is independent of response language.
+- **Inspect and export:** light crystal/displacement views, spin-channel selection, unchanged raw prediction values, collapsible downloads, and result ZIP archives.
+- **Model control:** custom OpenAI-compatible endpoints, or the existing local 27B Q4 model with application-specific context aliases, including **252K = 258,048 tokens**. Shared model aliases are not overwritten.
+- **Explicit web access:** web tools are registered only when the current user request asks for online access. Results include actual sources; authenticated structure downloads still require the appropriate credentials.
 
-## 这个版本可以做什么
+## Download the latest version
 
-- **结构处理：** 导入 CIF / JSON 等结构，展开晶体对称性；按要求提取完整单层并设置真空层，保留处理前后的来源信息。
-- **两阶段弛豫：** Perfumer relax model 默认完成 100 个 AI 优化步，即使提前收敛也跑满；随后调用真实 QE `pw.x` 完成传统 DFT 弛豫。QE 缺失或失败会明确报错。
-- **能带预测：** Perfumer band model 预测能带及相关分析。图中的平滑连接穿过原始预测点，不修改预测值、带隙或导出的原始数据。
-- **原子移动：** 比较弛豫前后的逐原子位移、方向、最大值与 RMS，区分 AI、QE 和总变化，并展示实际记录的运动趋势。
-- **可下载结果：** 在回答中附上结构 CIF / POSCAR / JSON、原子位移表、轨迹、QE 输入输出和原始能带数据等文件链接。
-- **记忆与上下文：** 会话记忆、笔记、历史检索、上下文长度设置、导入导出与换机迁移。记忆由应用管理，可切换兼容的 LLM；上下文上限仍受提供商和模型约束。
-- **界面与会话：** 可选中文或英文界面；回答跟随用户提问语言；完整标题、折叠计算日志、会话归档与删除。
+1. Sign in to GitHub with access to this repository.
+2. Open the [main branch](https://github.com/NewtonLi233/perfumer-agent/tree/main), select **Code → Download ZIP**, and extract the archive. You can also use the [latest main source ZIP](https://github.com/NewtonLi233/perfumer-agent/archive/refs/heads/main.zip).
+3. Or clone it with Git:
 
-## 下载
+   ```powershell
+   git clone --branch main https://github.com/NewtonLi233/perfumer-agent.git
+   cd perfumer-agent
+   ```
 
-登录有权限的 GitHub 账户，打开 [v1.1.0 Release](https://github.com/NewtonLi233/perfumer-agent/releases/tag/v1.1.0)。
+4. Follow [Installation and asset setup](docs/INSTALL.md). Install dependencies, obtain the scientific weights, configure your LLM, and configure QE if you need relaxation.
+5. On Windows, run **Install-Perfumer.cmd**, then **Start-Perfumer.cmd**. Open **http://127.0.0.1:8261**. Use Settings to select your own endpoint or an already installed local model.
 
-| 文件 | 用途 |
-| --- | --- |
-| `perfumer-agent-v1.1.0.zip` | 推荐：应用源码、默认示例、安装脚本和科学模型权重 |
-| `SHA256SUMS.txt` | 下载文件完整性校验 |
-| `perfumer-agent-v1.1.0-source.zip` | 完整目录结构的源码包，不含模型权重，供开发使用 |
-| GitHub 自动生成的 Source code / 仓库 Download ZIP | GitHub 生成的仓库快照，不是可部署完整包；普通使用请下载上面的完整包 |
+**The ZIP contains application source, examples, tests, and setup scripts.** Model weights, the optional material database, Node/Python environments, LLM weights, QE, and pseudopotentials are installed separately. The existing [v1.1.0 release](https://github.com/NewtonLi233/perfumer-agent/releases/tag/v1.1.0) is historical; its old band checkpoint is **not** a substitute for the required lr1e4 checkpoint. See the exact hashes and acquisition steps in [Models and assets](docs/MODELS.md).
 
-完整包不含 Node.js、Python 环境、LLM 权重、QE 可执行文件与赝势，需要按 [安装说明](INSTALL.md) 配置。它不是免安装的独立 Windows 程序。此次浏览器发布将应用源码按目录保存在 Release ZIP 内，仓库首页保留介绍和安装文档。
+## Example requests
 
-## 快速开始（Windows）
+> Inspect the uploaded CIF and explain its structure without changing its geometry.
 
-1. 下载完整包并解压到普通本地目录，例如 `C:\Perfumer`；保留包内目录层级。
-2. 安装 Node.js 22.19 或更新版本、Python 3.12、Git for Windows。运行 `Install-Perfumer.cmd` 安装应用依赖。
-3. 双击 `Start-Perfumer.cmd`，打开 `http://127.0.0.1:8261`，在设置中填写你自己的兼容 API 地址、模型名称与密钥。
-4. 配置 QE 和赝势后再运行完整的弛豫流程。详细命令、配置字段及故障排查见 [安装说明](INSTALL.md)。
+> Predict the bands of built-in Al directly using the fermi convention. Skip relaxation.
 
-示例请求：
+> Relax built-in GeSi for 100 fixed AI steps, complete QE refinement, and predict its bands.
 
-> 请把我上传的 WSe2 CIF 转换成单层，保留 20 Å 真空层，完成 100 步 AI 弛豫和 QE 弛豫，再预测能带，并提供所有结果文件。
+> Search the local material library for Dy2H6O6 and show the available candidates.
 
-> Relax the built-in GeSi structure and predict its band structure. Explain the atomic displacement directions and provide the downloadable files.
+> Read the official Materials Project API documentation online and cite the source.
 
-## 发布内容与数据
+## Data and reproducibility
 
-仅保留 `Al.json`、`Si.json`、`GeSi.json` 和历史演示 `GeSi.showcase.json`。历史演示用于界面展示，不代表本次运行完成了 QE。首次启动没有真实聊天记录。
+User conversations, uploads, credentials, logs, workspaces, and local deployment paths are excluded from Git. New installations store user data under `data/`; set `PERFUMER_DATA_DIR` to choose another location. Existing installations can keep their previous data directory explicitly. Conversation export/import is documented in [Memory and migration](docs/MEMORY.md).
 
-真实对话、上传文件、计算工作区、记忆、API 密钥、本机配置和日志均不在发布包内。应用运行后生成的数据默认位于 `agent/perfumer`；可通过 `PERFUMER_DATA_DIR` 指定独立目录。迁移方法见 [记忆与迁移](MEMORY.md)。
+Predicted energies remain the raw model output: selecting `vb` supplies the training reference convention and does **not** force the predicted VBM to zero. Plot interpolation does not alter samples, gaps, CSV, or JSON. QE uses fixed-cell, non-spin-polarized PBE without explicit SOC. ML bands are predictions, not QE/DFT band calculations. See [scientific scope](docs/MODELS.md) and [validation](docs/VALIDATION.md).
 
-## 计算适用范围
+## Development
 
-当前 QE 流程是固定晶胞、非自旋极化的 PBE 弛豫，不包含 SOC；ML 预测能带不等同于 QE/DFT 能带。平滑图线只改善连接显示，不增加预测信息。用于研究时请保留原始输出，并按目标材料单独验证参数与结果。详见 [模型与计算方法](MODELS.md)。
-
-默认只监听本机回环地址。此版本面向单用户本地工作站，未实现面向公网的账户认证与多租户隔离，不应直接暴露到公网。
-
-## 开发与验证
+Requires Node.js 22.19+ and Python 3.12. For the isolated regression suite, install `numpy scipy ase spglib`; full model inference additionally requires the dependencies and weights in the installation guide.
 
 ```powershell
 cd agent/perfumer
-npm ci
+npm ci --ignore-scripts
 npm run test:release
+cd ../..
+python agent/perfumer/scripts/test-science.py
 ```
 
-Python 科学回归测试命令见 [验证说明](VALIDATION.md)。第三方组件保留其原有许可与署名，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+These suites use temporary data and mocked endpoints/calculators. They do not submit production LLM or QE jobs. For a UI preview, set a fresh `PERFUMER_DATA_DIR` and run `node agent/perfumer/src/server.mjs`; scientific tools require the configured assets.
+
+This is a single-user workstation application that binds to loopback by default. It has no public account authentication or multi-tenant isolation.

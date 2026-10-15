@@ -1,36 +1,35 @@
-# 模型与计算方法
+# Models, scientific assets, and limits
 
-## Perfumer relax model
+Scientific assets are external files. Keep them out of Git and verify them against `MODEL_MANIFEST.json`. The application never substitutes an older checkpoint if a path, hash, or architecture is wrong.
 
-用户界面采用产品名称 Perfumer relax model。底层使用 ASE 优化器与 MACE 势模型检查点，相关依赖和文件名保留真实技术标识。默认固定 100 个 AI 优化步；步数完成不等于必然收敛，结果保留实际力与收敛状态。
+| Asset | Default location | SHA256 |
+| --- | --- | --- |
+| Pinned lr1e4 band checkpoint | `models/pooled_point_lr1e4_final.pt` | `46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101` |
+| MACE feature model | `band_package/models/mace_model.model` | `b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95` |
+| MACE normalization | `band_package/models/mace_norm.npz` | `fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc` |
+| Relaxation MACE model | `relax_package/models/relax_model.model` | `b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95` |
 
-随后运行真实 Quantum ESPRESSO `pw.x` 弛豫，读取 QE 输出、能量、力、最终结构及收敛证据。模型和 QE 使用不同的能量参考，不能直接相减比较其绝对能量。QE 输入、输出及设置可以下载复核。
+## Obtain and configure the assets
 
-QE 当前设置为固定晶胞、非自旋极化 PBE、标量相对论赝势，不含显式 SOC。特别是 WSe2 等材料，当前无 SOC 的能带不能替代含 SOC 的专门计算。
+1. Obtain the pinned lr1e4 checkpoint from the repository owner's approved scientific-asset distribution. Its size is 472,277,751 bytes. There is no newly published checkpoint download in this source update.
+2. Authorized users can obtain the matching MACE files from the existing `perfumer-agent-v1.1.0.zip` asset on the [historical v1.1.0 release](https://github.com/NewtonLi233/perfumer-agent/releases/tag/v1.1.0), or reuse verified copies already installed locally. Extract only the three MACE asset paths listed above into the new source checkout. The historical application's band checkpoint has a different hash and must not be reused for this version.
+3. Verify downloaded files, for example `Get-FileHash models/pooled_point_lr1e4_final.pt -Algorithm SHA256` in PowerShell.
+4. For other locations, copy `material-assets.example.json` to the ignored `material-assets.json` and edit paths. Relative paths resolve beside that configuration file. Environment overrides are documented in [INSTALL.md](INSTALL.md).
 
-## Perfumer band model
+LLM weights, Ollama, Python/Node runtimes, QE binaries, and SSSP pseudopotentials are separately installed dependencies. The optional input-only material SQLite database and original JSONL are private local assets, not repository downloads.
 
-加载 `pooled_point.pt`，从所包含的训练架构定义重建网络，严格加载参数。使用 MACE 结构描述符、晶体对称性和 k 路径特征。检查点依赖的推理代码包含在 `band8-prediction/exp`。
+## Band protocol
 
-预测的 12 条带按各 k 点的能量次序表示，不保证等同于按波函数连续跟踪的物理带身份。支持价带参考和费米参考约定。实际带隙与相关分析使用原始采样值。
+The loader uses the checkpoint's `model` branch, strictly matches `split_point`, width 1024, eight layers, cutoff 6 Å, MACE dimension 256, and symmetry features, and takes normalization from that checkpoint. Material-ID lookup weights are forbidden. Provenance records the checkpoint hash, source fingerprints, device, calculation conditions, and geometry fingerprint.
 
-绘图使用分段保形三次插值（PCHIP）连接采样点；高对称点和不连续路径边界分开处理。它不修改模型输出，不对导出数据滤波，也不能证明原始采样点之间的真实色散形状。
+Raw predicted energies are preserved in analysis and CSV/JSON. `vb` is a training reference convention; it does not guarantee that the predicted VBM is exactly zero and does not cause post-processing to shift it. `fermi` is the alternative convention. Twelve slots represent energy rank at each k point, not persistent eigenstate identities. Smoothing connects original samples separately within path segments and does not change scientific values.
 
-这些是 ML 预测能带，不是 QE 求解的 DFT 能带；QE 在此流程中负责几何弛豫。不要把模型预测精度或带隙当成未经验证的实验结论。本次发布没有重新验证训练集规模、性能指标或跨材料泛化误差，因此不提供此类指标声明。
+Ordinary structure prediction uses a scalar spin channel and unknown values for unspecified conditions. An exact library match may reuse its full original MP/VASP input, known-mask conditions, k path, and supported scalar or collinear channels. It never reads reference outputs. Formula/MP-ID search is not proof of identical geometry. Uploaded geometry takes priority, and QE-verified final geometry cannot be replaced by a different library structure.
 
-## 原子移动
+## Relaxation protocol
 
-逐原子的净位移采用周期性最小镜像处理，报告笛卡尔位移向量、单位方向、幅值、RMS 与最大移动。AI、QE、总变化分别分析。历史记录只有起终点时，不能凭端点重建实际轨迹；图表标明记录来源和可用帧。
+MACE/FIRE uses CPU float64; band inference defaults to CPU float32. Pre-relaxation supports fixed steps or a step budget. The default fixed run performs 100 actual optimizer steps, including when the initial structure already meets the force threshold. AI and QE energy changes are reported separately.
 
-## 检查点与依赖
+QE performs fixed-cell, non-spin-polarized PBE atomic-position relaxation with scalar-relativistic pseudopotentials. Actual subprocess status, ionic convergence, finite final force, the requested force threshold, cancellation/timeout status, and matching input/output geometry are checked before accepting a relaxed result. Direct predictions explicitly identify unrelaxed input geometry.
 
-| 路径 | 作用 |
-| --- | --- |
-| `relax_package/models/relax_model.model` | AI 弛豫势模型 |
-| `band_overfit/checkpoints/pooled_point.pt` | 能带预测网络 |
-| `band_package/models/mace_model.model` | 能带结构描述符 |
-| `band_package/models/mace_norm.npz` | 描述符归一化参数 |
-
-文件完整性见 `MODEL_MANIFEST.json`。权重按当前工作站文件原样保存，未重新训练或改变数值。部分 PyTorch 检查点使用对象反序列化；仅加载来源可信的模型。
-
-本次是拥有者授权的私有备份和分发，不对模型及训练数据的来源另行作权利声明。若将来转公开分发，应单独确认检查点、训练数据与所有第三方依赖的许可条件。
+This version does not implement magnetic-ground-state search, explicit SOC, variable-cell optimization, or QE band calculations. Predictions do not establish physical accuracy for unseen geometries. Previously observed training-corpus examples are not a held-out generalization benchmark. GPU production inference, full monolayer end-to-end scientific validation, and simultaneous independent QE jobs were not newly validated in this publication.

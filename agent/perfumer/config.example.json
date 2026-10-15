@@ -1,0 +1,17 @@
+{
+  "builtin": false,
+  "base_url": "http://127.0.0.1:11434/v1",
+  "api_key": "",
+  "model": "REPLACE_WITH_YOUR_INSTALLED_TOOL_CALLING_MODEL",
+  "temperature": 0.3,
+  "ai_steps": 100,
+  "ai_step_mode": "fixed",
+  "context_length": 16384,
+  "max_output_tokens": 2048,
+  "auto_compact": true,
+  "memory_enabled": true,
+  "stream_usage": true,
+  "max_tokens_field": "max_tokens",
+  "ui_language": "en",
+  "band_smoothing": true
+}
