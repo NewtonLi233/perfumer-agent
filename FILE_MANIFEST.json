@@ -1,6 +1,6 @@
 {
   "version": "1.2.0",
-  "scope": "Git source snapshot, LF-normalized except Windows launchers; excludes this manifest itself and all external scientific assets",
+  "scope": "GitHub source ZIP bytes; LF text, CRLF Windows launchers; excludes this manifest and external scientific assets",
   "files": [
     {
       "path": ".gitattributes",
@@ -24,8 +24,8 @@
     },
     {
       "path": "Create-Desktop-Shortcut.ps1",
-      "size": 924,
-      "sha256": "6891b004972788f993642df755b7ce81ec6f8a84957f5f08a16e54688f78f3a4"
+      "size": 940,
+      "sha256": "a42db8aca147fc60d77434a136b4c56a2134c160d9c1debb267bd8814ddd1006"
     },
     {
       "path": "INSTALL.md",
@@ -34,13 +34,13 @@
     },
     {
       "path": "Install-Perfumer.cmd",
-      "size": 116,
-      "sha256": "d29a43e0530dbc26cc7d974e1e5ad7e9840911d117d45be9402cc1d1b588d332"
+      "size": 119,
+      "sha256": "340b0f0c44d76bacc29106229f6ec735df64e08926d9934fb3eff7e38a49c331"
     },
     {
       "path": "Install-Perfumer.ps1",
-      "size": 1790,
-      "sha256": "16fe09d8e7538d73b06e75f84170641969cc8d4ad65535264ca871a040b86770"
+      "size": 1820,
+      "sha256": "37df571f53b6069cda3946571d7ea86bab8f993590de97e0c749cb2418227cac"
     },
     {
       "path": "MEMORY.md",
@@ -74,23 +74,23 @@
     },
     {
       "path": "Start-Perfumer.cmd",
-      "size": 117,
-      "sha256": "515f5e2b2f68f2b92ff489c6400c0835505e8e9bba5a2dbbd6709c815cea96fc"
+      "size": 120,
+      "sha256": "6ecd70e2a44ae7a953a3e1c00fbed9306cbd92b7917984657e888026d43de68a"
     },
     {
       "path": "Start-Perfumer.ps1",
-      "size": 6812,
-      "sha256": "cc0b79e389d70d9cf96f3f7110c270274dff5e8cc89e00dd4ac1d215d249c918"
+      "size": 6912,
+      "sha256": "6ad7790f44ae01551924b9b9ece970e5f015a893f97e6d5417c5475ac43317bb"
     },
     {
       "path": "Stop-Perfumer.cmd",
-      "size": 116,
-      "sha256": "447ee96382febf61207a7599f19a397076cf15b7fb6d7f7c1d1fb687dafdcc64"
+      "size": 119,
+      "sha256": "e127d5ae2a34f38af45d9cfa7435417d602c673e885546154124d6ed2ad07493"
     },
     {
       "path": "Stop-Perfumer.ps1",
-      "size": 2205,
-      "sha256": "55cdf379d732b1e25b623aa94e7b10e0b9956962cddc3c67c1cd650343855795"
+      "size": 2238,
+      "sha256": "f9d87cc2a46d6dde46826a55aa8886f8a3c643cd93f9de56a597c15e6221c68c"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
