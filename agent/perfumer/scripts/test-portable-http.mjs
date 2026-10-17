@@ -6,7 +6,7 @@ import os from 'node:os';
 import net from 'node:net';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
-import {gzipSync, gunzipSync} from 'node:zlib';
+import {gzipSync, gunzipSync, inflateRawSync} from 'node:zlib';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'perfumer-portable-http-'));
@@ -18,6 +18,7 @@ const filename = '二硒化钨 WSe2.cif';
 const relative = 'uploads/' + filename;
 const sourcePath = path.join(workspace, 'uploads', filename);
 const sourceUrl = '/artifacts/' + sourceId + '/uploads/' + encodeURIComponent(filename) + '?download=1';
+const sourceZip = '/api/sessions/' + sourceId + '/results.zip';
 const cifBytes = Buffer.from('data_WSe2\n# Migration fixture: original Unicode file bytes\n_cell_length_a 3.282\n');
 fs.mkdirSync(path.dirname(sourcePath), {recursive: true});
 fs.mkdirSync(sessions, {recursive: true});
@@ -29,7 +30,7 @@ const sourceSession = {id: sourceId, title: 'WSe2 迁移测试', language: 'zh',
   config: {api_key: 'SESSION_SECRET_MUST_NOT_EXPORT'}, api_key: 'TOP_SECRET_MUST_NOT_EXPORT',
   memory: {enabled: true, notes: '只制备单层，保持 20 Å 真空，AI 优化固定 100 步。'},
   messages: [{role: 'user', content: [{type: 'text', text: '请将 WSe2 转成单层再弛豫。'}]},
-    {role: 'assistant', content: [{type: 'text', text: `[下载原始结构](${sourceUrl})`}]}],
+    {role: 'assistant', content: [{type: 'text', text: `[下载原始结构](${sourceUrl})\n[全部结果](${sourceZip})\n[最新结果](http://localhost:8261${sourceZip}?scope=latest)`}]}],
   events: [{type: 'user', source: 'user', text: '请将 WSe2 转成单层再弛豫。', timestamp: Date.now()},
     {type: 'tool_result', name: 'relax_structure', isError: false, timestamp: Date.now(), result: {
       formula: 'WSe2', n_atoms: 3, converged: true, refinement_run: true, ai_steps_requested: 100,
@@ -37,8 +38,8 @@ const sourceSession = {id: sourceId, title: 'WSe2 迁移测试', language: 'zh',
       structure_path: sourcePath,
       qe: {engine: 'Quantum ESPRESSO pw.x', converged: true, job_done: true, returncode: 0,
         fmax_final_ev_per_A: 0.015, runner: {returncode: 0, timed_out: false, cancelled: false}},
-      downloads: [{path: sourcePath, url: sourceUrl, filename, label: '原始结构', bytes: cifBytes.length}],
-    }}]};
+      downloads: [{path: relative, url: sourceUrl, filename, label: '原始结构', bytes: cifBytes.length}],
+    }},{type:'assistant',text:`[全部结果](${sourceZip})\n[最新结果](http://127.0.0.1:8261${sourceZip}?scope=latest)`}]};
 const sourceSessionPath = path.join(sessions, sourceId + '.json');
 const savedSessionBytes = Buffer.from(JSON.stringify(sourceSession));
 fs.writeFileSync(sourceSessionPath, savedSessionBytes);
@@ -123,7 +124,8 @@ try {
     const session = await fetchJson(`/api/sessions/${imported.id}`);
     const file = session.events[1].result.downloads[0];
     assert.equal(file.url, sourceUrl.replace(sourceId, imported.id));
-    assert.equal(path.resolve(file.path), path.join(workspaces, imported.id, 'uploads', filename));
+    assert.equal(file.path, relative);
+    assert.equal(path.resolve(session.events[1].result.structure_path), path.join(workspaces, imported.id, 'uploads', filename));
     assert.equal(session.messages[1].content[0].text.includes(file.url), true);
     const response = await fetch(base + file.url, {signal: AbortSignal.timeout(10000)});
     assert.equal(response.status, 200);
@@ -138,6 +140,28 @@ try {
     assert.deepEqual(fs.readFileSync(path.join(workspaces, imported.id, 'uploads', filename)), cifBytes);
     const list = await fetchJson('/api/sessions');
     assert.deepEqual(new Set(list.map(item => item.id)), new Set([sourceId, imported.id, again.id]));
+  });
+  await test('imported ZIP links target the new session and download after the source session is unavailable', async () => {
+    const session=await fetchJson(`/api/sessions/${imported.id}`),zip='/api/sessions/'+imported.id+'/results.zip';
+    for(const text of [session.messages[1].content[0].text,session.events[2].text]){
+      assert(text.includes(']('+zip+')'));assert(text.includes(']('+zip+'?scope=latest)'));
+      assert(!text.includes(sourceZip));assert(!text.includes('8261'));
+    }
+    const hidden=sourceSessionPath+'.source-unavailable';fs.renameSync(sourceSessionPath,hidden);
+    try{
+      assert.equal((await fetch(base+sourceZip)).status,404);
+      for(const url of [zip,zip+'?scope=latest']){
+        const response=await fetch(base+url,{signal:AbortSignal.timeout(10000)});
+        assert.equal(response.status,200,response.ok?'':await response.clone().text());
+        assert.match(response.headers.get('content-type'),/application\/zip/);assert.equal(response.headers.get('x-archive-files'),'1');
+        const bytes=Buffer.from(await response.arrayBuffer());assert.equal(bytes.readUInt32LE(0),0x04034b50);
+        const nameLength=bytes.readUInt16LE(26),extraLength=bytes.readUInt16LE(28),compressedSize=bytes.readUInt32LE(18);
+        assert.equal(bytes.subarray(30,30+nameLength).toString('utf8'),relative,'The ZIP retains the original Unicode filename');
+        assert.equal(bytes.readUInt16LE(8),8,'The result entry uses DEFLATE');
+        const start=30+nameLength+extraLength;
+        assert.deepEqual(inflateRawSync(bytes.subarray(start,start+compressedSize)),cifBytes,'The ZIP contains exactly the imported file bytes');
+      }
+    }finally{fs.renameSync(hidden,sourceSessionPath);}
   });
   await test('HTTP import rejects tampering without creating partial sessions or files', async () => {
     const beforeSessions = fs.readdirSync(sessions).sort();

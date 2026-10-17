@@ -99,6 +99,32 @@ try {
     assert.equal(fs.existsSync(path.join(destination.sessionsRoot, first.id + '.json')), true);
     assert.equal(fs.existsSync(path.join(destination.sessionsRoot, second.id + '.json')), true);
   });
+  test('generated result ZIP links rebase across messages, events and serialized tool data without changing user inputs', () => {
+    const zip='/api/sessions/original_session/results.zip';
+    const generated=[zip,zip+'?scope=all',zip+'?scope=latest','http://127.0.0.1:8261'+zip,
+      'http://localhost:5000'+zip+'?scope=latest','https://old-computer:8261'+zip+'?scope=all'];
+    const preserved=[zip+'?scope=latest&file=private',zip+'?scope=all&scope=latest',zip+'?scope=%6catest',zip+'#section',zip+'?',zip+'#',
+      zip+'.exe',zip+'/extra',zip.replace('original_session','original_session_backup'),zip.replace('original_session','other_session'),
+      'https://example.test/other'+zip,'https://example.test/?return='+zip,'https://user:password@old-computer'+zip,'//old-computer'+zip];
+    const text=generated.map((url,index)=>`[ZIP ${index}](${url})`).join('\n')+'\n'+preserved.map(url=>`[Keep](${url})`).join('\n');
+    const bytes=altered(copy=>{
+      copy.session.title=zip;copy.session.memory.notes=zip;
+      copy.session.messages=[{role:'user',content:[{type:'text',text:zip}]},{role:'assistant',content:[{type:'text',text},
+        {type:'toolCall',name:'read',arguments:{url:zip}}]},{role:'toolResult',content:[{type:'text',text:JSON.stringify({url:generated[4],filename:zip})}]}];
+      copy.session.events=[{type:'user',text:zip,attachments:[zip]},{type:'upload',original_name:zip,filename:zip},
+        {type:'assistant',text},{type:'tool_result',result:{url:generated[0],nested:{url:generated[5]},filename:zip}}];
+    });
+    const result=importSessionBundle(bytes,destination),restored=JSON.parse(fs.readFileSync(path.join(destination.sessionsRoot,result.id+'.json'))),next=zip.replace('original_session',result.id);
+    const expected=generated.map((url,index)=>`[ZIP ${index}](${next+(url.includes('?')?'?'+url.split('?')[1]:'')})`).join('\n')+'\n'+preserved.map(url=>`[Keep](${url})`).join('\n');
+    assert.equal(restored.messages[1].content[0].text,expected);assert.equal(restored.events[2].text,expected);
+    assert.equal(JSON.parse(restored.messages[2].content[0].text).url,next+'?scope=latest');
+    assert.equal(restored.events[3].result.url,next);assert.equal(restored.events[3].result.nested.url,next+'?scope=all');
+    assert.equal(restored.messages[0].content[0].text,zip);assert.equal(restored.messages[1].content[1].arguments.url,zip);
+    assert.equal(restored.events[0].text,zip);assert.deepEqual(restored.events[0].attachments,[zip]);
+    assert.equal(restored.events[1].original_name,zip);assert.equal(restored.events[1].filename,zip);
+    assert.equal(JSON.parse(restored.messages[2].content[0].text).filename,zip);assert.equal(restored.events[3].result.filename,zip);
+    assert.equal(restored.title,zip);assert.equal(restored.memory.notes,zip);
+  });
   test('Windows source paths rebase after cross-platform relocation', () => {
     const oldRoot = 'D:\\Old machine\\workspaces\\original_session';
     const bytes = altered(copy => {

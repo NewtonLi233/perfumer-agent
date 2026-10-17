@@ -191,14 +191,31 @@ function parseBundle(buffer) {
   return {bundle, session, files};
 }
 
-function rebaseString(text, oldRoot, newRoot, oldId, newId) {
+function rebaseResultsLinks(text, oldId, newId) {
+  const oldPath='/api/sessions/'+encodeURIComponent(oldId)+'/results.zip';
+  const newPath='/api/sessions/'+encodeURIComponent(newId)+'/results.zip';
+  const escaped=oldPath.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  // Match whole generated links only: never a sibling session, URL parameter,
+  // subpath, unsupported query or fragment. Absolute links lose the old host.
+  const expression=new RegExp('(^|[\\s"\'(<])((?:https?://[^/\\s"\'<>]+)?'+escaped+'(?:\\?scope=(?:all|latest))?)(?=$|[\\s"\'<>),;\\]])','g');
+  return text.replace(expression,(match,prefix,url)=>{
+    try {
+      const parsed=new URL(url,'http://portable.invalid');
+      if(parsed.username||parsed.password||parsed.hash||parsed.pathname!==oldPath||!['','?scope=all','?scope=latest'].includes(parsed.search))return match;
+      if(url!==oldPath+parsed.search&&url!==parsed.origin+oldPath+parsed.search)return match;
+      return prefix+newPath+parsed.search;
+    } catch {return match;}
+  });
+}
+
+function rebaseString(text, oldRoot, newRoot, oldId, newId, resultsLinks=null) {
   // Tool result text often contains serialized JSON; decode it so escaped
   // Windows paths have the same treatment as structured event metadata.
   if (/^\s*[\[{]/.test(text)) {
     try {
       const parsed = JSON.parse(text);
       if (Array.isArray(parsed) || isObject(parsed))
-        return JSON.stringify(rebaseData(parsed, oldRoot, newRoot, oldId, newId));
+        return JSON.stringify(rebaseData(parsed, oldRoot, newRoot, oldId, newId, resultsLinks));
     } catch {}
   }
   const oldUrl = '/artifacts/' + encodeURIComponent(oldId) + '/';
@@ -207,6 +224,7 @@ function rebaseString(text, oldRoot, newRoot, oldId, newId) {
   // origin too; exports never require the source host to remain reachable.
   let result = text.replace(new RegExp('https?://[^/\\s"<>]+' + escapedUrl, 'g'), oldUrl)
     .split(oldUrl).join('/artifacts/' + encodeURIComponent(newId) + '/');
+  if(resultsLinks===true)result=rebaseResultsLinks(result,oldId,newId);
   const variants = [...new Set([oldRoot, oldRoot.replace(/\\/g, '/'), oldRoot.replace(/\//g, '\\')])]
     .filter(value => value.length > 1).sort((a, b) => b.length - a.length);
   for (const source of variants) {
@@ -221,12 +239,18 @@ function rebaseString(text, oldRoot, newRoot, oldId, newId) {
   return result;
 }
 
-function rebaseData(value, oldRoot, newRoot, oldId, newId) {
-  if (typeof value === 'string') return rebaseString(value, oldRoot, newRoot, oldId, newId);
-  if (Array.isArray(value)) return value.map(item => rebaseData(item, oldRoot, newRoot, oldId, newId));
+function rebaseData(value, oldRoot, newRoot, oldId, newId, resultsLinks=null) {
+  if (typeof value === 'string') return rebaseString(value, oldRoot, newRoot, oldId, newId, resultsLinks);
+  if (Array.isArray(value)) return value.map(item => rebaseData(item, oldRoot, newRoot, oldId, newId, resultsLinks));
   if (isObject(value)) {
+    // Only generated assistant/tool output owns these application links. User
+    // text, input arguments, attachment names and notes retain their exact URLs.
+    if(resultsLinks===null&&['user','assistant','toolResult'].includes(value.role))resultsLinks=value.role!=='user';
+    if(resultsLinks===null&&['user','assistant','tool_result','upload','tool_call'].includes(value.type))resultsLinks=['assistant','tool_result'].includes(value.type);
+    if(value.type==='toolCall')resultsLinks=false;
     const out = Object.create(null);
-    for (const [key, item] of Object.entries(value)) out[key] = rebaseData(item, oldRoot, newRoot, oldId, newId);
+    for (const [key, item] of Object.entries(value)) out[key] = rebaseData(item, oldRoot, newRoot, oldId, newId,
+      ['original_name','filename','attachments','arguments','title','notes'].includes(key)?false:resultsLinks);
     return out;
   }
   return value;
