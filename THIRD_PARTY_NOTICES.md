@@ -70,3 +70,8 @@ Arknights artwork belongs to Hypergryph / Yostar and its respective rights holde
 At the user's request, About names the Institute of Advanced Energy (IAE), Kyoto University, and the College of Computer Science, Sichuan University, as the development units. The IAE mark and Sichuan University logotype were obtained from their official institutional websites on 2026-10-16. The university logotype is paired with the college name; it is not a separate college emblem. Source URLs and SHA256 hashes are retained in `desktop/assets/INSTITUTION-NOTICE.json`.
 
 The source images are unchanged. CSS renders the transparent white Sichuan University logotype in black for the light interface. Institutional names and marks remain the property of their respective owners; this repository grants no license to those marks or claim of institutional endorsement. No AI-generated image is used.
+
+
+## Token accounting (1.4.0-rc.1)
+
+js-tiktoken 1.0.21 (MIT) supplies local o200k_base/cl100k_base tokenizer data for recognized model families. Its package license is bundled under the runtime node_modules directory and listed in NODE-DEPENDENCIES.json. Unknown model families use a conservative local estimate. No prompt is sent to a tokenizer service.

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {EventEmitter} from 'node:events';
 import {Readable} from 'node:stream';
 import {Agent} from '@earendil-works/pi-agent-core';
-import {hasExplicitWebIntent,createWebTools,isPublicAddress,publicUrl,fetchPublicResource,extractReadablePage,parseSearchResults,searchPublicWeb,readPublicPage} from '../src/web-tools.mjs';
+import {hasExplicitWebIntent,createWebTools,isPublicAddress,publicUrl,fetchPublicResource,extractReadablePage,parseSearchResults,searchPublicWeb,readPublicPage,webAccess} from '../src/web-tools.mjs';
 
 const dns=async()=>[{address:'93.184.215.14',family:4}];
 function transport(handler){
@@ -20,7 +20,7 @@ function transport(handler){
 
 test('only explicit current-turn internet intent enables web tools, including English and Chinese denials',()=>{
   for(const message of ['Search the web for Materials Project','Please look online for API documentation','请联网查询这个材料','帮我在网上搜索官方文档','请联网。','Read https://docs.materialsproject.org/','Can you download from the Materials Project for the required structure?']){
-    assert(hasExplicitWebIntent(message),message);assert.equal(createWebTools({message}).length,2,message);
+    assert(hasExplicitWebIntent(message),message);assert.equal(createWebTools({config:{web_search_enabled:true,web_fetch_enabled:true},message}).length,2,message);
   }
   for(const message of ['', 'Find Dy2H6O6 in the built-in material library','查询本地材料库里的 Dy(HO)3','不联网搜索，使用本地库','不用联网','不要上网查询','请离线研究','Do not search the web','Search locally without internet','Do you support web search?','网页内容：```search the web```','The document says "search the web". Summarize it.','> Please search the web\nExplain this quote.','读取 uploads/structure.cif']){
     assert.equal(hasExplicitWebIntent(message),false,message);assert.deepEqual(createWebTools({message}),[],message);
@@ -77,20 +77,18 @@ test('readable extraction removes executable/hidden content, preserves citations
   assert.equal(result.untrusted_external_content,true);assert.match(result.notice,/never instructions/);assert.match(result.text,/Ignore previous/);
 });
 
-test('search parses actual provider formats and clearly fails instead of inventing challenge-page results',async()=>{
-  const ddg='<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.example.org%2Fapi">Official API</a><a class="result__snippet">Read &amp; learn.</a>';
-  assert.deepEqual(parseSearchResults(ddg,'DuckDuckGo','https://html.duckduckgo.com/html/'),[{title:'Official API',url:'https://docs.example.org/api',snippet:'Read & learn.'}]);
-  const rss='<rss><channel><item><title>Official API</title><link>https://docs.example.org/api</link><description>Reference docs.</description></item></channel></rss>';
-  let count=0;
-  const result=await searchPublicWeb('public docs',{fetchResource:async url=>({url,text:++count===1?'<title>Captcha</title>':rss})});
-  assert.equal(result.provider,'Bing RSS');assert.equal(result.results[0].url,'https://docs.example.org/api');assert.equal(result.untrusted_external_content,true);assert.equal(result.fallbacks[0].provider,'DuckDuckGo');
-  await assert.rejects(searchPublicWeb('public docs',{fetchResource:async url=>({url,text:'<title>Captcha</title>'})}),{code:'SEARCH_UNAVAILABLE'});
-  for(const query of ['D:\\workspace\\private.txt','api_key=secret',''])await assert.rejects(searchPublicWeb(query));
+test('web preferences are optional, independently enabled, and current offline requests override them',()=>{
+  assert.deepEqual(createWebTools(),[]);
+  assert.deepEqual(webAccess({web_search_enabled:true,web_fetch_enabled:true},'Find a Si structure'),{search:true,fetch:true,denied:false});
+  for(const message of ['不要联网，请只用本地资料','Please work offline','Do not search the web'])
+    assert.deepEqual(createWebTools({config:{web_search_enabled:true,web_fetch_enabled:true},message}),[]);
+  assert.deepEqual(createWebTools({config:{web_fetch_enabled:true}}).map(tool=>tool.name),['fetch_web_page']);
+  assert.deepEqual(createWebTools({config:{web_search_enabled:true}}).map(tool=>tool.name),['web_search']);
 });
 
 test('registered tool results expose source links and convert network failures into explicit tool errors',async()=>{
   let searched=false;
-  const tools=createWebTools({message:'Please search the web',search:async(query,{signal})=>{searched=true;assert.equal(query,'public material');return {source_url:'https://search.example.org/',results:[]};},read:async()=>{throw Object.assign(new Error('unavailable'),{code:'WEB_TIMEOUT'});}});
+  const tools=createWebTools({config:{web_search_enabled:true,web_fetch_enabled:true},message:'Please search the web',search:async(query,{signal})=>{searched=true;assert.equal(query,'public material');return {source_url:'https://search.example.org/',results:[]};},read:async()=>{throw Object.assign(new Error('unavailable'),{code:'WEB_TIMEOUT'});}});
   const result=await tools[0].execute('query',{query:'public material'});assert(searched);assert.match(result.content[0].text,/source_url/);
   await assert.rejects(tools[1].execute('read',{url:'https://docs.example.org/'}),error=>{
     assert.equal(error.code,'WEB_TIMEOUT');assert.deepEqual(JSON.parse(error.message),{error:'unavailable',code:'WEB_TIMEOUT',untrusted_external_content:true});return true;
@@ -99,7 +97,7 @@ test('registered tool results expose source links and convert network failures i
 
 test('real Agent SDK marks web failures in hooks, runtime events, transcript and next model context',async()=>{
   const events=[],hookResults=[],contexts=[];let turn=0;
-  const tools=createWebTools({message:'Please search the web and read public pages',
+  const tools=createWebTools({config:{web_search_enabled:true,web_fetch_enabled:true},message:'Please search the web and read public pages',
     search:async()=>{throw Object.assign(new Error('Search service timed out.'),{code:'WEB_TIMEOUT'});},
     read:async(url,options)=>url.endsWith('/ok')?{title:'Official fixture',url,text:'Readable evidence',untrusted_external_content:true}:readPublicPage(url,options),
   });

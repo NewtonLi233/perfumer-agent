@@ -56,7 +56,7 @@ try{
   await api('/api/config',{builtin:false,base_url:`http://127.0.0.1:${fakePort}/v1`,model:'fake-attachments',api_key:'',ui_language:'en'});
   const chinese=await upload('attachment_main','中文结构.cif');
   let saved=await api('/api/sessions/attachment_main');
-  assert.equal(requests.length,0);assert.equal(saved.messages.length,0);assert.equal(saved.events.filter(event=>event.type==='upload').length,1);
+  assert.equal(saved.title,'New conversation');assert.equal(chinese.filename,'中文结构.cif');assert.equal(saved.events.find(event=>event.type==='upload').filename,'中文结构.cif');assert.equal(requests.length,0);assert.equal(saved.messages.length,0);assert.equal(saved.events.filter(event=>event.type==='upload').length,1);
   assert.equal(saved.events.filter(event=>event.type==='user').length,0);assert(!saved.run);
   console.log('PASS upload only saves file/event; no chat message, run, tool or model request starts.');
 

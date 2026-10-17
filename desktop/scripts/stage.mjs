@@ -5,6 +5,8 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import settings from '../settings.cjs';
 import modelUpdates from '../model-updates.cjs';
+import relaxUpdates from '../relax-model-updates.cjs';
+const requireRelaxSource=channel=>relaxUpdates._test.source('',channel);
 const desktop=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),root=path.dirname(desktop),stage=path.join(desktop,'stage');
 const {version}=JSON.parse(fs.readFileSync(path.join(desktop,'package.json'),'utf8'));
 const runtime=process.env.PERFUMER_BUILD_PYTHON_DIR;
@@ -38,13 +40,17 @@ if(fs.existsSync(path.join(root,'MODEL-UPDATE-SOURCE.json'))){
   const channel=modelUpdates._test.source(root);
   fs.writeFileSync(path.join(stage,'MODEL-UPDATE-SOURCE.json'),JSON.stringify({manifestURL:channel.manifestURL,publicKey:channel.publicKey},null,2)+'\n');
 }
+if(fs.existsSync(path.join(root,'RELAX-MODEL-UPDATE-SOURCE.json'))){
+  const channel=JSON.parse(fs.readFileSync(path.join(root,'RELAX-MODEL-UPDATE-SOURCE.json'),'utf8'));
+  requireRelaxSource(channel);copy('RELAX-MODEL-UPDATE-SOURCE.json');
+}
 if(fs.existsSync(path.join(root,'docs','MODEL-UPDATES.md')))copy('docs/MODEL-UPDATES.md');
 for(const file of settings.scienceFiles){const out=path.join(stage,file.path);fs.mkdirSync(path.dirname(out),{recursive:true});fs.copyFileSync(inputs[file.key],out);}
 fs.cpSync(runtime,path.join(stage,'runtime','python'),{recursive:true,filter:source=>{
   if(fs.lstatSync(source).isSymbolicLink())throw Error('Portable runtime must not contain symlinks.');
   return !/(^|[\\/])__pycache__([\\/]|$)|\.pyc$/i.test(source);
 }});
-fs.writeFileSync(path.join(stage,'SCIENCE-BUNDLE.json'),JSON.stringify({version,runtime:'runtime/python/python.exe',models:['Perfumer relax model','Perfumer-band model v1.0'],files:settings.scienceFiles,sharedFeatureModel:'models/Perfumer-relax-model.model'},null,2)+'\n');
+fs.writeFileSync(path.join(stage,'SCIENCE-BUNDLE.json'),JSON.stringify({version,runtime:'runtime/python/python.exe',models:['Perfumer relax model v1.0','Perfumer-band model v1.0'],files:settings.scienceFiles,sharedFeatureModel:'models/Perfumer-relax-model.model'},null,2)+'\n');
 const npm=process.env.npm_execpath;if(!npm)throw Error('Run staging through npm run stage.');
 execFileSync(process.execPath,[npm,'ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{cwd:path.join(stage,'agent','perfumer'),stdio:'inherit',windowsHide:true});
 const dependencies=[];
@@ -62,5 +68,5 @@ async function inventory(directory){for(const entry of fs.readdirSync(directory,
   const file=path.join(directory,entry.name);if(entry.isDirectory())await inventory(file);else files.push({path:path.relative(stage,file).replaceAll('\\','/'),size:fs.statSync(file).size,sha256:await sha256(file)});
 }}
 await inventory(stage);
-fs.writeFileSync(path.join(stage,'PACKAGED-FILES.json'),JSON.stringify({version,baseline:'975f196f077bf396b1c20fbb1584052752775a6c',files},null,2)+'\n');
+fs.writeFileSync(path.join(stage,'PACKAGED-FILES.json'),JSON.stringify({version,baseline:'d213303',files},null,2)+'\n');
 console.log(`Staged ${files.length} files; ${dependencies.length} runtime npm packages. Two scientific models and portable Python included; no personal data or chat LLM weights.`);

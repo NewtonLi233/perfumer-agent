@@ -83,6 +83,7 @@ test('upload only saves an attachment, preserves the draft and focus, and never 
   h.context.fetch=async(url,options)=>{ h.requests.push({url,options}); return {ok:true,json:async()=>url.startsWith('/api/upload')?{ok:true,path:'uploads/单层 WSe2 (2).cif',size:3}:[]}; };
   h.run("curSession='upload_session'; replyLanguage='zh'; send=async(url,body)=>requests.push({url,body,locked:interactionLocked()});");
   h.$('#inp').focus();
+  h.$('#chatTitle').textContent='Si / Ge research';
   const operation=h.run('uploadFile(file)');
   assert.equal(h.run('uploading'),true);
   assert.equal(h.$('#btnNew').disabled,true);
@@ -101,7 +102,8 @@ test('upload only saves an attachment, preserves the draft and focus, and never 
   assert.equal(h.$('#inp').value,'Should remain a draft');
   assert.equal(h.document.activeElement,h.$('#inp'));
   assert.equal(h.$('#composerAttachments').hidden,false);
-  assert.equal(h.$('#composerAttachments').children[0].children[0].textContent,'单层 WSe2 (2).cif');
+  assert.equal(h.$('#composerAttachments').children[0].children[0].textContent,'单层 WSe2.cif');
+  assert.equal(h.$('#chatTitle').textContent,'Si / Ge research','Uploading preserves the conversation title');
   assert.equal(h.$('#composerAttachments').children[0].children[0].title,'uploads/单层 WSe2 (2).cif');
   assert.equal(h.run('pendingAttachments()[0].path'),'uploads/单层 WSe2 (2).cif');
   assert.equal(h.run('uploading'),false);
@@ -185,7 +187,7 @@ test('pending attachments restore per session, preserve duplicate filenames, and
     {type:'user',source:'upload',text:'I uploaded the structure file "uploads/legacy.cif" to the workspace. Read it.'},
     {type:'upload',path:'uploads/<img onerror=alert(1)>.cif'},
     {type:'upload',path:'uploads/sample.cif'},
-    {type:'upload',path:'uploads/sample (2).cif'},
+    {type:'upload',path:'uploads/sample (2).cif',original_name:'sample.cif'},
   ];
   h.context.events=events;h.run("curSession='first';restorePendingAttachments(curSession,events)");
   assert.equal(h.run('pendingAttachments().length'),3);
@@ -199,6 +201,7 @@ test('pending attachments restore per session, preserve duplicate filenames, and
   const restored=harness({storage:h.storage});restored.context.events=events;
   restored.run("curSession='first';restorePendingAttachments(curSession,events)");
   assert.deepEqual(JSON.parse(restored.run('JSON.stringify(pendingAttachments().map(file=>file.path))')),['uploads/sample.cif','uploads/sample (2).cif']);
+  assert.equal(restored.$('#composerAttachments').children[1].children[0].textContent,'sample.cif','Restored attachments display the original name while keeping distinct storage paths');
   restored.run("uiLanguage='en';renderComposerAttachments()");
   assert.match(restored.$('#composerAttachments').querySelectorAll('button')[0].getAttribute('aria-label'),/^Remove attachment/);
 });

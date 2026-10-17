@@ -30,7 +30,7 @@ const onboarding=createOnboarding(path.join(profile,'desktop-onboarding.json'));
 // onboarding only on a new profile; the File menu always permits re-entry.
 if(fs.existsSync(configFile)&&!fs.existsSync(path.join(profile,'desktop-onboarding.json')))onboarding.defer();
 let mainWindow,setupWindow,aboutWindow,backend,origin,closing=false,exiting=false,backendExit,backendQEConfig,setupGuide=false,migrating=false;
-let language='en',modelUpdater;
+let language='en',modelUpdater,relaxModelUpdater;
 try{language=I.language(JSON.parse(fs.readFileSync(configFile,'utf8')).ui_language);}catch{}
 const t=(key,values)=>I.t(key,language,values);
 const desktopToken=randomBytes(32).toString('hex');
@@ -56,6 +56,10 @@ function qeStatus() {
 function updates(){
   if(!modelUpdater){const {createUpdater}=require('./model-updates.cjs');modelUpdater=createUpdater({root,dataDir:managedDataDir});}
   return modelUpdater;
+}
+function relaxUpdates(){
+  if(!relaxModelUpdater){const {createUpdater}=require('./relax-model-updates.cjs');relaxModelUpdater=createUpdater({root,dataDir:managedDataDir});}
+  return relaxModelUpdater;
 }
 function trusted(event,kind){
   const win=BrowserWindow.fromWebContents(event.sender);
@@ -172,7 +176,7 @@ function status(){
   const runtime=runtimeStatus.snapshot();
   const models=S.scienceFiles.filter(file=>file.key!=='mace_norm').map(file=>({name:file.name,status:included&&fs.existsSync(included[file.key])&&fs.statSync(included[file.key]).size===file.size?'included':'missing'}));
   let chat={configured:false,context:131072,mode:'auto'};try{const c=JSON.parse(fs.readFileSync(configFile,'utf8'));chat={configured:!!c.builtin||!!(c.base_url&&c.model&&!c.model.startsWith('REPLACE_WITH_')),context:c.context_length,mode:c.context_mode};}catch{}
-  return {language,onboarding:{...onboarding.read(),visible:setupGuide},chat,config,checks,fields:S.optionalFields,profile,data,storage:storage.info(),runtime:runtime.message,runtimeState:runtime.state,models,qe:qeStatus(),materials:starterMaterials.status(),updates:updates().status()};
+  return {language,onboarding:{...onboarding.read(),visible:setupGuide},chat,config,checks,fields:S.optionalFields,profile,data,storage:storage.info(),runtime:runtime.message,runtimeState:runtime.state,models,qe:qeStatus(),materials:starterMaterials.status(),updates:updates().status(),relaxUpdates:relaxUpdates().status()};
 }
 setupHandler('status',status);
 setupHandler('runtime-check',()=>runtimeStatus.check());
@@ -217,12 +221,25 @@ setupHandler('onboarding',({action,step}={})=>{
   if(action==='complete'){const result=onboarding.complete();setupWindow.hide();mainWindow.show();mainWindow.focus();return result;}
   throw Error('Invalid onboarding action');
 });
-setupHandler('connection',options=>{const section=options?.section==='context'?'context':'connection';const service=['local','api'].includes(options?.service)?options.service:undefined;if(setupGuide){onboarding.step(2);onboarding.defer();}setupWindow.hide();mainWindow.show();mainWindow.focus();mainWindow.webContents.send('desktop:open-connection',{section,service,onboarding:setupGuide});});
+setupHandler('connection',options=>{const section=['context','web'].includes(options?.section)?options.section:'connection';const service=['local','api'].includes(options?.service)?options.service:undefined;if(setupGuide){onboarding.step(2);onboarding.defer();}setupWindow.hide();mainWindow.show();mainWindow.focus();mainWindow.webContents.send('desktop:open-connection',{section,service,onboarding:setupGuide});});
 setupHandler('update-status',()=>updates().status());
 setupHandler('update-check',()=>updates().check());
 setupHandler('update-download',()=>updates().download());
 setupHandler('update-cancel',()=>updates().cancel());
 setupHandler('update-select',version=>{if(typeof version!=='string'||version.length>100||!(version==='bundled'||updates().status().installed.some(item=>item.version===version)))throw Error('Invalid model version');return updates().select(version);});
+setupHandler('relax-update-status',()=>relaxUpdates().status());
+setupHandler('relax-update-check',()=>relaxUpdates().check());
+setupHandler('relax-update-download',()=>relaxUpdates().download());
+setupHandler('relax-update-cancel',()=>relaxUpdates().cancel());
+setupHandler('relax-update-select',version=>{if(typeof version!=='string'||version.length>100||!(version==='bundled'||relaxUpdates().status().installed.some(item=>item.version===version)))throw Error('Invalid model version');return relaxUpdates().select(version);});
+setupHandler('relax-update-import',async()=>{
+  if(relaxUpdates().status().running)throw Object.assign(Error('Model operation in progress'),{code:'BUSY'});
+  const chosen=await dialog.showOpenDialog(setupWindow,{title:t('relaxImport'),properties:['openDirectory']});if(chosen.canceled)return relaxUpdates().status();
+  const bundle=require('./relax-model-updates.cjs').inspectPackage(chosen.filePaths[0]);
+  const choice=await dialog.showMessageBox(setupWindow,{type:'question',title:t('relaxTrustTitle'),message:bundle.release.label,detail:t('relaxTrustDetail',{fingerprint:bundle.fingerprint}),buttons:[t('relaxTrustCancel'),t('relaxTrustImport')],defaultId:0,cancelId:0,noLink:true});
+  if(choice.response!==1)return relaxUpdates().status();
+  return relaxUpdates().importPackage(chosen.filePaths[0],{fingerprint:bundle.fingerprint,manifestSHA256:bundle.manifestSHA256});
+});
 setupHandler('storage-status',()=>storage.info());
 setupHandler('storage-choose',async()=>{
   if(!storage.info().canChange)return storage.info();
@@ -235,7 +252,7 @@ async function waitStopped(child,timeout=5000){
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Object.assign(Error('Process did not stop'),{code:'QUIESCE_FAILED'})),timeout);child.once('exit',()=>{clearTimeout(timer);resolve();});});
 }
 async function quiesceForMigration(){
-  await modelUpdater?.cancel();await qeInstaller?.cancel();
+  await modelUpdater?.cancel();await relaxModelUpdater?.cancel();await qeInstaller?.cancel();
   await Promise.all([...setupChildren].map(async child=>{await hardStop(child);await waitStopped(child);}));
   if(backend?.connected)backend.send({type:'shutdown'});
   const result=await Promise.race([backendExit,new Promise(resolve=>setTimeout(()=>resolve(null),25000))]);
@@ -290,6 +307,7 @@ async function quit(){
   mainWindow?.setTitle(t('stopping'));
   fs.unwatchFile(configFile);
   await modelUpdater?.cancel();
+  await relaxModelUpdater?.cancel();
   await qeInstaller?.cancel();
   await Promise.all([...setupChildren].map(hardStop));
   if(backend?.connected)backend.send({type:'shutdown'});

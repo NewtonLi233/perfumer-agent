@@ -34,6 +34,10 @@ export const DEFAULT_CONFIG = {
   max_tokens_field: 'max_tokens',
   ui_language: 'zh',
   band_smoothing: true,
+  web_search_enabled: false,
+  web_fetch_enabled: false,
+  google_search_api_key: '',
+  google_search_model: 'gemini-3.8-flash',
 };
 
 /** Effective config: when builtin is on, the endpoint fields resolve to BUILTIN. */

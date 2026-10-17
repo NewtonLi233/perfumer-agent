@@ -52,6 +52,7 @@ class BandSamplePreservationTests(unittest.TestCase):
             CATEGORICAL_ORDER=['band_convention'], convention_token=lambda value: 1,
             predict_material=prediction, torch=SimpleNamespace(device=lambda value: value),
             MACE_MODEL=None, MACE_NORM=None, BAND_IDS=list(range(12)))
+        scope['bp_predict'] = SimpleNamespace(geometry_protocol=lambda: {'name': 'test-periodic-input'})
         structure = {'lattice': np.eye(3).tolist(), 'sites': [{'element': 'Si', 'frac': [0, 0, 0]}]}
         result = scope['predict_bands'](structure, smooth=smoothing, n_spin=raw.shape[0],
             **({'kpath_frac': k.tolist()} if custom_path else {}))

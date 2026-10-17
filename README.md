@@ -1,13 +1,25 @@
+# Windows 1.4.0
+
+本次发布 Windows x64 版本，macOS 暂缓发布。
+
+新增：Perfumer relax model v1.0 独立签名更新/本地导入及回退；可选 Google Search 与 Web fetch；从真实母结构生成替位/应变虚拟候选，并导出 JSON/CIF/POSCAR、预测能带与 CSV 筛选表。附件名称与会话标题分离。已修复会话文件越界、API 重定向、任务取消、数值上下文预算与语言切换竞态。
+
+Google Search 使用单独配置的 Google API 密钥（默认搜索模型 `gemini-3.8-flash`）；Web fetch 不要求密钥。两者都可跳过，默认关闭。开启后可用于对话研究，当前请求要求离线时保持离线。真实上传结构优先；没有结构时通过已启用的联网功能查找、下载、解析实际结构，否则提示上传或配置联网。搜索摘要不能替代晶体坐标。虚拟候选与预测能带不能证明稳定性、可合成性或未计算的新性质。
+
+本地文件工具限定当前会话；不再提供通用 shell。原始输出仍保留必要的技术来源，第三方许可证保留在 `THIRD_PARTY_NOTICES.md`。
+
+---
+
 # Perfumer
 
 A local materials-science workspace for crystal structures, relaxation, and band prediction. Describe a task in English or Chinese, upload a CIF/POSCAR/JSON structure, and inspect the geometry, predicted bands, optimization traces, and downloadable results in one workspace.
 
-Perfumer Desktop **1.3.1** packages this materials research application as a Windows app with a white interface, **Perfumer relax model**, **Perfumer-band model v1.0**, and their scientific Python runtime included. This repository also contains the application source. Repository access and desktop distribution require the owner's authorization; existing third-party licenses and notices still apply.
+Perfumer Desktop **1.4.0** packages this materials research application as a Windows app with a white interface, **Perfumer relax model v1.0**, **Perfumer-band model v1.0**, and their scientific Python runtime included. This repository also contains the application source. Repository access and desktop distribution require the owner's authorization; existing third-party licenses and notices still apply.
 
 ## What it does
 
 - **Structure workflows:** inspect crystal symmetry and bonded layers; prepare monolayers with vacuum; preserve uploaded geometry unless you explicitly request a transformation or relaxation.
-- **Real calculations:** Perfumer relax model pre-relaxation (MACE/FIRE; 100 fixed steps by default), followed by actual Quantum ESPRESSO/PBE refinement, then Perfumer-band model v1.0 with the pinned Perfumer-band model v1.0 checkpoint. Failed or unconverged QE runs cannot be presented as successful relaxation.
+- **Real calculations:** Perfumer relax model v1.0 pre-relaxation (MACE/FIRE; 100 fixed steps by default), followed by actual Quantum ESPRESSO/PBE refinement, then Perfumer-band model v1.0 with the pinned Perfumer-band model v1.0 checkpoint. Failed or unconverged QE runs cannot be presented as successful relaxation.
 - **Input-only material library:** search formulas or MP IDs and explicitly load a candidate. Exact geometry matching can reuse the original full k path and known conditions, then run new model inference. Reference band answers are never loaded.
 - **Usable conversations:** staged attachments, short titles, archive/delete menus, persistent sidebar, per-turn response language, and one send/stop button. UI language is independent of response language.
 - **Inspect and export:** light crystal/displacement views, spin-channel selection, unchanged raw prediction values, collapsible downloads, and result ZIP archives.

@@ -77,7 +77,7 @@ try{
   const list=await request('/api/sessions');
   for(const session of fixtures){
     const expected=['legacy','imported','messages_only'].includes(session.id)?normalized:
-      session.id==='upload_title'?titleFrom(filename,'en',{uploaded:true}):session.title;
+      session.id==='upload_title'?'New conversation':session.title;
     assert.equal(list.find(item=>item.id===session.id).title,expected);
     assert.equal((await request('/api/sessions/'+session.id)).title,expected);
     assert.equal(fs.readFileSync(path.join(sessions,session.id+'.json'),'utf8'),before[session.id]);

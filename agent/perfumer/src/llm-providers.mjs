@@ -56,8 +56,15 @@ export function resolveConnectionInput(input,saved={},{requireKey=false}={}) {
 export function createLlmRuntime(cfg) {
   const capacity=contextSettings(cfg);
   if(!capacity.usable)throw fail('The model context is too small for the agent instructions, tools and output reserve. Choose a larger-capacity model or endpoint.','LLM_CONTEXT_TOO_SMALL');
-  const kind=connectionProvider(cfg),api=kind==='anthropic'?anthropicMessagesApi():openAICompletionsApi();
+  const kind=connectionProvider(cfg),protocol=kind==='anthropic'?anthropicMessagesApi():openAICompletionsApi();
   const baseUrl=normalizeBaseURL(cfg.base_url,kind);
+  // Enforce at the runtime boundary, including direct callers and injected local
+  // transports. Provider SDK defaults must never select redirect behavior.
+  const securedOptions=options=>({...options,fetch:createProviderFetch(baseUrl,options?.fetch)});
+  const api={...protocol,
+    stream:(model,context,options)=>protocol.stream(model,context,securedOptions(options)),
+    streamSimple:(model,context,options)=>protocol.streamSimple(model,context,securedOptions(options)),
+  };
   const provider=createProvider({
     id:'perfumer',name:kind==='anthropic'?'Perfumer (Claude Messages)':'Perfumer (OpenAI-compatible)',baseUrl,
     auth:{name:'Perfumer API key',resolve:async()=>({type:'api_key',key:cfg.api_key})},api,
@@ -72,6 +79,15 @@ export function createLlmRuntime(cfg) {
   });
   const models=createModels();models.setProvider(provider);
   return {api,model:models.getModel('perfumer',cfg.model),kind};
+}
+
+export function createProviderFetch(baseUrl, fetchImpl=globalThis.fetch) {
+  const origin=new URL(baseUrl).origin;
+  return (input,init={})=>{
+    const url=new URL(input instanceof Request?input.url:String(input));
+    if(url.origin!==origin) throw fail('Provider requests must stay at the configured origin.','LLM_ORIGIN_BOUNDARY',502);
+    return fetchImpl(input,{...init,redirect:'error'});
+  };
 }
 
 /** Do not forward temperature to providers/models that reject the parameter. */
@@ -108,7 +124,7 @@ export async function testLlmConnection(config,{fetchImpl=globalThis.fetch,timeo
   const combined=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
   try{
     // Do not follow a provider redirect with credentials to a new destination.
-    const response=await fetchImpl(url,{method:'POST',headers,body:JSON.stringify(body),signal:combined,redirect:'error'});
+    const response=await createProviderFetch(cfg.base_url,fetchImpl)(url,{method:'POST',headers,body:JSON.stringify(body),signal:combined});
     let text='',bytes=0;
     for await(const chunk of response.body||[]){
       bytes+=chunk.byteLength;

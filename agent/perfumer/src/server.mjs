@@ -205,6 +205,11 @@ const server = createServer(async (req, res) => {
         max_tokens_field: effective.max_tokens_field,
         ui_language: effective.ui_language,
         band_smoothing: effective.band_smoothing,
+        web_search_enabled: raw.web_search_enabled === true,
+        web_fetch_enabled: raw.web_fetch_enabled === true,
+        google_search_model: raw.google_search_model,
+        google_search_api_key: '',
+        google_search_api_key_set: !!raw.google_search_api_key,
         custom_base_url: raw.base_url,
         custom_model: raw.model,
         api_key: "",
@@ -253,6 +258,23 @@ const server = createServer(async (req, res) => {
       if(process.env.PERFUMER_DESKTOP==='1'&&body.builtin===true)return json(res,400,{error:'Desktop connects to existing services. Choose a provider or a custom endpoint.'});
       const cfg = loadConfigRaw();
       const previous = {...cfg};
+      for(const key of ['web_search_enabled','web_fetch_enabled'])if(body[key]!==undefined){
+        if(typeof body[key]!=='boolean')return json(res,400,{error:'Invalid '+key});
+        cfg[key]=body[key];
+      }
+      if(body.google_search_model!==undefined){
+        if(typeof body.google_search_model!=='string'||!/^gemini-[a-z0-9][a-z0-9._-]{0,100}$/i.test(body.google_search_model.trim()))
+          return json(res,400,{error:'Invalid Google Search API model ID.'});
+        cfg.google_search_model=body.google_search_model.trim();
+      }
+      if(body.google_search_api_key_clear!==undefined&&typeof body.google_search_api_key_clear!=='boolean')
+        return json(res,400,{error:'Invalid Google Search key clear flag.'});
+      if(body.google_search_api_key!==undefined){
+        if(typeof body.google_search_api_key!=='string'||body.google_search_api_key.length>4096||/[\r\n\u0000]/.test(body.google_search_api_key))
+          return json(res,400,{error:'Invalid Google Search API key.'});
+        if(body.google_search_api_key.trim())cfg.google_search_api_key=body.google_search_api_key.trim();
+      }
+      if(body.google_search_api_key_clear===true)cfg.google_search_api_key='';
       if(body.context_mode!==undefined){
         if(!['auto','manual'].includes(body.context_mode))return json(res,400,{error:'Context mode must be auto or manual.'});
         cfg.context_mode=body.context_mode;
@@ -355,8 +377,8 @@ const server = createServer(async (req, res) => {
       // Uploading only stores the file. An explicit chat request selects which
       // recorded uploads belong to the user's next message.
       const file=saveUpload(WORKSPACES_ROOT, session, rawName, buf);
-      const sess=loadSession(session)||newSession(session, rawName);
-      sess.events.push({type:'upload',path:file.path,filename:file.filename,size:file.size,timestamp:Date.now()});
+      const sess=loadSession(session)||newSession(session, '');
+      sess.events.push({type:'upload',path:file.path,filename:file.filename,original_name:file.original_name,size:file.size,timestamp:Date.now()});
       refreshMemory(sess); saveSession(sess);
       return json(res, 200, { ok: true, ...file });
     }

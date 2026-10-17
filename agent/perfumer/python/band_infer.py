@@ -66,7 +66,8 @@ _BRANDED_CHECKPOINT = ROOT / 'models' / 'Perfumer-band-model.pt'
 _LEGACY_CHECKPOINT = ROOT / 'models' / 'pooled_point_lr1e4_final.pt'
 CKPT = Path(os.environ.get('PERFUMER_BAND_CHECKPOINT',
     _BRANDED_CHECKPOINT if _BRANDED_CHECKPOINT.exists() or not _LEGACY_CHECKPOINT.exists() else _LEGACY_CHECKPOINT)).resolve()
-MACE_MODEL = Path(os.environ.get("PERFUMER_MACE_MODEL", _BP / "models" / "mace_model.model")).resolve()
+MACE_MODEL = Path(os.environ.get("PERFUMER_BAND_FEATURE_MODEL",
+    os.environ.get("PERFUMER_MACE_MODEL", _BP / "models" / "mace_model.model"))).resolve()
 MACE_NORM = Path(os.environ.get("PERFUMER_MACE_NORM", _BP / "models" / "mace_norm.npz")).resolve()
 from band_identity import release_identity
 MODEL_RELEASE = release_identity()
@@ -74,7 +75,7 @@ EXPECTED_CHECKPOINT_SHA256 = MODEL_RELEASE['checkpoint_sha256']
 EXPECTED_MACE_SHA256 = "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"
 EXPECTED_MACE_NORM_SHA256 = "fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc"
 MODEL_VERSION = MODEL_RELEASE['label']
-FEATURE_VERSION = "mace256-spglib-unknown-conditions-v1"
+FEATURE_VERSION = "perfumer-descriptor256-canonical-periodic-v2"
 
 _auto = bp_predict.auto_kpath
 build_record = bp_predict.build_record
@@ -105,10 +106,10 @@ def load_model(device="cpu"):
     """Strictly load the selected, verified release; never substitute other weights."""
     global _MODEL_CACHE, _MODEL_CACHE_KEY
     checkpoint = verified_asset(CKPT, EXPECTED_CHECKPOINT_SHA256, "Band checkpoint")
-    mace = verified_asset(MACE_MODEL, EXPECTED_MACE_SHA256, "MACE feature model")
-    mace_norm = verified_asset(MACE_NORM, EXPECTED_MACE_NORM_SHA256, "MACE feature normalisation")
+    mace = verified_asset(MACE_MODEL, EXPECTED_MACE_SHA256, "Perfumer Band descriptor model")
+    mace_norm = verified_asset(MACE_NORM, EXPECTED_MACE_NORM_SHA256, "Perfumer Band descriptor normalisation")
     device = torch.device(device)
-    source_paths = {"feature_builder": _BP / "predict.py",
+    source_paths = {"feature_builder": _BP / "predict.py", "periodic_geometry": _BP / "periodic_geometry.py",
         **{name: BAND8 / name for name in ("exp/band2/features.py", "exp/band3/models.py",
            "exp/band3/data.py", "exp/band3/evaluate.py", "exp/band3/features.py", "exp/band3/preprocess.py")}}
     source_hashes = {name: sha256_file(path) for name, path in source_paths.items()}
@@ -144,14 +145,15 @@ def load_model(device="cpu"):
         "model_release_version": MODEL_RELEASE['version'], "model_compatibility": MODEL_RELEASE['compatibility'],
         "weight_branch": "model", "strict_load": True,
         "architecture": {"head": head, "width": a["width"], "n_layer": a["n_layer"],
-            "cutoff_A": float(a["cutoff"]), "mace_dim": mace_dim, "use_symm": use_symm,
+            "cutoff_A": float(a["cutoff"]), "descriptor_dim": mace_dim, "use_symm": use_symm,
             "n_material": 0, "parameter_count": sum(p.numel() for p in model.parameters())},
         "energy_normalisation": dict(state["norm"]), "inference_device": str(device),
         "dtype": "float32", "encoder_k_chunk": 32,
         "feature_version": FEATURE_VERSION, "feature_code_sha256": feature_hash,
+        "geometry_protocol": bp_predict.geometry_protocol(),
         "feature_sources_sha256": source_hashes, "training_code_root": str(BAND8),
-        "feature_package_root": str(_BP), "mace_model": mace, "mace_norm": mace_norm,
-        "mace_device": "cpu", "torch_version": torch.__version__}
+        "feature_package_root": str(_BP), "descriptor_model": mace, "descriptor_normalisation": mace_norm,
+        "descriptor_device": "cpu", "torch_version": torch.__version__}
     _MODEL_CACHE_KEY = cache_key
     _MODEL_CACHE = (model, norm, metadata)
     return _MODEL_CACHE
@@ -238,6 +240,7 @@ def predict_bands(structure: dict, convention: str = "vb", n_kpoints: int = 60,
             "unknown_categorical_conditions": [name for name in CATEGORICAL_ORDER
                 if name not in {"band_convention", "spin_representation"}],
             "numeric_DFT_conditions": "all unknown", "feature_device": "cpu",
+            "geometry_protocol": bp_predict.geometry_protocol(),
             "site_Hubbard_U": "zero placeholder; hubbard_enabled remains unknown",
             "inference_device": str(device), "explicit_SOC": False,
             "production_support": "one scalar channel; no magnetic ground-state search or SOC"},
@@ -282,10 +285,10 @@ def predict_bands(structure: dict, convention: str = "vb", n_kpoints: int = 60,
             site_Hubbard_U='original per-site archived input; known flags retained',
             input_engine='Materials Project / VASP; not a QE input deck',
             preserved_input_fields=['structure', 'physical_conditions', 'k_geometry', 'band_request', 'target_kind'],
-            feature_protocol='archived float32 input preprocessing; no target values or material-ID lookup',
+            feature_protocol='canonical periodic geometry v2; archived conditions and full path; no target values or material-ID lookup',
             production_support='archived scalar or collinear channels; no magnetic ground-state search or SOC')
         result['model_provenance'] = {**result['model_provenance'],
-            'feature_version': 'mace256-spglib-library-known-conditions-v1',
+            'feature_version': 'perfumer-descriptor256-library-canonical-periodic-v2',
             'library_feature_source_sha256': sha256_file(Path(__file__).with_name('library_band_input.py'))}
         result['library_model_input'] = library_input
     return result

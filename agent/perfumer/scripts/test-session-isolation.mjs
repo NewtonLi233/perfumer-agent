@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {createMaterialTools,sessionWorkspace,structureIntent} from '../src/tools.mjs';
+import {fileURLToPath} from 'node:url';
+const validation=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../../../Perfumer 1.4.0 Validation/boundaries');
+fs.mkdirSync(validation,{recursive:true});
+process.env.PERFUMER_DATA_DIR=fs.mkdtempSync(path.join(validation,'session-isolation-'));
+const {createMaterialTools,sessionWorkspace,structureIntent}=await import('../src/tools.mjs');
 assert.equal(structureIntent(['计算单层 WSe2','I uploaded uploads/WSe2.cif','Go ahead']).monolayer,true);
 assert.equal(structureIntent(['Extract a monolayer from bulk WSe2']).monolayer,true);
 assert.equal(structureIntent(['单层 WSe2','不要单层，改为体相']).monolayer,false);

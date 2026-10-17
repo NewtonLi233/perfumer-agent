@@ -1,5 +1,5 @@
 const element=id=>document.getElementById(id),pending=new Set();
-let language='en',state={},lastQE={},lastUpdate={},lastStorage={},qeTimer,updateTimer,guide=false,step=1,lastMessage=null,verification=null;
+let language='en',state={},lastQE={},lastUpdate={},lastRelaxUpdate={},lastStorage={},qeTimer,updateTimer,relaxUpdateTimer,guide=false,step=1,lastMessage=null,verification=null;
 const t=(key,values)=>PerfumerI18n.t(key,language,values);
 function message(key){lastMessage=key;element('output').hidden=!key;element('output').textContent=key?t(key):'';}
 function paintLanguage(){
@@ -11,7 +11,7 @@ function paintLanguage(){
   for(const label of document.querySelectorAll('.field label'))label.textContent=t(label.htmlFor);
   for(const button of document.querySelectorAll('.field button'))button.textContent=t('browse');
   for(const check of document.querySelectorAll('[data-check]'))check.textContent=t(check.dataset.check);
-  message(lastMessage);paintModels();paintRuntime();paintQE(lastQE);paintUpdates(lastUpdate);paintGuide();paintStorage(lastStorage);
+  message(lastMessage);paintModels();paintRuntime();paintQE(lastQE);paintUpdates(lastUpdate);paintRelaxUpdates(lastRelaxUpdate);paintGuide();paintStorage(lastStorage);
   element('chat-status').textContent=t(state.chat?.configured?'chatReady':'chatMissing');
   element('materials-status').textContent=t(state.materials?.available?'materialsAvailable':'materialsUnavailable');
   if(verification)paintVerification();
@@ -20,7 +20,7 @@ async function action(id,fn){
   if(pending.has(id))return;
   const button=element(id);pending.add(id);button.disabled=true;button.setAttribute('aria-busy','true');
   try{await fn();}catch{message('operationFailed');}
-  finally{pending.delete(id);button.removeAttribute('aria-busy');button.disabled=false;paintQE(lastQE);paintUpdates(lastUpdate);paintStorage(lastStorage);}
+  finally{pending.delete(id);button.removeAttribute('aria-busy');button.disabled=false;paintQE(lastQE);paintUpdates(lastUpdate);paintRelaxUpdates(lastRelaxUpdate);paintStorage(lastStorage);}
 }
 function paintModels(){
   const cards=element('model-cards');cards.replaceChildren();
@@ -60,10 +60,26 @@ function paintUpdates(value){
   if(s.running)watchUpdates();
 }
 function watchUpdates(){if(updateTimer)return;updateTimer=setInterval(async()=>{try{const s=await window.setup.modelUpdates.status();paintUpdates(s);if(!s.running){clearInterval(updateTimer);updateTimer=null;}}catch{clearInterval(updateTimer);updateTimer=null;message('updateFailed');}},750);}
+function paintRelaxUpdates(value){
+  lastRelaxUpdate=value||{};const s=lastRelaxUpdate,busy=!!s.running||['relax-update-check','relax-update-download','relax-update-select','relax-update-import'].some(id=>pending.has(id));
+  element('relax-update-status').textContent=t(s.state==='disabled'?'relaxLocalOnly':{importing:'relaxImporting',idle:'updateIdle',checking:'updateChecking',available:'updateAvailable','up-to-date':'updateUpToDate',downloading:'updateDownloading',validating:'updateValidating',ready:'updateReady',cancelled:'updateCancelled',failed:'updateFailed'}[s.state]||'updateIdle');
+  element('relax-update-current').textContent=t('updateCurrent',{version:s.current?.label||s.current?.version||t('updateBundled')})+' · '+t('updateSelected',{version:s.selected?.label||s.selected?.version||t('updateBundled')});
+  element('relax-update-import').disabled=busy;element('relax-update-check').disabled=!s.enabled||busy;element('relax-update-download').hidden=!s.available;element('relax-update-download').disabled=busy;
+  element('relax-update-cancel').hidden=!s.running;element('relax-update-cancel').disabled=pending.has('relax-update-cancel');
+  const select=element('relax-update-version'),previous=select.value;select.replaceChildren();
+  const versions=[{version:'bundled',label:t('updateBundled')},...(s.installed||[]).filter(item=>item.version!=='bundled')];
+  for(const item of versions){const option=document.createElement('option');option.value=item.version;option.textContent=item.label||item.version;select.append(option);}
+  select.value=versions.some(item=>item.version===previous)?previous:(s.selected?.version||'bundled');select.disabled=busy;element('relax-update-select').disabled=busy||versions.length<2;
+  element('relax-update-restart').hidden=!s.restartRequired;
+  const progress=element('relax-update-progress');progress.hidden=!s.progress?.total;progress.setAttribute('aria-label',t('updateDownloading'));
+  if(s.progress?.total){progress.max=s.progress.total;progress.value=s.progress.bytes;element('relax-update-progress-label').textContent=Math.floor(100*s.progress.bytes/s.progress.total)+'% · '+s.progress.asset;}else element('relax-update-progress-label').textContent='';
+  if(s.running)watchRelaxUpdates();
+}
+function watchRelaxUpdates(){if(relaxUpdateTimer)return;relaxUpdateTimer=setInterval(async()=>{try{const s=await window.setup.relaxModelUpdates.status();paintRelaxUpdates(s);if(!s.running){clearInterval(relaxUpdateTimer);relaxUpdateTimer=null;}}catch{clearInterval(relaxUpdateTimer);relaxUpdateTimer=null;message('updateFailed');}},750);}
 function paintGuide(){
   element('onboarding').hidden=!guide;element('workspace-section').hidden=guide;
   for(const node of document.querySelectorAll('[data-step]'))node.hidden=guide?Number(node.dataset.step)!==step:node.id==='ready-section';
-  for(const id of ['updates-section','materials-section','advanced-section','data-section'])element(id).hidden=guide;
+  for(const id of ['updates-section','relax-updates-section','materials-section','advanced-section','data-section'])element(id).hidden=guide;
   for(let n=1;n<=3;n++){element('step-'+n).setAttribute('aria-current',n===step?'step':'false');}
   element('guide-previous').hidden=step===1;element('guide-next').hidden=step===3;element('guide-finish').hidden=step!==3;
   element('guide-status').textContent=state.onboarding?.status==='completed'?t('completed'):state.onboarding?.status==='deferred'?t('deferred'):'';
@@ -91,7 +107,7 @@ async function loadStatus(){
     const button=document.createElement('button');button.id='browse-'+key;button.onclick=()=>action(button.id,async()=>{const chosen=await window.setup.browse(key);if(chosen)input.value=chosen;});line.append(button);row.append(line);
     const status=document.createElement('div');status.className='status';status.dataset.check=state.checks[key];row.append(status);fields.append(row);
   }
-  lastQE=state.qe;lastUpdate=state.updates;lastStorage=state.storage;element('materials-download').disabled=!state.materials.available;element('save').disabled=false;paintLanguage();
+  lastQE=state.qe;lastUpdate=state.updates;lastRelaxUpdate=state.relaxUpdates;lastStorage=state.storage;element('materials-download').disabled=!state.materials.available;element('save').disabled=false;paintLanguage();
 }
 const config=()=>Object.fromEntries([...document.querySelectorAll('.field input')].map(input=>[input.id,input.value]));
 element('language').onchange=()=>action('language',async()=>{await window.perfumerDesktop.setLanguage(element('language').value);});
@@ -105,13 +121,16 @@ element('qe-prerequisites').onclick=()=>action('qe-prerequisites',async()=>{awai
 element('qe-guide').onclick=()=>action('qe-guide',()=>window.setup.link('qe'));
 element('qe-use').onclick=()=>action('qe-use',async()=>{await window.setup.qeUse();paintQE(await window.setup.qeStatus());element('qe_config').value=lastQE.configPath;message('qeSelected');});
 for(const [id,service]of [['chat-local','local'],['chat-api','api']])element(id).onclick=()=>action(id,()=>window.setup.openConnection({section:'connection',service}));
+element('web-open').onclick=()=>action('web-open',()=>window.setup.openConnection({section:'web'}));
 element('context-open').onclick=()=>action('context-open',()=>window.setup.openConnection({section:'context'}));
 element('guide-open').onclick=()=>window.perfumerDesktop.openSetup({onboarding:true});
 for(let n=1;n<=3;n++)element('step-'+n).onclick=()=>action('step-'+n,()=>moveStep(n));
 element('guide-next').onclick=()=>action('guide-next',()=>moveStep(Math.min(3,step+1)));element('guide-previous').onclick=()=>action('guide-previous',()=>moveStep(Math.max(1,step-1)));
 for(const [id,kind]of [['guide-later','defer'],['guide-finish','complete']])element(id).onclick=()=>action(id,async()=>{state.onboarding=await window.setup.onboarding({action:kind});paintGuide();});
-for(const [id,method]of [['update-check','check'],['update-download','download'],['update-cancel','cancel']])element(id).onclick=()=>action(id,async()=>{watchUpdates();paintUpdates(lastUpdate);paintUpdates(await window.setup.modelUpdates[method]());});
+for(const [id,method]of [['update-check','check'],['update-download','download'],['update-cancel','cancel']])element(id).onclick=()=>action(id,async()=>{watchUpdates();paintUpdates(lastUpdate);paintRelaxUpdates(lastRelaxUpdate);paintUpdates(await window.setup.modelUpdates[method]());});
 element('update-select').onclick=()=>action('update-select',async()=>paintUpdates(await window.setup.modelUpdates.select(element('update-version').value)));
+for(const [id,method]of [['relax-update-check','check'],['relax-update-download','download'],['relax-update-cancel','cancel'],['relax-update-import','import']])element(id).onclick=()=>action(id,async()=>{watchRelaxUpdates();paintRelaxUpdates(lastRelaxUpdate);paintRelaxUpdates(await window.setup.relaxModelUpdates[method]());});
+element('relax-update-select').onclick=()=>action('relax-update-select',async()=>paintRelaxUpdates(await window.setup.relaxModelUpdates.select(element('relax-update-version').value)));
 element('storage-choose').onclick=()=>action('storage-choose',async()=>paintStorage(await window.setup.chooseStorage()));
 element('storage-migrate').onclick=()=>action('storage-migrate',async()=>paintStorage(await window.setup.migrateStorage()));
 window.perfumerDesktop.onDataFolder(paintStorage);
@@ -120,4 +139,4 @@ window.perfumerDesktop.onLanguage(s=>{language=s.language;paintLanguage();});
 window.setup.onMode(s=>{guide=s.onboarding;loadStatus().catch(()=>message('operationFailed'));});
 window.addEventListener('focus',()=>{window.setup.status().then(s=>{state.chat=s.chat;element('chat-status').textContent=t(s.chat.configured?'chatReady':'chatMissing');}).catch(()=>{});});
 loadStatus().catch(()=>message('operationFailed'));
-window.addEventListener('beforeunload',()=>{clearInterval(qeTimer);clearInterval(updateTimer);});
+window.addEventListener('beforeunload',()=>{clearInterval(qeTimer);clearInterval(updateTimer);clearInterval(relaxUpdateTimer);});

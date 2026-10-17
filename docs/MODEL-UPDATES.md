@@ -56,3 +56,12 @@ In Dependencies & models, check for updates, download an available signed releas
 Select the bundled model and restart to roll back. The original bundled checkpoint is never overwritten or deleted. Invalid selections fall back to the bundled selection at startup with a visible selection error; corrupted selected assets fail scientific checksum validation rather than being silently accepted. Cancelling a check/download stops its owned work and retains partial data for retry. Publisher configuration and model updates do not change the external LLM service or QE environment.
 
 The optional updater API is `createUpdater({root, dataDir, onProgress})`, with `status()`, `check()`, `download()`, `select(versionOrBundled)`, and `cancel()`. `status()` is a cheap snapshot; the UI uses structured state/error codes for localization. Download and selection are separate actions, and all successful selection changes report whether a restart is required.
+
+
+## 1.4.0: independent relaxation model updates
+
+The relaxation potential has its own signed update channel, `RELAX-MODEL-UPDATE-SOURCE.json`, independent of the Band channel. No public channel is fabricated or enabled in this candidate. Settings supports importing a publisher-signed local package containing `manifest.json`, `publisher.pem` and `Perfumer-relax-model.model`. Review the publisher fingerprint before trusting a new publisher. Size/SHA256/signature checks and a real finite energy/force probe must pass before a version becomes selectable. Selection takes effect after restart; bundled rollback remains available. Active jobs retain their startup selection.
+
+`desktop/scripts/create-relax-package.mjs` prepares a signed package from authorized weights and a publisher private key. Private keys are never included. Compatibility is `perfumer-relax-potential-v1`. Selecting a new relaxation model changes only `PERFUMER_RELAX_MODEL` and its recorded release; the Band feature model and normalization remain pinned. Compatibility probes do not establish physical accuracy.
+
+弛豫模型现在独立签名更新、导入、重启选择及回退；能带特征权重保持固定。公开更新地址尚未配置时，可以导入本地签名更新包。本地发布包需核对发布者指纹；导入会验证签名、文件大小与哈希，并实际加载模型进行有限能量/受力检查。兼容性检查不能替代物理精度验证。

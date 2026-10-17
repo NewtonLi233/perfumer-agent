@@ -50,7 +50,10 @@ def main():
     spec = params.get('structure_spec', 'GeSi')
     structure = load_structure(spec, ws)
     preparation = None
-    if tool == 'inspect_structure':
+    if tool == 'generate_material_candidates':
+        from material_candidates import generate_material_candidates
+        result = generate_material_candidates(structure, ws, params, check_cancelled)
+    elif tool == 'inspect_structure':
         result = inspect_structure(structure)
         result['input_structure'] = structure
         from material_library import lookup_structure

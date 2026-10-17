@@ -9,9 +9,12 @@ from ase.data import chemical_symbols
 from structures import to_atoms, to_structure, fingerprint
 from qe_infer import relax_qe, preflight_pseudopotentials
 from atomic_motion import capture_frame, attach_motion
+from relax_identity import release_identity
 
 RELAX_MODEL = Path(os.environ.get('PERFUMER_RELAX_MODEL', Path(__file__).resolve().parents[3] / 'relax_package/models/relax_model.model')).resolve()
-RELAX_SHA256 = 'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95'
+RELAX_RELEASE = release_identity()
+RELAX_SHA256 = RELAX_RELEASE['model_sha256']
+RELAX_LABEL = RELAX_RELEASE['label']
 
 
 def relax_model_provenance():
@@ -21,7 +24,9 @@ def relax_model_provenance():
     if actual != RELAX_SHA256:
         raise ValueError(f'Relax model SHA256 mismatch: {RELAX_MODEL}')
     return dict(checkpoint_path=str(RELAX_MODEL.resolve()), checkpoint_sha256=actual,
-                device='cpu', dtype='float64', engine='MACECalculator + ASE FIRE')
+                device='cpu', dtype='float64', engine=RELAX_LABEL + ' + ASE FIRE',
+                model_version=RELAX_LABEL, release_version=RELAX_RELEASE['version'],
+                compatibility=RELAX_RELEASE['compatibility'])
 
 def dump(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -56,7 +61,7 @@ def relax_structure(structure, fmax=0.05, ai_steps=100, ai_step_mode='fixed', co
         converged=False, refinement_run=False, engine='pending QE', fmax_target_ev_per_A=fmax))
     preflight_pseudopotentials(structure)
     model_info = relax_model_provenance()
-    print(json.dumps({'progress': 'Perfumer relax model pre-relaxation started.'}), flush=True)
+    print(json.dumps({'progress': RELAX_LABEL + ' pre-relaxation started.'}), flush=True)
     atoms = to_atoms(structure)
     atoms.calc = MACECalculator(model_paths=str(RELAX_MODEL), device='cpu', default_dtype='float64')
     supported_numbers = getattr(getattr(atoms.calc, 'z_table', None), 'zs', None)
@@ -83,7 +88,7 @@ def relax_structure(structure, fmax=0.05, ai_steps=100, ai_step_mode='fixed', co
         trajectory.append(dict(step=step, phase='ai', energy_ev=energy, fmax_ev_per_A=force))
         motion_frames.append(capture_frame(atoms, 'ai', step))
         if step % 10 == 0 or step == int(ai_steps):
-            print(json.dumps({'progress': f'Perfumer relax model: {step}/{int(ai_steps)} steps ({ai_step_mode}), max force {force:.5f} eV/A.'}), flush=True)
+            print(json.dumps({'progress': f'{RELAX_LABEL}: {step}/{int(ai_steps)} steps ({ai_step_mode}), max force {force:.5f} eV/A.'}), flush=True)
     optimizer.attach(snapshot, interval=1)
     # A negative threshold disables ASE's early stop. Each iteration still runs
     # the real optimizer; no padding or duplicated synthetic trajectory points.
@@ -98,13 +103,13 @@ def relax_structure(structure, fmax=0.05, ai_steps=100, ai_step_mode='fixed', co
         continued_from_ai_state=bool(continue_relax), ai_structure=ai_structure,
         relaxed_structure=ai_structure, input_hash=source_hash, trajectory=trajectory,
         model=model_info, structure_fingerprint=fingerprint(ai_structure),
-        phases=[dict(name='Perfumer relax model', steps=optimizer.get_number_of_steps(), converged=ai_converged,
+        phases=[dict(name=RELAX_LABEL, steps=optimizer.get_number_of_steps(), converged=ai_converged,
                      fmax_target_ev_per_A=target, energy_change_ev=ai_delta)], ai_energy_change_ev=ai_delta,
         energy_change_ev=None, energy_initial_ev=None, energy_final_ev=None,
         fmax_initial_ev_per_A=trajectory[0]['fmax_ev_per_A'], fmax_final_ev_per_A=None,
         fmax_target_ev_per_A=fmax, n_steps_run=optimizer.get_number_of_steps(),
         ai_steps_requested=int(ai_steps), ai_step_mode=ai_step_mode,
-        engine='Perfumer relax model -> Quantum ESPRESSO/PBE relax', advice='')
+        engine=RELAX_LABEL + ' -> Quantum ESPRESSO/PBE relax', advice='')
     if not ai_converged:
         result['advice'] = 'The configured AI run finished without convergence. QE has not run; do not predict relaxed bands. Ask before adding steps beyond the requested run, then resume the SAME structure with continue_relax=true.'
         return attach_motion(result, motion_frames)

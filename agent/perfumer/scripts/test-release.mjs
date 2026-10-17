@@ -44,7 +44,11 @@ const tests=[
   "test-selected-language.mjs",
   "test-short-titles.mjs",
   "test-structure-viewer.mjs",
-  "test-web-tools.mjs"
+  "test-web-tools.mjs",
+  "test-google-search.mjs",
+  "test-defensive-boundaries.mjs",
+  "test-owned-process.mjs",
+  "test-runner-cancellation.mjs"
 ];
 const dataRoot=fs.mkdtempSync(path.join(os.tmpdir(),'perfumer-release-tests-'));
 const failures=[];

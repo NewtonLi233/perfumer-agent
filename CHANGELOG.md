@@ -1,3 +1,12 @@
+# 1.4.0 — 2026-10-17 — Windows
+
+- Restore tested periodic origin/representative/order invariance with a versioned deterministic feature protocol.
+- Constrain file tools to each conversation, refuse credential-bearing provider redirects, reclaim owned worker trees, and count known-model contexts with local tokenizers.
+- Repair language revision races and preserve attachment names independently of conversation titles.
+- Add optional Google Search/Web fetch, parsed public structure downloads and standard virtual-candidate generation/screening artifacts.
+- Add independent signed updates/import/rollback for Perfumer relax model v1.0; retain pinned Band features.
+- Ship Windows only; defer macOS. Preserve frozen 1.3.1 deliveries.
+
 # Changelog
 
 ## 1.3.1 — 2026-10-16 — Adjustable panels and personal folders

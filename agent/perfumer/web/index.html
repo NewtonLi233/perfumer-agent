@@ -428,7 +428,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <div class="settings-section" id="settingsConnection" data-ui="llmSettings">LLM 接入</div>
   <button id="cfBuiltin">
     <span class="bt-name" data-ui="builtin">Local model</span>
-    <span class="bt-meta" id="cfBtMeta">Qwen3.8-27B Q4_K_M</span>
+    <span class="bt-meta" id="cfBtMeta"></span>
   </button>
   <button class="ghost" id="cfEndpointToggle" style="margin-top:8px">改用自定义接口</button>
   <div id="cfCustom">
@@ -471,8 +471,18 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <label><input id="cf_compact" type="checkbox" checked><span data-ui="compact">自动整理较早对话</span></label>
   <label><input id="cf_memory" type="checkbox" checked><span data-ui="persistentMemory">使用会话记忆</span></label>
   </details>
+  <div class="settings-section" id="settingsWeb" data-ui="webTools">Optional web research</div>
+  <p class="sub" data-ui="webToolsHelp">Enable either service when useful. You can skip both and configure them later.</p>
+  <label class="check"><input id="cf_web_search" type="checkbox"><span data-ui="webSearch">Google Search</span></label>
+  <label for="cf_google_key" data-ui="googleKey">Google API key</label>
+  <input id="cf_google_key" type="password" autocomplete="new-password" spellcheck="false">
+  <div id="cf_google_key_status" class="sub"></div>
+  <label class="check"><input id="cf_google_clear" type="checkbox"><span data-ui="googleClear">Remove saved Google API key</span></label>
+  <details class="settings-advanced"><summary data-ui="googleAdvanced">Google Search model</summary><label for="cf_google_model" data-ui="googleModel">Gemini model ID</label><input id="cf_google_model" type="text" spellcheck="false"></details>
+  <label class="check"><input id="cf_web_fetch" type="checkbox"><span data-ui="webFetch">Read public web pages</span></label>
+  <p class="sub" data-ui="webPermission">Enabling a service permits requested research during chats. Google Search uses its own API key and may incur charges. Saving does not send a network test.</p>
   <div class="settings-section" data-ui="calculationSettings">计算协议</div>
-  <label for="cf_steps" data-ui="steps">Perfumer relax model 步数（1–500）</label>
+  <label for="cf_steps" data-ui="steps">Perfumer relax model v1.0 步数（1–500）</label>
   <input id="cf_steps" type="number" min="1" max="500" step="1" value="100">
   <label for="cf_mode" data-ui="mode">执行方式</label>
   <select id="cf_mode" style="width:100%;padding:10px;margin-top:6px">
@@ -533,7 +543,7 @@ let _bandChart=null,_relaxChart=null,_mol=null;
 let busy=false, uploading=false, sessionAction=false;
 let replyLanguage=null;
 let uiLanguage='zh';
-const chineseText=value=>String(value).replaceAll('Perfumer relax model','Perfumer 弛豫模型');
+const chineseText=value=>String(value);
 const ui=(zh,en)=>uiLanguage==='zh'?chineseText(zh):en;
 function setChatTitle(value){ $('#chatTitle').textContent=value; $('#chatTitle').title=value; }
 function interactionLocked(){ return busy||uploading||sessionAction; }
@@ -668,10 +678,10 @@ function finishToolStep(name,summary,isError=false){
   const s=row.querySelector(".tsum"); if(s&&summary){ s.textContent=summary; s.title=summary; }
   delete openTools[name]; }
 function prettyName(n){
-  const research={search_material_library:['检索材料库','Search material library'],load_material_library_structure:['载入材料库结构','Load library structure'],web_search:['联网搜索','Search the web'],fetch_web_page:['读取网页','Read web page']};
+  const research={generate_material_candidates:['生成并比较假设候选晶体','Generate and compare hypothetical crystals'],screen_material_candidates:['比较候选材料能带','Compare candidate bands'],search_material_library:['检索材料库','Search material library'],load_material_library_structure:['载入材料库结构','Load library structure'],web_search:['Google Search','Google Search'],fetch_web_page:['读取网页','Read web page']};
   if(research[n])return ui(...research[n]);
-  if(n==='runtime')return ui('运行日志','Run log'); if(uiLanguage==='zh') return ({relax_structure:'Perfumer 弛豫模型 → Quantum ESPRESSO',continue_relax:'继续结构弛豫',inspect_structure:'检查实际原子数与层数',prepare_structure:'提取并验证单层',predict_band_structure:'Perfumer 能带模型',memory_search:'检索本会话记忆',bash:'执行命令',read:'读取文件',write:'写入文件',edit:'编辑文件'})[n]||n;
-  return n==="relax_structure"?"Perfumer relax model → Quantum ESPRESSO":
+  if(n==='runtime')return ui('运行日志','Run log'); if(uiLanguage==='zh') return ({relax_structure:'Perfumer relax model v1.0 → Quantum ESPRESSO',continue_relax:'继续结构弛豫',inspect_structure:'检查实际原子数与层数',prepare_structure:'提取并验证单层',predict_band_structure:'Perfumer 能带模型',memory_search:'检索本会话记忆',bash:'执行命令',read:'读取文件',write:'写入文件',edit:'编辑文件'})[n]||n;
+  return n==="relax_structure"?"Perfumer relax model v1.0 → Quantum ESPRESSO":
   n==="continue_relax"?"Continue structure relaxation":
   n==="inspect_structure"?"Inspect actual atoms and layers":
   n==="prepare_structure"?"Extract and validate a monolayer":
@@ -927,6 +937,20 @@ function handleToolResult(ev){
   if(ev.isError) return;
   const toolRow=[...msgs.querySelectorAll('.msg.tool')].filter(row=>row.dataset.tool===ev.name).at(-1);
   const toolDetail=toolRow?.querySelector('.tool-detail');
+  if(toolDetail&&ev.name==='web_search'){
+    const details=r.details||r;
+    for(const html of (details.search_suggestions||[]).filter(value=>typeof value==='string').slice(0,5)){
+      const frame=document.createElement('iframe');frame.title=ui('Google Search 建议','Google Search suggestions');frame.className='search-suggestions';
+      frame.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');frame.referrerPolicy='no-referrer';
+      frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src https: data:; base-uri \'none\'; form-action \'none\'"><base target="_blank">'+html;
+      // Search attribution stays visible even while diagnostic tool details are collapsed.
+      toolRow.append(frame);
+    }
+    for(const source of (details.results||[]).slice(0,30)){
+      let url;try{url=new URL(source.url);if(!['https:','http:'].includes(url.protocol)||url.username||url.password)continue;}catch{continue;}
+      const link=document.createElement('a');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=source.title||url.hostname;link.className='research-source';toolDetail.append(link);
+    }
+  }
   if(toolDetail) for(const [label,url] of Object.entries(r.artifact_urls||{})){
     if(!url.startsWith('/artifacts/')) continue;
     const link=document.createElement('a'); link.href=url;
@@ -1171,7 +1195,7 @@ function renderComposerAttachments(){
 function queueAttachment(session,file){
   if(typeof file?.path!=='string'||!file.path)return;
   const queued=attachmentQueues.get(session)||[];
-  if(!queued.some(item=>item.path===file.path))queued.push({path:file.path,filename:file.filename,size:file.size});
+  if(!queued.some(item=>item.path===file.path))queued.push({path:file.path,filename:file.original_name||file.filename,size:file.size});
   attachmentQueues.set(session,queued);
   const dismissed=dismissedAttachments(session);dismissed.delete(file.path);saveDismissedAttachments(session,dismissed);
   if(curSession===session)renderComposerAttachments();
@@ -1185,7 +1209,7 @@ function acknowledgeAttachments(session,paths){
 function restorePendingAttachments(session,events){
   const queued=new Map();
   for(const event of events){
-    if(event.type==='upload'&&typeof event.path==='string')queued.set(event.path,{path:event.path,filename:event.filename,size:event.size});
+    if(event.type==='upload'&&typeof event.path==='string')queued.set(event.path,{path:event.path,filename:event.original_name||event.filename,size:event.size});
     else if(event.type==='user'&&Array.isArray(event.attachments))event.attachments.forEach(path=>queued.delete(path));
     else if(event.type==='user'&&(event.source==='upload'||/^(?:I uploaded the structure file |我已上传结构文件\s*)"/.test(event.text||''))){
       for(const path of queued.keys())if(String(event.text||'').includes('"'+path+'"'))queued.delete(path);
@@ -1233,7 +1257,7 @@ function renderWelcome(){
   const examples=[
     ['GeSi',ui('完整计算流程','Full workflow'),ui('弛豫结构，预测能带','Relax structure and predict bands'),ui('弛豫 GeSi 并预测能带，判断它是否为半导体。','Relax GeSi and predict its band structure — is it a semiconductor?')],
     ['Si',ui('半导体能带','Semiconductor bands'),ui('金刚石结构与带隙','Diamond structure and band gap'),ui('直接预测金刚石结构 Si 的能带和带隙，并标明使用未经弛豫的输入结构。','Directly predict the bands and gap of diamond-structure Si and label the input geometry as unrelaxed.')],
-    ['Al',ui('金属能带','Metal bands'),ui('面心立方与费米能级','fcc structure and Fermi level'),ui('使用费米能级约定，直接预测面心立方 Al 的能带，并标明使用未经弛豫的输入结构。','Directly predict fcc Al bands using the Fermi convention and label the input geometry as unrelaxed.')],
+    ['Si+Ge',ui('候选材料设计','Candidate material design'),ui('生成候选晶体并比较能带','Generate candidates and compare bands'),ui('使用自带的 Si 晶体结构示例作为母结构，以 Ge 替换部分 Si，生成少量假设候选晶体结构，再预测并比较它们的能带与带隙差异。清楚标注候选结构只是计算假设，并未证明能合成或稳定；未经弛豫的结果也要明确标注。','Use the included Si crystal structure example as the parent, substitute some Si with Ge, generate a small set of hypothetical candidate crystals, then predict and compare their bands and band-gap differences. Clearly state that these are computational hypotheses, not demonstrated stable or synthesizable materials, and label any unrelaxed results.')],
   ];
   msgs.innerHTML=`<div class="empty welcome">
     <div class="welcome-head"><div class="welcome-copy">
@@ -1523,8 +1547,9 @@ async function uploadFile(file){
       {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes});
     j=await response.json();
     if(!response.ok||!j.ok) throw new Error(j.error||response.statusText);
-    queueAttachment(session,j);
-    if(curSession===session)setChatTitle(file.name);
+    queueAttachment(session,{...j,original_name:file.name});
+    // Upload names stay on attachments; conversation titles describe the request.
+
   } catch(error){if(curSession===session)addStatus(uiError('上传失败，原始错误见结果数据。','Upload failed.',error));return;}
   finally { uploading=false; syncInteractionState();if(curSession===session&&(document.activeElement===focus||document.activeElement===$('#fileInput')||document.activeElement===document.body))$('#inp').focus(); }
   await refreshChatlist();
@@ -1623,7 +1648,7 @@ async function refreshRuntime(isCurrent=()=>true){
         `Selected ${tokenLabel(currentConfig.context_length)}; verified on the next request.${allocated?` Currently loaded: ${tokenLabel(allocated)}.`:''}`);
   }catch{ if(isCurrent())element.textContent=ui('暂时无法读取模型驻留状态。','Could not read the loaded model status.'); }
 }
-let configLoadRevision=0,settingsRequest=0,settingsLoading=false,settingsSaving=false,settingsReady=false;
+let configLoadRevision=0,languageRevision=0,settingsRequest=0,settingsLoading=false,settingsSaving=false,settingsReady=false;
 function syncSettingsState(){
   const busy=settingsLoading||settingsSaving;
   $('#settingsBody').inert=busy;$('#settingsBody').disabled=busy||!settingsReady;
@@ -1634,13 +1659,16 @@ function syncSettingsState(){
   $('#cfSave').textContent=settingsSaving?ui('正在应用…','Applying…'):ui('保存','Save');
 }
 async function loadConfig(isCurrent=()=>true){
-  const revision=++configLoadRevision,response=await fetch('/api/config');
+  const revision=++configLoadRevision,languageAtRequest=languageRevision,response=await fetch('/api/config');
   if(revision!==configLoadRevision||!isCurrent())return false;
   if(!response.ok)throw Error('Configuration request failed: '+response.status);
   const c=await response.json();
   if(revision!==configLoadRevision||!isCurrent())return false;
   const changed=currentConfig.context_length!==c.context_length;
-  currentConfig={...c,ui_language:c.ui_language==='zh'?'zh':'en',band_smoothing:c.band_smoothing!==false};
+  // Native language saves are newer than this GET snapshot. Merge this field
+  // independently so loading can finish without reverting the saved language.
+  const savedLanguage=languageAtRequest===languageRevision?(c.ui_language==='zh'?'zh':'en'):currentConfig.ui_language;
+  currentConfig={...c,ui_language:savedLanguage,band_smoothing:c.band_smoothing!==false};
   uiLanguage=currentConfig.ui_language;
   $('#cf_ui_language').value=uiLanguage;$('#cf_band_smoothing').checked=currentConfig.band_smoothing;$('#bandSmoothing').checked=currentConfig.band_smoothing;
   selectSaved('#cf_context',c.context_length); selectSaved('#cf_output',c.max_output_tokens); $('#cf_compact').checked=c.auto_compact!==false;
@@ -1649,6 +1677,9 @@ async function loadConfig(isCurrent=()=>true){
   $('#cf_steps').value=c.ai_steps??100; $('#cf_mode').value=c.ai_step_mode||'fixed';
   $("#cf_base").value=c.custom_base_url||c.base_url||""; $("#cf_model").value=c.custom_model||c.model||""; $("#cf_key").value="";
   $('#cf_provider').value=c.provider||'custom';
+  $('#cf_web_search').checked=c.web_search_enabled===true;$('#cf_web_fetch').checked=c.web_fetch_enabled===true;
+  $('#cf_google_key').value='';$('#cf_google_clear').checked=false;$('#cf_google_model').value=c.google_search_model||'gemini-3.8-flash';
+  refreshGoogleKeyStatus();
   $('#cf_context_mode').value=c.context_mode||'manual';
   window.PerfumerConnection?.load(c);
   setBuiltin(!!c.builtin);
@@ -1656,6 +1687,9 @@ async function loadConfig(isCurrent=()=>true){
 function modelDisplayLabel(label){
   const value=String(label||ui('本机模型','Local model'));
   return uiLanguage==='zh'?value.replace(/\s*\(local\)\s*$/i,'（本地）'):value.replace(/\s*（本地）\s*$/,' (local)');
+}
+function refreshGoogleKeyStatus(){
+  $('#cf_google_key_status').textContent=currentConfig.google_search_api_key_set?ui('已保存密钥；留空即可保留。','A key is saved; leave blank to keep it.'):ui('尚未保存密钥。Google Search 需要单独的 Google API 密钥。','No key saved. Google Search requires a separate Google API key.');
 }
 function refreshModelLabels(){
   const c=currentConfig;
@@ -1688,7 +1722,7 @@ async function openSettings(section='connection',trigger=document.activeElement)
   if(!isCurrent())return;
   if(!settingsReady){window.PerfumerDialogs?.revealWithin('modal',$('#cf_error'));return;}
   if(section==='context')$('#settingsContext').open=true;
-  const target=section==='context'?$('#cf_context_mode'):$('#cf_provider');
+  const target=section==='web'?$('#cf_web_search'):section==='context'?$('#cf_context_mode'):$('#cf_provider');
   window.PerfumerDialogs?.focusWithin('modal',target);return true;
 }
 $('#btnCfg').onclick=event=>openSettings('connection',event?.currentTarget||$('#btnCfg'));
@@ -1706,11 +1740,13 @@ $("#cfBuiltin").onclick=()=>{ setBuiltin(!$("#cfBuiltin").classList.contains("on
 $('#cfEndpointToggle').onclick=()=>$('#cfBuiltin').click();
 $("#cfSave").onclick=async()=>{ if(settingsLoading||settingsSaving||!settingsReady)return;const builtin=$("#cfBuiltin").classList.contains("on");
   const body={builtin,ui_language:$('#cf_ui_language').value,band_smoothing:$('#cf_band_smoothing').checked,ai_steps:Number($('#cf_steps').value),ai_step_mode:$('#cf_mode').value,
+    web_search_enabled:$('#cf_web_search').checked,web_fetch_enabled:$('#cf_web_fetch').checked,google_search_model:$('#cf_google_model').value.trim(),google_search_api_key_clear:$('#cf_google_clear').checked,
     context_length:Number($('#cf_context').value),context_mode:builtin?'manual':$('#cf_context_mode').value,max_output_tokens:Number($('#cf_output').value),auto_compact:$('#cf_compact').checked,
     memory_enabled:$('#cf_memory').checked,stream_usage:$('#cf_usage').checked,max_tokens_field:$('#cf_token_field').value};
   if(!Number.isInteger(body.ai_steps)||body.ai_steps<1||body.ai_steps>500){ $('#cf_error').textContent=ui('请输入 1–500 之间的整数。','Enter an integer from 1 to 500.'); return; }
   if(body.context_mode==='manual'&&body.context_length-body.max_output_tokens<10240){ $('#cf_error').textContent=ui('当前输出上限占用过多空间。请增大上下文，或降低单次回答上限。','The output limit leaves too little input space. Increase context length or reduce the response limit.'); return; }
   if(!builtin){ body.provider=$('#cf_provider').value; body.base_url=$("#cf_base").value; body.api_key=$("#cf_key").value; body.model=$("#cf_model").value; }
+  if($('#cf_google_key').value.trim())body.google_search_api_key=$('#cf_google_key').value.trim();
   window.PerfumerConnection?.cancelTest();
   settingsSaving=true;syncSettingsState();$('#cf_error').textContent='';
   try {

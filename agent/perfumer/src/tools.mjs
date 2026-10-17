@@ -1,174 +1,9 @@
-import { spawn } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { attachDownloadUrls } from './downloads.mjs';
-import { WORKSPACES_ROOT } from './paths.mjs';
-import { materialEnvironment, bandModelIdentity } from './material-config.mjs';
+import { Type } from '@earendil-works/pi-ai';
+import { bandModelIdentity } from './material-config.mjs';
 import { atomicMotionSummary } from './motion-summary.mjs';
-import { Type } from "@earendil-works/pi-ai";
-import { NodeExecutionEnv } from "@earendil-works/pi-agent-core/node";
-import { TODO_CONTEXT, withAbortSignal } from "@earendil-works/pi-agent-core/harness/context";
-// harness/tools is not in the package exports map -- import the built file directly
-import {
-  createBashTool, createReadTool, createWriteTool, createEditTool,
-} from "../node_modules/@earendil-works/pi-agent-core/dist/harness/tools/index.js";
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PYDIR = path.join(ROOT, "python");
-const EXAMPLES = path.join(ROOT, "examples");
-const WORKSPACES = WORKSPACES_ROOT;
-const BWRAP = path.join(ROOT, "..", "bin", "extract", "usr", "bin", "bwrap");
-const VENV_PY = path.resolve(ROOT, '..', '..', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-const PY = process.env.PERFUMER_PYTHON || (fs.existsSync(VENV_PY) ? VENV_PY : (process.platform === 'win32' ? 'python' : 'python3'));
-
-export function sessionWorkspace(session) {
-  const ws = path.join(WORKSPACES, session.replace(/[^a-zA-Z0-9_-]/g, "_"));
-  fs.mkdirSync(ws, { recursive: true });
-  return ws;
-}
-
-function bwrapAvailable() {
-  try {
-    fs.accessSync(BWRAP, fs.constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export const SANDBOX_MODE = bwrapAvailable() ? "bwrap" : "workspace-only";
-
-/**
- * Run one tool job as an isolated python subprocess (bwrap-wrapped when the binary is
- * available and namespaces are permitted; otherwise a plain subprocess confined to the
- * session workspace -- this container blocks user namespaces entirely).
- * The worker writes result.json into the workspace; we parse and return it.
- */
-let _bwrapWorks = null;                    // null = untested, true/false = tested
-
-export function runTool(session, tool, params, onProgress, signal) {
-  signal?.throwIfAborted();
-  const ws = sessionWorkspace(session);
-  // Unique job file per invocation: concurrent agents on one session must not
-  // overwrite each other's job/result files.
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const jobPath = path.join(ws, `job-${id}.json`);
-  const resultPath = path.join(ws, `result-${id}.json`);
-  const cancelPath = path.join(ws, `cancel-${id}`);
-  fs.writeFileSync(jobPath, JSON.stringify({ tool, session, workspace: ws, params, resultPath, cancelPath }));
-
-  const attempt = (useBwrap) => new Promise((resolve, reject) => {
-    const args = useBwrap
-      ? [
-          BWRAP,
-          "--ro-bind", "/", "/",
-          "--bind", `${ws}`, "/ws",
-          "--dev-bind", "/dev", "/dev",
-          "--proc", "/proc",
-          "--tmpfs", "/tmp",
-          "--tmpfs", "/run",
-          "--die-with-parent",
-          "--unshare-net",
-          PY, path.join(PYDIR, "worker.py"), `/ws/${path.basename(jobPath)}`,
-        ]
-      : [PY, path.join(PYDIR, "worker.py"), jobPath];
-
-    const child = spawn(args[0], args.slice(1), {
-      cwd: ws,
-      env: {
-        ...materialEnvironment(),
-        PATH: process.env.PATH,
-        SystemRoot: process.env.SystemRoot,
-        TEMP: process.env.TEMP,
-        TMP: process.env.TMP,
-        USERPROFILE: process.env.USERPROFILE,
-        PERFUMER_QE_CONFIG: process.env.PERFUMER_QE_CONFIG,
-        PYTHONDONTWRITEBYTECODE: process.env.PYTHONDONTWRITEBYTECODE,
-        PYTHONUTF8: "1",
-        MPLCONFIGDIR: path.join(ws, ".matplotlib"),
-        TORCH_HOME: path.join(ws, ".torch"),
-        OMP_NUM_THREADS: "8",
-        MKL_NUM_THREADS: "8",
-        OPENBLAS_NUM_THREADS: "8",
-        PYTHONWARNINGS: "ignore",
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
-    });
-    let err = "";
-    let stdoutBuffer = "";
-    let stopping = false, stopTimer = null, failure = null;
-    const requestStop = (reason) => {
-      if (stopping) return;
-      stopping = true; failure = reason;
-      // The QE helper sees this same file in WSL and terminates its MPI group.
-      fs.writeFileSync(cancelPath, 'cancel');
-      stopTimer = setTimeout(() => child.kill('SIGKILL'), 15000);
-      stopTimer.unref();
-    };
-    const onAbort = () => requestStop(Object.assign(new Error('Calculation cancelled by the user.'), {name:'AbortError'}));
-    signal?.addEventListener('abort', onAbort, {once:true});
-    if (signal?.aborted) onAbort();
-    child.stdout.on("data", d => {
-      stdoutBuffer += d.toString();
-      let end;
-      while ((end = stdoutBuffer.indexOf("\n")) >= 0) {
-        const line = stdoutBuffer.slice(0, end); stdoutBuffer = stdoutBuffer.slice(end + 1);
-        try { const event = JSON.parse(line); if (event.progress) onProgress?.(event.progress); } catch {}
-      }
-    });
-    child.stderr.on("data", (d) => { err += d; if (err.length > 20000) err = err.slice(-20000); });
-    const timeout = setTimeout(() => {
-      requestStop(new Error(`tool ${tool} timed out after 40 min; QE cancellation requested`));
-    }, 40 * 60 * 1000);
-    child.on("close", (code) => {
-      clearTimeout(timeout);
-      clearTimeout(stopTimer);
-      signal?.removeEventListener('abort', onAbort);
-      if (stopping || signal?.aborted) { reject(failure || signal.reason); return; }
-      if (code === 0 && fs.existsSync(resultPath)) {
-        try {
-          const result = JSON.parse(fs.readFileSync(resultPath, "utf8"));
-          const files = { ...result.artifacts };
-          if (result.structure_path) files.structure = result.structure_path;
-          if (result.cif_path) files.cif = result.cif_path;
-          result.artifact_urls = {};
-          for (const [label, file] of Object.entries(files)) {
-            const relative = path.relative(ws, path.resolve(ws, file));
-            if (!relative.startsWith("..") && !path.isAbsolute(relative))
-              result.artifact_urls[label] = "/artifacts/" + [path.basename(ws), ...relative.split(path.sep)].map(encodeURIComponent).join("/");
-          }
-          resolve(attachDownloadUrls(path.basename(ws), ws, result));
-        }
-        catch (e) { reject(new Error(`bad worker result: ${e.message}`)); }
-      } else {
-        const e = new Error(`worker exit ${code}: ${err.slice(-600) || "no stderr"}`);
-        e.sandbox = useBwrap;
-        reject(e);
-      }
-    });
-    child.on("error", (e) => { clearTimeout(timeout); clearTimeout(stopTimer); signal?.removeEventListener('abort', onAbort); reject(e); });
-  });
-
-  return (async () => {
-    if (bwrapAvailable() && _bwrapWorks !== false) {
-      try {
-        const r = await attempt(true);
-        _bwrapWorks = true;
-        return r;
-      } catch (e) {
-        if (!_bwrapWorks && String(e.message).includes("Creating new namespace")) {
-          _bwrapWorks = false;         // this host blocks user namespaces entirely
-        } else {
-          throw e;                     // a real tool failure: surface it
-        }
-      }
-    }
-    return attempt(false);
-  })();
-}
-
+import { sessionWorkspace, runTool } from './worker-runner.mjs';
+import { createWorkspaceFileTools } from './workspace-tools.mjs';
+export { sessionWorkspace, runTool, SANDBOX_MODE } from './worker-runner.mjs';
 /* ------------------------- pi AgentTool definitions ------------------------- */
 
 const structureSpec = {
@@ -232,10 +67,10 @@ return [
   },
   {
     name: "relax_structure",
-    label: "Perfumer relax model → Quantum ESPRESSO",
+    label: "Perfumer relax model v1.0 → Quantum ESPRESSO",
     description:
       "Two-phase relaxation of a crystal (fixed lattice, positions only). Phase 1: " +
-      "Perfumer relax model under the configured step count/mode (ai_steps). Phase 2: " +
+      "Perfumer relax model v1.0 under the configured step count/mode (ai_steps). Phase 2: " +
       "REAL Quantum ESPRESSO pw.x DFT relax to the tight target -- runs automatically once the AI " +
       "phase converges. If ai_converged=false, report the unfinished convergence; do not silently repeat or extend a fixed-step run. " +
       "With user authorization, continue_relax=true resumes the same structure. Returns the " +
@@ -258,11 +93,11 @@ return [
       const ph = result.phases || [];
       const ai = ph[0] || {}, rf = ph[1] || {};
       let text =
-        `Perfumer relax model: ${ai.steps ?? "?"}/${result.ai_steps_requested} steps (${result.ai_step_mode}), ${ai.converged ? "converged" : "NOT converged"}. `;
+        `Perfumer relax model v1.0: ${ai.steps ?? "?"}/${result.ai_steps_requested} steps (${result.ai_step_mode}), ${ai.converged ? "converged" : "NOT converged"}. `;
       text += result.refinement_run
         ? `QE DFT relax: ${rf.steps ?? 0} ionic steps, converged=${result.converged}, final QE fmax=${result.fmax_final_ev_per_A} eV/A. `
         : "QE has not run yet. ";
-      text += `Perfumer relax model dE=${result.ai_energy_change_ev} eV; QE dE=${result.qe_energy_change_ev ?? "unavailable"} eV (different references). `;
+      text += `Perfumer relax model v1.0 dE=${result.ai_energy_change_ev} eV; QE dE=${result.qe_energy_change_ev ?? "unavailable"} eV (different references). `;
       if (result.converged) text += "Verified QE geometry saved; use_relaxed=true is now permitted. ";
       if (result.structure_preparation) text += "Structure preparation: " + JSON.stringify(result.structure_preparation) + " ";
       if (result.artifacts) text += "QE artifacts: " + JSON.stringify(result.artifacts) + " ";
@@ -334,32 +169,4 @@ export function structureIntent(userMessages) {
   return intent;
 }
 
-/**
- * pi-agent-core's built-in workspace tools (bash / read / write / edit), adapted
- * from the harness tool signature (toolContext, invocation, chord Context) to the
- * plain-Agent tool signature (signal, onUpdate). They run inside the SESSION
- * WORKSPACE so the agent can inspect uploaded files, run small scripts, etc.
- *
- * NOTE production hardening: this container cannot sandbox (no user namespaces,
- * bwrap falls back to plain execution), so bash runs unsandboxed as this process.
- * On a sandbox-capable host, pass a `commandPrefix` wrapping commands in bwrap.
- */
-export function workspaceTools(session) {
-  const ws = sessionWorkspace(session);
-  const env = new NodeExecutionEnv({
-    cwd: ws,
-    shellPath: process.env.PERFUMER_SHELL,
-    shellEnv: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
-      TEMP: process.env.TEMP, TMP: process.env.TMP, PYTHONUTF8: "1", LANG: "C.UTF-8" },
-  });
-  const toolContext = { env };
-  const adapt = t => ({
-    ...t,
-    async execute(id, params, signal, onUpdate) {
-      const ctx = signal ? withAbortSignal(signal, TODO_CONTEXT) : TODO_CONTEXT;
-      return t.execute(id, params, onUpdate || (() => {}), toolContext, undefined, ctx);
-    },
-  });
-  return [createBashTool(), createReadTool(), createWriteTool(), createEditTool()]
-    .map(adapt);
-}
+export function workspaceTools(session) { return createWorkspaceFileTools(sessionWorkspace(session)); }

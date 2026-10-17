@@ -1,12 +1,12 @@
 # Install Perfumer for Windows
 
-Perfumer Desktop 1.3.1 opens the materials-science workspace in its own Windows application window. The Windows x64 installer includes `Perfumer.exe`, the application, the Electron runtime, a portable scientific Python runtime, **Perfumer relax model**, and **Perfumer-band model v1.0**. The scientific runtime and models are configured automatically; you do not need to install Python, download the scientific models, or select their paths.
+Perfumer Desktop 1.4.0 opens the materials-science workspace in its own Windows application window. The Windows x64 installer includes `Perfumer.exe`, the application, the Electron runtime, a portable scientific Python runtime, **Perfumer relax model v1.0**, and **Perfumer-band model v1.0**. The scientific runtime and models are configured automatically; you do not need to install Python, download the scientific models, or select their paths.
 
 The 27B conversational model and other chat LLMs are **not bundled**. Connect an existing local or provider service in the workspace settings. Git Bash, WSL, Quantum ESPRESSO (QE), MPI, pseudopotentials, and the optional material library are also separate components. This guide covers the desktop edition; the existing [source installation guide](INSTALL.md) describes the separate source workflow.
 
 ## Install and open the app
 
-1. Obtain `Perfumer-Setup-1.3.1-win-x64.exe` from an owner-approved distribution. Access and distribution permissions still apply.
+1. Obtain `Perfumer-Setup-1.4.0-win-x64.exe` from an owner-approved distribution. Access and distribution permissions still apply.
 2. Run the installer as your normal Windows user. It installs for the current user, allows you to choose the application directory, and creates **Perfumer** shortcuts on the desktop and in the Start menu. The installer does not request administrator elevation.
 3. Open **Perfumer** from a shortcut or run the installed `Perfumer.exe`. The installer does not launch it automatically.
 4. On first launch, Perfumer opens a skippable setup guide above the workspace. Review the included scientific models, install optional QE, then connect an existing local LLM or an API service and choose its context budget. You can return through **File → Dependencies & models…** or **Ctrl+,**. Scientific verification runs only when requested; no model directory browsing is needed.
@@ -38,7 +38,7 @@ The application configures these components from its installed resources:
 | Component | Purpose |
 | --- | --- |
 | Portable scientific Python runtime | Executes the scientific tools with the included Python packages; no user Python installation is needed |
-| Perfumer relax model | Provides the machine-learning pre-relaxation model |
+| Perfumer relax model v1.0 | Provides the machine-learning pre-relaxation model |
 | Perfumer-band model v1.0 | Provides the pinned Perfumer-band model v1.0 band checkpoint with its matching feature model and normalization |
 
 The prepared runtime contains CPython **3.12.10**, CPU PyTorch **2.5.1+cpu**, mace-torch **0.3.16**, e3nn **0.4.4**, ASE **3.29.0**, NumPy **2.5.4**, SciPy **1.18.1**, spglib **2.7.0**, and h5py **3.16.0**, plus their dependencies. Its complete package inventory and licenses are included under `resources/perfumer/runtime/python/`; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
@@ -168,7 +168,7 @@ npm run dist
 `npm run dist` stages the application and bundled scientific components, then builds the installer without publishing it. The expected output, relative to the repository root, is:
 
 ```text
-desktop/dist/Perfumer-Setup-1.3.1-win-x64.exe
+desktop/dist/Perfumer-Setup-1.4.0-win-x64.exe
 ```
 
 The build script generates an installer from the pinned electron-builder templates, enables native Unicode NSIS extraction with zlib compression, and uses a temporary source junction to avoid compiler limits caused by a deep checkout path. It removes only that junction after building. The unused intermediate 7-Zip build archive retains the supported BCJ filter. `npm run check:installer` exercises Unicode extraction, destination-file preservation, and installer language selection. `npm run benchmark:installer` runs a diagnostic payload benchmark; measured extraction time excludes subsequent hash verification and does not replace a timed installation of the final product installer.

@@ -116,10 +116,9 @@ function automaticTitleSource(session) {
   const isUploadNotice = event => event.source === 'upload' || /^I uploaded the structure file /i.test(event.text || '');
   const user = events.find(event => event.type === 'user' && !isUploadNotice(event) && normalized(event.text));
   if (user) return {text: user.text, uploaded: false};
-  const upload = events.find(event => event.type === 'upload');
-  if (upload) return {text: upload.filename, uploaded: true};
-  const notice = events.find(event => event.type === 'user' && normalized(event.text));
-  if (notice) return {text: notice.text, uploaded: isUploadNotice(notice)};
+  // Attaching a file does not name the conversation. Keep filenames as attachment
+  // metadata and wait for an actual human request before generating its title.
+  if(events.some(event=>event.type==='upload'||isUploadNotice(event)))return {text:'',uploaded:false};
   const message = (session.messages || []).find(item => item.role === 'user');
   if (message) return {text: typeof message.content === 'string' ? message.content
     : (message.content || []).filter(block => block.type === 'text').map(block => block.text).join('\n'), uploaded: false};

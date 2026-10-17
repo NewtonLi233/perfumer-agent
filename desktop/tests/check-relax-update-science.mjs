@@ -1,0 +1,21 @@
+/** Real CPU validation of an explicitly synthetic signed local release, with no network. */
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import assert from 'node:assert/strict';
+import updates from '../relax-model-updates.cjs';
+import settings from '../settings.cjs';
+const repo=path.resolve(import.meta.dirname,'../..');
+if(process.argv.length!==5)throw Error('Pass Python runtime directory, bundled model directory, and fresh evidence directory');
+const [runtime,models,out]=process.argv.slice(2).map(p=>path.resolve(p));fs.mkdirSync(out,{recursive:true});
+const root=path.join(out,'app'),data=path.join(out,'profile'),bundle=path.join(out,'synthetic-signed-package');fs.mkdirSync(path.join(root,'runtime'),{recursive:true});fs.mkdirSync(bundle);
+for(const [name,target] of [['runtime/python',runtime],['models',models],['agent',path.join(repo,'agent')]])fs.symlinkSync(target,path.join(root,name),'junction');fs.writeFileSync(path.join(root,'SCIENCE-BUNDLE.json'),'{}');
+const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519'),model=path.join(models,'Perfumer-relax-model.model'),sha=await updates._test.hash(model);
+fs.copyFileSync(model,path.join(bundle,'Perfumer-relax-model.model'));fs.writeFileSync(path.join(bundle,'publisher.pem'),publicKey.export({type:'spki',format:'pem'}));
+const release={schema:1,model:'perfumer-relax',version:'1.0.1',compatibility:updates.COMPATIBILITY,assets:[{key:'relax_model',size:fs.statSync(model).size,sha256:sha}]},bytes=Buffer.from(JSON.stringify(release));fs.writeFileSync(path.join(bundle,'manifest.json'),JSON.stringify({payload:bytes.toString('base64'),signature:crypto.sign(null,bytes,privateKey).toString('base64')}));
+const events=[],updater=updates.createUpdater({root,dataDir:data,onProgress:s=>{if(events.at(-1)!==s.state)events.push(s.state);}}),approval=updates.inspectPackage(bundle);
+const before=settings.environment(root,data,{}),imported=await updater.importPackage(bundle,approval);assert.equal(imported.state,'ready',JSON.stringify(imported.error));assert.equal(imported.selected.version,'bundled');
+const selected=await updater.select('1.0.1');assert.equal(selected.restartRequired,true);const after=settings.environment(root,data,{});assert.notEqual(after.PERFUMER_RELAX_MODEL,before.PERFUMER_RELAX_MODEL);assert.equal(after.PERFUMER_BAND_FEATURE_MODEL,before.PERFUMER_BAND_FEATURE_MODEL);assert.equal(after.PERFUMER_MACE_MODEL,before.PERFUMER_MACE_MODEL);
+const restarted=updates.createUpdater({root,dataDir:data});assert.equal(restarted.status().current.version,'1.0.1');assert.equal(restarted.status().restartRequired,false);await restarted.select('bundled');assert.equal(settings.environment(root,data,{}).PERFUMER_RELAX_MODEL,before.PERFUMER_RELAX_MODEL);
+const bad=path.join(out,'bad-model');fs.mkdirSync(bad);fs.writeFileSync(path.join(bad,'Perfumer-relax-model.model'),'not a model');const badRelease={...release,assets:[{...release.assets[0],sha256:await updates._test.hash(path.join(bad,'Perfumer-relax-model.model'))}]};await assert.rejects(updates._test.validateScience({root,directory:bad,release:badRelease}),{code:'VALIDATION_FAILED'});
+const report={passed:true,scope:'Actual bundled Python and CPU energy/force validation; isolated generated Ed25519 key; synthetic 1.0.1 release reuses original weights and is not a published update or an accuracy claim',networkCalls:0,events,modelSHA256:sha,privateKeyWritten:false,checks:['signed local import with real runtime validation','selection remains bundled until explicit select','selection requires restart','restart activates selected contract','Band feature paths unchanged','rollback restores bundled relaxation model','invalid model rejected by real runtime']};fs.writeFileSync(path.join(out,'result.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));

@@ -39,6 +39,9 @@
     if(!scroller?.contains(node))return;
     // Opening a connection starts at its heading. Only this inner scroller moves.
     if(id==='modal'&&node.id==='cf_provider'){scroller.scrollTop=0;return;}
+    if(id==='modal'&&node.id==='cf_web_search'){
+      scroller.scrollTop+=document.getElementById('settingsWeb').getBoundingClientRect().top-scroller.getBoundingClientRect().top-16;return;
+    }
     const item=node.getBoundingClientRect(),view=scroller.getBoundingClientRect(),label=node.labels?.[0]?.getBoundingClientRect();
     const top=Math.min(item.top,label?.top??item.top),gap=16;
     if(top<view.top+gap)scroller.scrollTop+=top-view.top-gap;
@@ -97,12 +100,12 @@
 
   window.addEventListener('perfumer:open-connection',async event=>{
     if(document.getElementById('cfCancel').disabled)return;
-    const opened=await openSettings(event.detail?.section==='context'?'context':'connection',document.getElementById('btnCfg'));
+    const opened=await openSettings(['context','web'].includes(event.detail?.section)?event.detail.section:'connection',document.getElementById('btnCfg'));
     if(opened===true&&event.detail?.service==='local'&&document.getElementById('modal').style.display==='flex')document.getElementById('cfLocalService').click();
   });
   window.addEventListener('perfumer:language-sync',event=>{
     const language=event.detail?.language;if(!['en','zh'].includes(language))return;
-    currentConfig.ui_language=language;uiLanguage=language;
+    languageRevision++;currentConfig.ui_language=language;uiLanguage=language;
     document.getElementById('cf_ui_language').value=language;
     window.PerfumerConnection?.cancelTest();refreshUILanguage();
   });

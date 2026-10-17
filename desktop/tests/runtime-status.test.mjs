@@ -25,7 +25,7 @@ test('explicit import check is asynchronous and duplicate clicks share one proce
   const first=status.check(),second=status.check();
   assert.equal(first,second);assert.equal(calls,1);assert.equal(status.snapshot().state,'checking');
   finish('Library warning\nReady — Python 3.12.10; PyTorch 2.5.1+cpu; MACE 0.3.16\n');
-  const result=await first;assert.equal(result.state,'ready');assert.match(result.message,/^Ready — Python/);assert.doesNotMatch(result.message,/warning/);
+  const result=await first;assert.equal(result.state,'ready');assert.equal(result.message,'Perfumer relax model v1.0 scientific runtime is ready.');assert.doesNotMatch(result.message,/warning/);
   assert.equal(status.snapshot().state,'ready');assert.equal(calls,1);
 });
 test('missing runtime and failed checks produce actionable status without a startup exception',async t=>{

@@ -88,7 +88,7 @@ test('branding changes assistant prose only, preserving code, links, filenames a
   const values=[['MACE/FIRE and ML pointwise model',false],['MACE and pointwise model',true],['/models/MACE.json',false],['MACE',true],['Quantum ESPRESSO',false]];
   const nodes=values.map(([nodeValue,protectedNode])=>({nodeValue,parentElement:{closest:()=>protectedNode?{}:null}}));
   h.document.createTreeWalker=()=>{let index=0;return {nextNode:()=>nodes[index++]||null};};
-  api.brandAssistant({});assert.equal(nodes[0].nodeValue,'Perfumer relax model and Perfumer-band model v1.0');
+  api.brandAssistant({});assert.equal(nodes[0].nodeValue,'Perfumer relax model v1.0 and Perfumer-band model v1.0');
   assert.equal(nodes[1].nodeValue,values[1][0]);assert.equal(nodes[2].nodeValue,values[2][0]);assert.equal(nodes[3].nodeValue,'MACE');assert.equal(nodes[4].nodeValue,'Quantum ESPRESSO');
   assert.equal(api.brandText('使用 ML 逐点模型 预测能带'),'使用 Perfumer-band model v1.0 预测能带');
   assert.equal(api.brandText('ML pointwise-model bands'),'Perfumer-band model v1.0 bands');
@@ -96,6 +96,8 @@ test('branding changes assistant prose only, preserving code, links, filenames a
   assert.equal(api.brandText('pooled_point_lr1e4_final'),'Perfumer-band model v1.0');
   assert.equal(api.brandText('/models/pooled_point_lr1e4_final.pth'),'/models/pooled_point_lr1e4_final.pth');
   assert.equal(api.brandText('Perfumer-band model v1.1'),'Perfumer-band model v1.1');
+  assert.equal(api.brandText('Perfumer relax model'),'Perfumer relax model v1.0');
+  assert.equal(api.brandText('Perfumer relax model v1.2'),'Perfumer relax model v1.2');
 });
 
 test('result model versions remain accurate after model updates, while legacy IDs get a public label',()=>{
@@ -108,6 +110,7 @@ test('result model versions remain accurate after model updates, while legacy ID
       h.context.versioned=source;assert.equal(h.run('resultModelLabel(versioned)'),'Perfumer-band model v1.1');
     }
     assert(api.toolSummary({name:'predict_band_structure',result:{model_version:'pooled_point_lr1e4_final',analysis:{}}}).startsWith('Perfumer-band model v1.0'));
+    assert(api.toolSummary({name:'relax_structure',result:{model:{model_version:'Perfumer relax model v1.2'},phases:[{steps:2}]}}).startsWith('Perfumer relax model v1.2'));
   }
 });
 

@@ -14,5 +14,9 @@
   "stream_usage": true,
   "max_tokens_field": "max_tokens",
   "ui_language": "en",
-  "band_smoothing": true
+  "band_smoothing": true,
+  "web_search_enabled": false,
+  "web_fetch_enabled": false,
+  "google_search_api_key": "",
+  "google_search_model": "gemini-3.8-flash"
 }

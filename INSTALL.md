@@ -1,6 +1,6 @@
 # Download, install, and run Perfumer
 
-For the standalone Windows application, use the authorized `Perfumer-Setup-1.2.2-win-x64.exe` installer and follow [Desktop installation](DESKTOP-INSTALL.md). It includes **Perfumer relax model**, **Perfumer-band model v1.0**, and portable Python **3.12.10** with CPU PyTorch **2.5.1+cpu**, configured automatically. Desktop users do not need the Python/model installation steps below. Chat models remain external: select OpenAI, Claude / Anthropic, DeepSeek, or a custom/local service in **Settings / LLM connection** and use **Test connection**.
+For the standalone Windows application, use the authorized `Perfumer-Setup-1.2.2-win-x64.exe` installer and follow [Desktop installation](DESKTOP-INSTALL.md). It includes **Perfumer relax model v1.0**, **Perfumer-band model v1.0**, and portable Python **3.12.10** with CPU PyTorch **2.5.1+cpu**, configured automatically. Desktop users do not need the Python/model installation steps below. Chat models remain external: select OpenAI, Claude / Anthropic, DeepSeek, or a custom/local service in **Settings / LLM connection** and use **Test connection**.
 
 The remaining instructions apply **only to running from source**. The Git source archive excludes scientific weights and installed runtimes. Source installation and desktop installation use separate launchers and default data locations.
 

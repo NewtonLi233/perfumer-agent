@@ -2,6 +2,9 @@
 (() => {
   const pick=(zh,en)=>uiLanguage==='zh'?chineseText(zh):en;
   const labels={
+    webTools:['可选网络研究','Optional web research'],webToolsHelp:['按需启用任一服务。两项均可跳过，稍后再配置。','Enable either service when useful. You can skip both and configure them later.'],
+    webSearch:['Google Search（使用 Google API）','Google Search (using the Google API)'],googleKey:['Google API 密钥','Google API key'],googleClear:['删除已保存的 Google API 密钥','Remove saved Google API key'],googleAdvanced:['Google Search 模型','Google Search model'],googleModel:['Gemini 模型 ID','Gemini model ID'],webFetch:['读取公开网页','Read public web pages'],
+    webPermission:['启用后，助手可在对话研究中调用对应服务。Google Search 使用单独的 API 密钥，可能产生费用。保存不会发起网络测试；当前请求明确要求离线时不联网。','Enabling a service permits research during chats. Google Search uses its own API key and may incur charges. Saving does not send a network test; an explicit offline request stays offline.'],
     newChat:['新对话','New chat'],memory:['记忆与文件','Memory and files'],import:['导入会话','Import conversation'],
     settings:['设置','Settings'],
     workspace:['材料计算工作台','MATERIALS WORKSPACE'],provenance:['模型与结构来源','Model and geometry provenance'],
@@ -13,7 +16,7 @@
     bandHelp:['Perfumer-band model v1.0 预测能带，单位 eV。双自旋结果可切换通道；不含显式 SOC，路径断点不连接。','Bands predicted by Perfumer-band model v1.0, in eV. Select a channel for two-spin results; no explicit SOC and no connections across path discontinuities.'],
     bandSpin:['自旋通道','Spin channel'],
     structureHelp:['拖动旋转，滚轮缩放。原子颜色遵循 CPK 约定。','Drag to rotate and scroll to zoom. Atom colours follow the CPK convention.'],
-    relaxHelp:['能量变化分别来自 Perfumer relax model 和 Quantum ESPRESSO。各阶段以自身起始能量为零点，两个模型的绝对能量不可直接比较。','Energy changes from Perfumer relax model and Quantum ESPRESSO. Each phase uses its own starting energy as zero; their absolute energy references are not comparable.'],
+    relaxHelp:['能量变化分别来自 Perfumer relax model v1.0 和 Quantum ESPRESSO。各阶段以自身起始能量为零点，两个模型的绝对能量不可直接比较。','Energy changes from Perfumer relax model v1.0 and Quantum ESPRESSO. Each phase uses its own starting energy as zero; their absolute energy references are not comparable.'],
     settingsHelp:['使用本地 27B Q4 模型，或接入你的 OpenAI 兼容接口。','Use the local 27B Q4 model or connect your own OpenAI-compatible endpoint.'],
     builtin:['本机模型','Local model'],baseURL:['接口地址','Base URL'],apiKey:['接口密钥','API key'],model:['模型名称','Model name'],
     provider:['服务商','Provider'],customProvider:['自定义 / OpenAI 兼容','Custom / OpenAI-compatible'],
@@ -34,10 +37,10 @@
     defaultOutput:['2,048（默认）','2,048 (default)'],largeOutput:['8,192（需更大上下文）','8,192 (requires a larger context)'],
     compact:['自动整理较早对话','Automatically condense earlier turns'],
     persistentMemory:['使用会话记忆','Use conversation memory'],
-    steps:['Perfumer relax model 步数（1–500）','Perfumer relax model steps (1–500)'],
+    steps:['Perfumer relax model v1.0 步数（1–500）','Perfumer relax model v1.0 steps (1–500)'],
     mode:['执行方式','Execution mode'],fixed:['固定步数（完成全部步数）','Fixed steps (complete all steps)'],
     budget:['最多步数（收敛即停止）','Step limit (stop at convergence)'],
-    relaxSettingsHelp:['Perfumer relax model 收敛后运行真实 Quantum ESPRESSO 弛豫，计算结束后输出最终结果。设置从下一次计算生效。','After Perfumer relax model converges, real Quantum ESPRESSO relaxation runs and the final result is returned. Settings apply to the next calculation.'],
+    relaxSettingsHelp:['Perfumer relax model v1.0 收敛后运行真实 Quantum ESPRESSO 弛豫，计算结束后输出最终结果。设置从下一次计算生效。','After Perfumer relax model v1.0 converges, real Quantum ESPRESSO relaxation runs and the final result is returned. Settings apply to the next calculation.'],
     cancel:['取消','Cancel'],save:['保存','Save'],
     deleteTitle:['永久删除此会话？','Permanently delete conversation?'],permanentDelete:['永久删除','Permanently delete'],
     deleteWarning:['这会永久删除该会话及其记忆、上传文件和计算结果，无法恢复。','This permanently deletes the conversation, its memory, uploaded files and calculation results. This cannot be undone.'],
@@ -57,10 +60,12 @@
     document.querySelectorAll('.dialog-close').forEach(node=>{node.title=pick('关闭','Close');node.setAttribute('aria-label',node.title);});
     document.querySelector('#bandSpin')?.setAttribute('aria-label',pick('自旋通道','Spin channel'));
     window.PerfumerWorkspace?.refreshLabels();
+    if(typeof refreshGoogleKeyStatus==='function')refreshGoogleKeyStatus();
   }
   function brandText(value,language=uiLanguage){
-    const branded=String(value).replace(/(?<![\w./\\-])pooled_point[\w.-]*(?![\w./\\-])/gi,'Perfumer-band model v1.0').replace(/(?<![\w./\\-])(?:AI[- /]?MACE|MACE)(?:\s*\/\s*FIRE)?(?:\s+(?:model|模型))?(?![\w./\\-])/gi,'Perfumer relax model')
-      .replace(/(?<![\w./\\-])(?:AI relax model|AI relax 模型|AI 弛豫模型|机器学习弛豫模型)(?![\w./\\-])/gi,'Perfumer relax model')
+    const branded=String(value).replace(/(?<![\w./\\-])pooled_point[\w.-]*(?![\w./\\-])/gi,'Perfumer-band model v1.0').replace(/(?<![\w./\\-])(?:AI[- /]?MACE|MACE)(?:\s*\/\s*FIRE)?(?:\s+(?:model|模型))?(?![\w./\\-])/gi,'Perfumer relax model v1.0')
+      .replace(/(?<![\w./\\-])(?:AI relax model|AI relax 模型|AI 弛豫模型|机器学习弛豫模型)(?![\w./\\-])/gi,'Perfumer relax model v1.0')
+      .replace(/(?<![\w./\\-])(?:Perfumer relax model|Perfumer 弛豫模型)(?!\s+v\d)(?![\w./\\-])/gi,'Perfumer relax model v1.0')
       .replace(/(?<![\w./\\-])(?:ML band model|ML pointwise[ -]model|pointwise band model|pointwise[ -]model|机器学习能带模型|ML 能带模型|ML\s*逐点模型)(?![\w./\\-])/gi,'Perfumer-band model v1.0');
     return language==='zh'?chineseText(branded):branded;
   }
@@ -74,12 +79,12 @@
   }
   function progress(value){
     const original=String(value||'');let match;
-    if((match=original.match(/(?:MACE\/FIRE|Perfumer relax model)(?:：已完成 |:\s*)(\d+)\/(\d+).*?(?:max force|最大力)\s*([\d.eE+-]+)/)))
-      return pick(`Perfumer relax model：${match[1]}/${match[2]} 步，最大力 ${match[3]} eV/Å。`,`Perfumer relax model: ${match[1]}/${match[2]} steps, maximum force ${match[3]} eV/Å.`);
+    if((match=original.match(/(?:MACE\/FIRE|Perfumer relax model(?: v[0-9.]+)?)(?:：已完成 |:\s*)(\d+)\/(\d+).*?(?:max force|最大力)\s*([\d.eE+-]+)/)))
+      return pick(`Perfumer relax model v1.0：${match[1]}/${match[2]} 步，最大力 ${match[3]} eV/Å。`,`Perfumer relax model v1.0: ${match[1]}/${match[2]} steps, maximum force ${match[3]} eV/Å.`);
     if((match=original.match(/QE (?:ionic evaluation |第 )(\d+).*?(?:total energy\s*=|总能量)\s*([\d.eE+-]+)/)))
       return pick(`Quantum ESPRESSO：第 ${match[1]} 次能量评估，${match[2]} Ry。`,`Quantum ESPRESSO: energy evaluation ${match[1]}, ${match[2]} Ry.`);
-    if(/pre-relaxation started|预弛豫已开始/.test(original))return pick('Perfumer relax model 已开始。','Perfumer relax model started.');
-    if(/Preparing real QE|正在准备真实 QE/.test(original))return pick('Perfumer relax model 已收敛，正在准备 Quantum ESPRESSO。','Perfumer relax model converged; preparing Quantum ESPRESSO.');
+    if(/pre-relaxation started|预弛豫已开始/.test(original))return pick('Perfumer relax model v1.0 已开始。','Perfumer relax model v1.0 started.');
+    if(/Preparing real QE|正在准备真实 QE/.test(original))return pick('Perfumer relax model v1.0 已收敛，正在准备 Quantum ESPRESSO。','Perfumer relax model v1.0 converged; preparing Quantum ESPRESSO.');
     if(/Waiting for local QE|等待本地 QE/.test(original))return pick('正在等待本地 Quantum ESPRESSO 计算资源。','Waiting for local Quantum ESPRESSO resources.');
     if(/pw\.x started|pw\.x 已启动/.test(original))return pick('Quantum ESPRESSO 已启动，正在执行真实弛豫。','Quantum ESPRESSO started; running real relaxation.');
     if(/^[\s\S]*[\u4e00-\u9fff]/.test(original))return uiLanguage==='zh'?brandText(original):'Calculation in progress.';
@@ -88,13 +93,16 @@
   function toolSummary(event){
     if(event.isError)return pick('执行失败；展开查看记录。','Failed; expand to view the record.');
     const r=event.result||{},number=value=>Number.isFinite(value)?Number(value.toPrecision(6)):pick('未获得','unavailable');
+    if(event.name==='generate_material_candidates')return pick(`已生成 ${r.candidates?.length??r.count??0} 个假设候选；未验证稳定性或可合成性。`,`Generated ${r.candidates?.length??r.count??0} hypothetical candidates; stability and synthesizability are unverified.`);
+    if(event.name==='screen_material_candidates')return pick('候选能带比较已完成；这是模型预测，结果见记录。','Candidate band comparison completed; these are model predictions. See the record.');
     if(event.name==='search_material_library')return pick(`找到 ${r.total??0} 条候选输入。`,`Found ${r.total??0} candidate inputs.`);
     if(event.name==='load_material_library_structure')return pick('结构已载入当前会话。','Structure loaded into this conversation.');
     if(event.name==='web_search')return pick(`找到 ${r.results?.length??0} 条网页来源。`,`Found ${r.results?.length??0} web sources.`);
     if(event.name==='fetch_web_page')return pick('已读取网页，来源见详情。','Web page read; source is in the details.');
+    const relaxLabel=brandText(r.model?.model_version||r.phases?.[0]?.name||'Perfumer relax model v1.0');
     if(['relax_structure','continue_relax'].includes(event.name))return pick(
-      `Perfumer relax model：${r.phases?.[0]?.steps??0} 步；Quantum ESPRESSO ${r.qe&&r.converged?'已收敛':'尚未通过收敛验证'}；最大力 ${number(r.fmax_final_ev_per_A)} eV/Å。`,
-      `Perfumer relax model: ${r.phases?.[0]?.steps??0} steps; Quantum ESPRESSO ${r.qe&&r.converged?'converged':'convergence unverified'}; maximum force ${number(r.fmax_final_ev_per_A)} eV/Å.`);
+      `${relaxLabel}：${r.phases?.[0]?.steps??0} 步；Quantum ESPRESSO ${r.qe&&r.converged?'已收敛':'尚未通过收敛验证'}；最大力 ${number(r.fmax_final_ev_per_A)} eV/Å。`,
+      `${relaxLabel}: ${r.phases?.[0]?.steps??0} steps; Quantum ESPRESSO ${r.qe&&r.converged?'converged':'convergence unverified'}; maximum force ${number(r.fmax_final_ev_per_A)} eV/Å.`);
     if(event.name==='predict_band_structure'){
       const model=brandText(r.model_version||r.model_provenance?.model_version||r.provenance?.model_version||'Perfumer-band model');
       return r.convention==='fermi'?

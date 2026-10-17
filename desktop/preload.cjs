@@ -21,6 +21,7 @@ if(location.protocol==='file:'&&location.pathname.endsWith('/setup.html'))contex
   onMode:callback=>subscribe('desktop:setup-mode',callback),
   storageStatus:()=>ipcRenderer.invoke('setup:storage-status'),chooseStorage:()=>ipcRenderer.invoke('setup:storage-choose'),migrateStorage:()=>ipcRenderer.invoke('setup:storage-migrate'),onStorageOpen:callback=>subscribe('desktop:storage-open',callback),
   modelUpdates:{status:()=>ipcRenderer.invoke('setup:update-status'),check:()=>ipcRenderer.invoke('setup:update-check'),download:()=>ipcRenderer.invoke('setup:update-download'),select:version=>ipcRenderer.invoke('setup:update-select',version),cancel:()=>ipcRenderer.invoke('setup:update-cancel')},
+  relaxModelUpdates:{status:()=>ipcRenderer.invoke('setup:relax-update-status'),check:()=>ipcRenderer.invoke('setup:relax-update-check'),download:()=>ipcRenderer.invoke('setup:relax-update-download'),select:version=>ipcRenderer.invoke('setup:relax-update-select',version),cancel:()=>ipcRenderer.invoke('setup:relax-update-cancel'),import:()=>ipcRenderer.invoke('setup:relax-update-import')},
 });
 let chromeLanguage='en';
 const chromeWords={file:['File','文件'],edit:['Edit','编辑'],view:['View','视图'],help:['Help','帮助'],minimize:['Minimize','最小化'],maximize:['Maximize or restore','最大化或还原'],close:['Close window','关闭窗口'],windowControls:['Window controls','窗口控制'],applicationMenu:['Application menu','应用菜单']};

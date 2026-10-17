@@ -123,8 +123,17 @@ def periodic_graph(lattice: np.ndarray, frac: np.ndarray, cutoff: float = 6.0,
     for i in range(nat):
         flat = r[i].reshape(-1)
         keep = np.where(flat < cutoff)[0]
-        if len(keep) > max_neigh:
-            keep = keep[np.argsort(flat[keep], kind="stable")[:max_neigh]]
+        if len(keep):
+            # Retain the trained degree cap, but order tied distances by physical
+            # Cartesian direction instead of floating-point summation or site
+            # enumeration. 1e-8 A bins stabilize exact geometric shells. The
+            # production caller also fixes the origin and site order before this
+            # graph is constructed; the checkpoint is not gauge invariant itself.
+            vectors = d[i].reshape(-1, 3)[keep]
+            direction = np.rint(vectors / 1e-8).astype(np.int64)
+            shell = np.rint(flat[keep] / 1e-8).astype(np.int64)
+            order = np.lexsort((keep // n_img, direction[:, 2], direction[:, 1], direction[:, 0], shell))
+            keep = keep[order[:max_neigh]]
         if len(keep) == 0:
             continue
         j, m = keep // n_img, keep % n_img

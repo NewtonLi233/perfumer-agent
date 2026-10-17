@@ -39,6 +39,8 @@ PKG_ROOT = Path(__file__).resolve().parent
 if str(PKG_ROOT) not in sys.path:
     sys.path.insert(0, str(PKG_ROOT))
 
+from periodic_geometry import canonical_periodic_geometry, geometry_protocol
+
 from exp.band2.features import periodic_graph
 from exp.band3.data import MaterialRecord
 from exp.band3.evaluate import Normaliser, predict_material
@@ -121,7 +123,7 @@ def _mace_descriptors(species: list[str], frac: np.ndarray, lattice: np.ndarray,
     atoms = Atoms(symbols=species, scaled_positions=frac, cell=lattice, pbc=True)
     d = np.asarray(_mace_calc.get_descriptors(atoms), np.float32)
     if not np.isfinite(d).all():
-        raise ValueError("MACE produced a non-finite descriptor for this structure")
+        raise ValueError("Perfumer Band descriptor model produced a non-finite descriptor for this structure")
     return d
 
 
@@ -160,7 +162,7 @@ def build_record(lattice, species: list[str], frac, kpoints_frac, *,
     "unknown" -- legal input, see the module docstring.
     """
     lattice = np.asarray(lattice, np.float64)
-    frac = np.asarray(frac, np.float64) % 1.0
+    frac = np.asarray(frac, np.float64)
     n_atom = len(species)
     if frac.shape != (n_atom, 3):
         raise ValueError(f"frac shape {frac.shape} != ({n_atom}, 3)")
@@ -171,13 +173,14 @@ def build_record(lattice, species: list[str], frac, kpoints_frac, *,
     K = kfrac.shape[0]
     if kfrac.shape[1:] != (3,):
         raise ValueError(f"kpoints_frac shape {kfrac.shape} != (K, 3)")
+    if lattice.shape != (3, 3) or not np.isfinite(lattice).all() or abs(np.linalg.det(lattice)) < 1e-9:
+        raise ValueError("lattice must be finite and nonsingular")
     recip = 2 * np.pi * np.linalg.inv(lattice).T
-    if abs(abs(np.linalg.det(lattice)) - 0.0) < 1e-9:
-        raise ValueError("lattice is singular")
     kcart = kfrac @ recip
 
     u_by_site = (np.zeros(n_atom) if u_by_site is None
                 else np.asarray(u_by_site, np.float64))
+    species, frac, u_by_site, _ = canonical_periodic_geometry(species, frac, u_by_site)
 
     src, dst, shift, vec = periodic_graph(lattice, frac, cutoff=cutoff, max_neigh=32)
 

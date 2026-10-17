@@ -58,7 +58,7 @@ def export_result(tool, result, workspace, export_id):
             writer.writerow(['step', 'phase', 'energy_eV', 'max_atomic_force_eV_per_A'])
             for row in result.get('trajectory', []):
                 writer.writerow([row.get(k) for k in ['step', 'phase', 'energy_ev', 'fmax_ev_per_A']])
-        add(p, '弛豫轨迹 CSV', '逐步能量与最大原子力；Perfumer relax model 和 QE 能量基准不同')
+        add(p, '弛豫轨迹 CSV', '逐步能量与最大原子力；' + result.get('model', {}).get('model_version', 'Perfumer relax model v1.0') + ' 和 QE 能量基准不同')
         save_json('atomic_displacements.json', motion, '原子位移 JSON',
                   '按原始原子顺序匹配的总过程及各阶段净位移、方向和真实记录的位移统计；含可用性与验证状态')
         p = folder / 'atomic_displacements.csv'

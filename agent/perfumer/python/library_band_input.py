@@ -92,7 +92,7 @@ def parse_input(xin):
         {None: 0, 'gaussian': 1, 'fermi': 2, 'mp': 3}.get(occ.get('smearing'), 4),
         tri(pc.get('dispersion_correction') is not None, km.get('dispersion_correction')),
         {'vb': 1, 'fermi': 2}[convention]], np.int64)
-    return dict(lattice=lattice.astype(np.float32), frac=frac.astype(np.float32), species=species,
+    return dict(lattice=lattice.astype(np.float32), frac=frac, species=species,
         kfrac=kfrac.astype(np.float32), kcart=kcart.astype(np.float32), recip=recip.astype(np.float32),
         segments=segments, breaks=breaks, neighbor_edges=edges, u_by_site=u_by_site,
         values=np.asarray([x[0] for x in numeric], np.float32),
@@ -105,20 +105,26 @@ def parse_input(xin):
 
 
 def build_record(xin, bi, state):
-    """Mirror the archived float32 preprocessing before feature construction."""
+    """Preserve archived conditions/path, using the production canonical input gauge.
+
+    Canonicalize float64 coordinates before the model's float32 conversion: doing
+    this after conversion irreversibly changes relative positions upon a shift.
+    Legacy archived feature arrays are not the revised protocol's reference.
+    """
     from exp.band3 import features as F
     from exp.band3.data import MaterialRecord
     z = parse_input(xin)
     lattice, frac = z['lattice'].astype(np.float64), z['frac'].astype(np.float64)
+    species, frac, site_u, _ = bi.bp_predict.canonical_periodic_geometry(z['species'], frac, z['u_by_site'])
     src, dst, shift, vec = F.periodic_graph(lattice, frac, cutoff=float(state['args']['cutoff']), max_neigh=32)
-    descriptor = bi.bp_predict._mace_descriptors(z['species'], frac, lattice, bi.MACE_MODEL)
+    descriptor = bi.bp_predict._mace_descriptors(species, frac, lattice, bi.MACE_MODEL)
     with np.load(bi.MACE_NORM, allow_pickle=False) as norm:
         mace = ((descriptor - norm['mu']) / norm['sd']).astype(np.float32)
-    sg, orders = bi.bp_predict._symmetry(lattice, frac, z['species'], z['kfrac'].astype(np.float64))
+    sg, orders = bi.bp_predict._symmetry(lattice, frac, species, z['kfrac'].astype(np.float64))
     shape = (z['n_spin'], len(z['kfrac']), 12)
     record = MaterialRecord(material_id='query', formula=z['formula'], split='library_input_only',
-        lattice=z['lattice'], frac=z['frac'], atom_z=F.element_indices(z['species']),
-        atom_scalar=F.atom_scalars(z['species'], z['u_by_site'], lattice, frac),
+        lattice=z['lattice'], frac=frac.astype(np.float32), atom_z=F.element_indices(species),
+        atom_scalar=F.atom_scalars(species, site_u, lattice, frac),
         edge_src=src, edge_dst=dst, edge_shift=shift.astype(np.float32), edge_vec=vec.astype(np.float32),
         kfrac=z['kfrac'], kcart=z['kcart'], recip=z['recip'], segments=z['segments'],
         neighbor_edges=z['neighbor_edges'], set_values=F.scale_numeric(z['values'], z['known']),
