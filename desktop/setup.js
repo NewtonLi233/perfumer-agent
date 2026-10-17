@@ -1,0 +1,123 @@
+const element=id=>document.getElementById(id),pending=new Set();
+let language='en',state={},lastQE={},lastUpdate={},lastStorage={},qeTimer,updateTimer,guide=false,step=1,lastMessage=null,verification=null;
+const t=(key,values)=>PerfumerI18n.t(key,language,values);
+function message(key){lastMessage=key;element('output').hidden=!key;element('output').textContent=key?t(key):'';}
+function paintLanguage(){
+  document.documentElement.lang=language;element('language').value=language;
+  for(const node of document.querySelectorAll('[data-i18n]'))node.textContent=t(node.dataset.i18n);
+  document.title='Perfumer — '+t(guide?'guide':'setup');element('page-title').textContent=t(guide?'guide':'setup');element('page-subtitle').textContent=t(guide?'guideIntro':'subtitle');
+  element('onboarding').querySelector('nav').setAttribute('aria-label',t('guide'));
+  for(const input of document.querySelectorAll('.field input'))input.placeholder=t('pathPlaceholder');
+  for(const label of document.querySelectorAll('.field label'))label.textContent=t(label.htmlFor);
+  for(const button of document.querySelectorAll('.field button'))button.textContent=t('browse');
+  for(const check of document.querySelectorAll('[data-check]'))check.textContent=t(check.dataset.check);
+  message(lastMessage);paintModels();paintRuntime();paintQE(lastQE);paintUpdates(lastUpdate);paintGuide();paintStorage(lastStorage);
+  element('chat-status').textContent=t(state.chat?.configured?'chatReady':'chatMissing');
+  element('materials-status').textContent=t(state.materials?.available?'materialsAvailable':'materialsUnavailable');
+  if(verification)paintVerification();
+}
+async function action(id,fn){
+  if(pending.has(id))return;
+  const button=element(id);pending.add(id);button.disabled=true;button.setAttribute('aria-busy','true');
+  try{await fn();}catch{message('operationFailed');}
+  finally{pending.delete(id);button.removeAttribute('aria-busy');button.disabled=false;paintQE(lastQE);paintUpdates(lastUpdate);paintStorage(lastStorage);}
+}
+function paintModels(){
+  const cards=element('model-cards');cards.replaceChildren();
+  for(const model of state.models||[]){const card=document.createElement('div');card.className='model-card';const name=document.createElement('h3');name.textContent=model.name;const status=document.createElement('span');status.className='status';status.textContent=t(model.status);card.append(name,status);cards.append(card);}
+}
+function paintVerification(){element('output').hidden=false;element('output').textContent=verification.map(item=>item.name+': '+t(item.status)).join('\n');}
+function paintRuntime(){element('runtime-status').textContent=t({included:'runtimeIncluded',checking:'runtimeChecking',ready:'runtimeReady',missing:'runtimeMissing',failed:'runtimeFailed'}[state.runtimeState]||'reading');}
+function paintQE(value){
+  lastQE=value||{};const s=lastQE,busy=s.running||pending.has('qe-install')||pending.has('qe-verify'),ready=s.state==='ready';
+  const phase={prerequisites:'qePrerequisites',download:'qeDownload',pseudopotentials:'qePseudos',prepare:'qePrepare',import:'qeImport',packages:'qePackages',verify:'qeChecking'};
+  const key=s.state==='prerequisite'?'qePrerequisiteHint':busy?(phase[s.phase]||'working'):{ready:'qeReady',failed:'qeFailed',cancelled:'qeCancelled',interrupted:'qeCancelled',unavailable:'qeUnavailable'}[s.state]||'qeIdle';
+  element('qe-status').textContent=t(key);
+  element('qe-install').disabled=!!busy||ready||s.state==='unavailable';element('qe-install').textContent=t(['cancelled','interrupted','failed','prerequisite'].includes(s.state)?'qeResume':'qeInstall');
+  element('qe-cancel').hidden=!busy;element('qe-cancel').disabled=pending.has('qe-cancel');element('qe-verify').hidden=!ready;element('qe-verify').disabled=!!busy;
+  element('qe-use').hidden=!ready||s.active||s.restartRequired;element('qe-use').disabled=!!busy||pending.has('qe-use');
+  element('qe-prerequisite').hidden=s.state!=='prerequisite';element('qe-prerequisites').disabled=pending.has('qe-prerequisites');
+  element('qe-active-note').textContent=t(s.restartRequired?'qeRestart':ready?(s.active?'qeActive':'qeKeep'):'qeBackground');
+  const progress=element('qe-progress');progress.hidden=!busy;progress.setAttribute('aria-label',t('qeDownload'));
+  if(s.progress?.total){progress.max=s.progress.total;progress.value=s.progress.bytes;element('qe-progress-label').textContent=Math.min(100,Math.floor(100*s.progress.bytes/s.progress.total))+'% · '+s.progress.download+' · '+(s.progress.bytes/1048576).toFixed(1)+' / '+(s.progress.total/1048576).toFixed(1)+' MB';}
+  else{progress.removeAttribute('value');element('qe-progress-label').textContent=busy?t('working'):'';}
+  if(s.running)watchQE();
+}
+function watchQE(){if(qeTimer)return;qeTimer=setInterval(async()=>{try{const s=await window.setup.qeStatus();paintQE(s);if(!s.running&&!pending.has('qe-install')&&!pending.has('qe-verify')){clearInterval(qeTimer);qeTimer=null;}}catch{clearInterval(qeTimer);qeTimer=null;message('qeFailed');}},750);}
+function paintUpdates(value){
+  lastUpdate=value||{};const s=lastUpdate,busy=!!s.running||['update-check','update-download','update-select'].some(id=>pending.has(id));
+  element('update-status').textContent=t(!s.enabled?'updateDisabled':{idle:'updateIdle',checking:'updateChecking',available:'updateAvailable','up-to-date':'updateUpToDate',downloading:'updateDownloading',validating:'updateValidating',ready:'updateReady',cancelled:'updateCancelled',failed:'updateFailed'}[s.state]||'updateIdle');
+  element('update-current').textContent=t('updateCurrent',{version:s.current?.label||s.current?.version||t('updateBundled')})+' · '+t('updateSelected',{version:s.selected?.label||s.selected?.version||t('updateBundled')});
+  element('update-check').disabled=!s.enabled||busy;element('update-download').hidden=!s.available;element('update-download').disabled=busy;
+  element('update-cancel').hidden=!s.running;element('update-cancel').disabled=pending.has('update-cancel');
+  const select=element('update-version'),previous=select.value;select.replaceChildren();
+  const versions=[{version:'bundled',label:t('updateBundled')},...(s.installed||[]).filter(item=>item.version!=='bundled')];
+  for(const item of versions){const option=document.createElement('option');option.value=item.version;option.textContent=item.label||item.version;select.append(option);}
+  select.value=versions.some(item=>item.version===previous)?previous:(s.selected?.version||'bundled');select.disabled=busy;element('update-select').disabled=busy||versions.length<2;
+  element('update-restart').hidden=!s.restartRequired;
+  const progress=element('update-progress');progress.hidden=!s.progress?.total;progress.setAttribute('aria-label',t('updateDownloading'));
+  if(s.progress?.total){progress.max=s.progress.total;progress.value=s.progress.bytes;element('update-progress-label').textContent=Math.floor(100*s.progress.bytes/s.progress.total)+'% · '+s.progress.asset;}else element('update-progress-label').textContent='';
+  if(s.running)watchUpdates();
+}
+function watchUpdates(){if(updateTimer)return;updateTimer=setInterval(async()=>{try{const s=await window.setup.modelUpdates.status();paintUpdates(s);if(!s.running){clearInterval(updateTimer);updateTimer=null;}}catch{clearInterval(updateTimer);updateTimer=null;message('updateFailed');}},750);}
+function paintGuide(){
+  element('onboarding').hidden=!guide;element('workspace-section').hidden=guide;
+  for(const node of document.querySelectorAll('[data-step]'))node.hidden=guide?Number(node.dataset.step)!==step:node.id==='ready-section';
+  for(const id of ['updates-section','materials-section','advanced-section','data-section'])element(id).hidden=guide;
+  for(let n=1;n<=3;n++){element('step-'+n).setAttribute('aria-current',n===step?'step':'false');}
+  element('guide-previous').hidden=step===1;element('guide-next').hidden=step===3;element('guide-finish').hidden=step!==3;
+  element('guide-status').textContent=state.onboarding?.status==='completed'?t('completed'):state.onboarding?.status==='deferred'?t('deferred'):'';
+}
+function paintStorage(value){
+  lastStorage=value||{};const s=lastStorage,m=s.migration||{},busy=['stopping','copying','activating','restarting'].includes(m.phase);
+  element('data-path').textContent=s.path||state.profile||'';
+  element('storage-dependencies').textContent=s.dependencyPath?t('storageDependencies',{path:s.dependencyPath}):'';
+  element('storage-destination').textContent=s.destination?t('storageDestination',{path:s.destination}):'';
+  const error=s.selectionError||m.errorCode,keys={DESTINATION_NOT_EMPTY:'storageEmpty',OVERLAPPING_DIRECTORY:'storageOverlap',REPARSE_POINT:'storageReparse',EXPLICIT_PROFILE_OVERRIDE:'storageOverride',INVALID_DESTINATION:'storageInvalid',EACCES:'storageInvalid',EPERM:'storageInvalid',ENOENT:'storageInvalid',QUIESCE_FAILED:'storageQuiesce'};
+  const key=!s.canChange?'storageOverride':error?(keys[error]||'storageFailed'):{selected:'storageSelected',stopping:'storageStopping',copying:'storageCopying',activating:'storageActivating',restarting:'storageRestarting',failed:'storageFailed'}[m.phase]||(s.recovery?'storageRecovered':null);
+  element('storage-status').textContent=key?t(key,{percent:m.total?Math.min(100,Math.floor(m.bytes*100/m.total)):0}):'';
+  element('storage-choose').disabled=!s.canChange||busy;element('storage-migrate').hidden=!s.destination||m.phase==='failed';element('storage-migrate').disabled=busy||pending.has('storage-migrate');
+  const progress=element('storage-progress');progress.hidden=!busy;if(m.total){progress.max=m.total;progress.value=m.bytes;}else progress.removeAttribute('value');
+  document.body.classList.toggle('storage-busy',busy);for(const node of document.querySelectorAll('button,input,select'))if(!node.closest('#data-section')){if(busy){if(!node.disabled)node.dataset.storageEnabled='true';node.disabled=true;}else if(node.dataset.storageEnabled){node.disabled=false;delete node.dataset.storageEnabled;}}
+}
+async function moveStep(value){step=value;state.onboarding=await window.setup.onboarding({action:'step',step});paintGuide();window.scrollTo({top:0,behavior:'smooth'});}
+async function loadStatus(){
+  const inputs=Object.fromEntries([...document.querySelectorAll('.field input')].map(input=>[input.id,input.value]));
+  state=await window.setup.status();language=state.language;guide=state.onboarding.visible;step=state.onboarding.step;
+  element('data-path').textContent=state.profile;const fields=element('optional-fields');fields.replaceChildren();
+  for(const key of Object.keys(state.fields)){
+    const row=document.createElement('div');row.className='field';const label=document.createElement('label');label.htmlFor=key;row.append(label);
+    const line=document.createElement('div');line.className='path';const input=document.createElement('input');input.id=key;input.value=inputs[key]??state.config[key]??'';line.append(input);
+    const button=document.createElement('button');button.id='browse-'+key;button.onclick=()=>action(button.id,async()=>{const chosen=await window.setup.browse(key);if(chosen)input.value=chosen;});line.append(button);row.append(line);
+    const status=document.createElement('div');status.className='status';status.dataset.check=state.checks[key];row.append(status);fields.append(row);
+  }
+  lastQE=state.qe;lastUpdate=state.updates;lastStorage=state.storage;element('materials-download').disabled=!state.materials.available;element('save').disabled=false;paintLanguage();
+}
+const config=()=>Object.fromEntries([...document.querySelectorAll('.field input')].map(input=>[input.id,input.value]));
+element('language').onchange=()=>action('language',async()=>{await window.perfumerDesktop.setLanguage(element('language').value);});
+element('save').onclick=()=>action('save',async()=>{await window.setup.save(config());message('saved');});
+element('verify').onclick=()=>action('verify',async()=>{verification=null;message('checkingModels');verification=await window.setup.verify();lastMessage=null;paintVerification();});
+element('refresh').onclick=()=>action('refresh',async()=>{state.runtimeState='checking';paintRuntime();const s=await window.setup.checkRuntime();state.runtimeState=s.state;paintRuntime();});
+element('continue').onclick=()=>window.setup.continue();element('folder').onclick=()=>action('folder',()=>window.setup.folder());element('git').onclick=()=>action('git',()=>window.setup.link('git'));
+element('materials-download').onclick=()=>action('materials-download',()=>window.setup.materialsDownload());
+for(const [id,method]of [['qe-install','qeInstall'],['qe-verify','qeVerify'],['qe-cancel','qeCancel']])element(id).onclick=()=>action(id,async()=>{watchQE();paintQE(lastQE);paintQE(await window.setup[method]());});
+element('qe-prerequisites').onclick=()=>action('qe-prerequisites',async()=>{await window.setup.qePrerequisites();paintQE(await window.setup.qeStatus());});
+element('qe-guide').onclick=()=>action('qe-guide',()=>window.setup.link('qe'));
+element('qe-use').onclick=()=>action('qe-use',async()=>{await window.setup.qeUse();paintQE(await window.setup.qeStatus());element('qe_config').value=lastQE.configPath;message('qeSelected');});
+for(const [id,service]of [['chat-local','local'],['chat-api','api']])element(id).onclick=()=>action(id,()=>window.setup.openConnection({section:'connection',service}));
+element('context-open').onclick=()=>action('context-open',()=>window.setup.openConnection({section:'context'}));
+element('guide-open').onclick=()=>window.perfumerDesktop.openSetup({onboarding:true});
+for(let n=1;n<=3;n++)element('step-'+n).onclick=()=>action('step-'+n,()=>moveStep(n));
+element('guide-next').onclick=()=>action('guide-next',()=>moveStep(Math.min(3,step+1)));element('guide-previous').onclick=()=>action('guide-previous',()=>moveStep(Math.max(1,step-1)));
+for(const [id,kind]of [['guide-later','defer'],['guide-finish','complete']])element(id).onclick=()=>action(id,async()=>{state.onboarding=await window.setup.onboarding({action:kind});paintGuide();});
+for(const [id,method]of [['update-check','check'],['update-download','download'],['update-cancel','cancel']])element(id).onclick=()=>action(id,async()=>{watchUpdates();paintUpdates(lastUpdate);paintUpdates(await window.setup.modelUpdates[method]());});
+element('update-select').onclick=()=>action('update-select',async()=>paintUpdates(await window.setup.modelUpdates.select(element('update-version').value)));
+element('storage-choose').onclick=()=>action('storage-choose',async()=>paintStorage(await window.setup.chooseStorage()));
+element('storage-migrate').onclick=()=>action('storage-migrate',async()=>paintStorage(await window.setup.migrateStorage()));
+window.perfumerDesktop.onDataFolder(paintStorage);
+window.setup.onStorageOpen(()=>{element('data-section').hidden=false;element('data-section').scrollIntoView({block:'start'});});
+window.perfumerDesktop.onLanguage(s=>{language=s.language;paintLanguage();});
+window.setup.onMode(s=>{guide=s.onboarding;loadStatus().catch(()=>message('operationFailed'));});
+window.addEventListener('focus',()=>{window.setup.status().then(s=>{state.chat=s.chat;element('chat-status').textContent=t(s.chat.configured?'chatReady':'chatMissing');}).catch(()=>{});});
+loadStatus().catch(()=>message('operationFailed'));
+window.addEventListener('beforeunload',()=>{clearInterval(qeTimer);clearInterval(updateTimer);});

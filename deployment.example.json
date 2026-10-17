@@ -1,0 +1,9 @@
+{
+  "port": 8261,
+  "node": "C:/Program Files/nodejs/node.exe",
+  "python": "C:/Perfumer/.venv/Scripts/python.exe",
+  "shell": "C:/Program Files/Git/bin/bash.exe",
+  "ollama": "C:/Users/YOUR_USER/AppData/Local/Programs/Ollama/ollama.exe",
+  "ollama_host": "127.0.0.1:8262",
+  "ollama_models": ""
+}

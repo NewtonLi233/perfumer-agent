@@ -1,0 +1,80 @@
+# Download, install, and run Perfumer
+
+## 1. Get the current source
+
+Log in to an authorized GitHub account. On [main](https://github.com/NewtonLi233/perfumer-agent/tree/main), choose **Code → Download ZIP**, then extract all files into a normal local folder such as `C:/Perfumer`. Alternatively, clone `https://github.com/NewtonLi233/perfumer-agent.git` with branch `main`. Keep the directory structure intact.
+
+The latest source includes `agent/perfumer`, the band feature/model architecture code, library construction tools, small built-in structures, and tests. It contains no private conversations or installed runtimes. Historical release ZIPs do not contain the latest application or the required Perfumer-band model v1.0 checkpoint.
+
+## 2. Install dependencies (Windows)
+
+Install Node.js 22.19 or newer, Python 3.12 with the Python launcher, and Git for Windows. Run `Install-Perfumer.cmd`. It creates `.venv`, installs CPU PyTorch and the scientific Python dependencies, installs the locked npm packages, and creates `data/config.json` from the credential-free example only if the file does not exist.
+
+For an existing compatible environment, set `PERFUMER_PYTHON` to its Python executable and `PERFUMER_SHELL` to Git Bash. Optional `deployment.local.json` can override runtime paths: copy `deployment.example.json`, replace every placeholder, and keep it local. Do not copy a Windows virtual environment between machines.
+
+## 3. Supply scientific assets
+
+Follow [MODELS.md](MODELS.md) for locations and exact hashes. Obtain `Perfumer-band-model.pt` through the repository owner's approved distribution; this checkpoint is not included in Git or the historical v1.1.0 release. Obtain the matching MACE model and normalization assets as described there. Missing or mismatched assets fail explicitly, with no fallback to old weights.
+
+Copy `material-assets.example.json` to `material-assets.json` if paths differ from the defaults. Paths may be absolute, or relative to this configuration file. `PERFUMER_MATERIAL_CONFIG` selects an alternative configuration file. Individual `PERFUMER_BAND_CHECKPOINT`, `PERFUMER_BAND8_ROOT`, `PERFUMER_BAND_PACKAGE_ROOT`, `PERFUMER_MACE_MODEL`, `PERFUMER_MACE_NORM`, and `PERFUMER_RELAX_MODEL` variables override the corresponding paths. The Python band and relax loaders also support these variables for direct calls. Hashes are pinned in the loaders; editing a JSON hash does not relax validation.
+
+The web interface starts without scientific weights. Actual scientific tools check the assets they need.
+
+## 4. Configure the conversational LLM
+
+Start Perfumer and open **Settings / LLM connection**. Configure your OpenAI-compatible base URL, installed model name, and API key. The sample uses a placeholder and has no credential. Choose a model that supports tool calls. Interface language affects the UI; replies follow the language of each question.
+
+The built-in option expects an already installed `perfumer-qwen3.8:27b-q4` at `http://127.0.0.1:8262`. No LLM weights are downloaded by this repository. The launcher can start the installed Ollama service when built-in mode is selected; it also checks/reconnects it when the web app is already running. Set the Ollama executable/model-library paths in the optional deployment file if discovery does not find them. `-NoLocalLLM` skips this recovery for externally managed endpoints. The built-in endpoint is fixed to loopback port 8262; keep `ollama_host` consistent.
+
+Context options include 16K through 256K and the tested 252K (258,048) setting. Larger settings create application-specific aliases that reference existing local weights. Actual resident capacity is verified before inference. Input and output share this budget; full-capacity long-prompt stress testing has not been performed.
+
+## 5. Configure QE for relaxation
+
+For Windows, install Quantum ESPRESSO and MPI inside your WSL distribution. Copy `agent/perfumer/qe-config.example.json` to `agent/perfumer/qe-config.json`, set the WSL distribution, executables, SSSP PBE metadata and pseudopotential paths, and check the pseudopotentials for the actual requested elements. The app verifies their checksums before pre-relaxation and verifies real QE execution, convergence, final force, and geometry before accepting a relaxed result.
+
+The workflow optimizes atomic positions at a fixed cell, using non-spin-polarized PBE without explicit SOC. It does not search magnetic ground states or perform QE band calculations. Direct ML band prediction can skip relaxation but is labeled as using unrelaxed input geometry.
+
+## 6. Optional material input library
+
+Without a library, ordinary uploaded/built-in structure workflows still work. To enable lookup, install an authorized input-only library with its `library.sqlite3` and `manifest.json` under `data/material-library`, or point `PERFUMER_MATERIAL_LIBRARY_DIR` to its directory. Never commit this corpus or its source JSONL.
+
+If you hold the matching approved source corpus, rebuild it with:
+
+```powershell
+python scripts/build-material-library.py --source PATH_TO_SOURCE_JSONL --index PATH_TO_INDEX_JSONL --provenance PATH_TO_PROVENANCE_ZIP --output data/material-library
+```
+
+The builder pins source/index/provenance hashes, verifies the source rows, strips instruction and output labels, and publishes only input data. It is intentionally not a generic importer for arbitrary datasets. `scripts/compress-material-library.py --library-dir PATH` creates and validates a compressed candidate while retaining the original. Review the candidate report before replacing any installed database. The original local corpus contained 68,974 entries; it is not distributed in this Git snapshot.
+
+## 7. Start, stop, and update
+
+Run `Start-Perfumer.cmd`, then open `http://127.0.0.1:8261`. `PERFUMER_PORT` can choose another port. The launcher uses a local `data/` folder unless `PERFUMER_DATA_DIR` is set. `Stop-Perfumer.cmd` verifies ownership, asks active calculations to cancel and waits, then stops only this app; it leaves shared Ollama running.
+
+For updates, export important conversations and retain your data/configuration/assets. Download a new source archive or pull `main`, reinstall npm dependencies if the lock changes, and restart at a convenient time. Users of older releases can set `PERFUMER_DATA_DIR` to the old `agent/perfumer` data location or export/import their conversations. Do not overwrite a running installation during active calculations.
+
+## Linux manual installation
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+.venv/bin/python -m pip install -r agent/perfumer/requirements.txt
+(cd agent/perfumer && npm ci --ignore-scripts)
+mkdir -p data
+cp agent/perfumer/config.example.json data/config.json
+# Configure the LLM, scientific assets, and QE paths before scientific use.
+PERFUMER_PYTHON="$PWD/.venv/bin/python" PERFUMER_HOST=127.0.0.1 node agent/perfumer/src/server.mjs
+```
+
+Linux QE execution is supported by the helper but the complete scientific workflow has not been revalidated on Linux for this snapshot. Windows is the local validation platform.
+
+## Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| GitHub 404 / download denied | Sign in with a repository-authorized account. |
+| No model connected | Configure your own compatible LLM endpoint or start the installed local model. |
+| Missing or mismatched checkpoint | Obtain the exact Perfumer-band model v1.0 asset; do not rename the older release checkpoint. |
+| Missing QE or pseudopotentials | Configure the QE file and matching SSSP assets; no simulated QE fallback exists. |
+| Missing material library | Install an authorized input-only corpus, or continue with uploaded/built-in structures. |
+| Test worker cannot import numpy | Set `PERFUMER_PYTHON` to the Python environment containing the scientific dependencies. |
+| Port already occupied | Choose another `PERFUMER_PORT`; the launcher does not stop an unrelated service. |

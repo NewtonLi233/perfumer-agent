@@ -1,0 +1,1744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perfumer — 材料计算工作台</title>
+<script src="/web/lib/echarts.min.js"></script>
+<script src="/web/lib/3Dmol-min.js"></script>
+<script src="/web/lib/marked.min.js"></script>
+<script src="/web/lib/purify.min.js"></script>
+<style>
+:root{
+  --bg:#FAFAF8; --chat:#F4F3EF; --card:#FFFFFF; --line:#E8E6E0; --line2:#D9D6CD;
+  --ink:#1B1A16; --ink2:#4A473F; --dim:#8B857A; --faint:#B8B2A6;
+  --acc:#C05B3B; --acc-soft:#F6E9E2; --blue:#2F6FEB; --ok:#2E7D46; --warn:#B45309; --err:#C93B3B;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --sans:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;
+  --r-s:9px; --r-m:13px; --r-l:18px;
+  --sh-s:0 1px 2px rgba(27,26,22,.05);
+  --sh-m:0 4px 16px rgba(27,26,22,.07);
+  --sh-l:0 12px 40px rgba(27,26,22,.13);
+  --ease:cubic-bezier(.22,.7,.3,1);
+  --sbw:272px;
+}
+*{box-sizing:border-box} html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14.5px/1.6 var(--sans);
+     display:flex;height:100vh;overflow:hidden}
+::selection{background:rgba(192,91,59,.18)}
+button{background:var(--acc);color:#fff;border:none;border-radius:10px;padding:8px 15px;
+       cursor:pointer;font-size:13px;font-family:var(--sans);font-weight:600;transition:.15s var(--ease)}
+button:hover{filter:brightness(1.06)}
+button:active{transform:translateY(1px)}
+button.ghost{background:transparent;color:var(--ink2);border:none;font-weight:500}
+button.ghost:hover{background:rgba(27,26,22,.06);color:var(--ink);filter:none}
+button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.iconbtn{background:transparent;color:var(--ink2);width:34px;height:34px;padding:0;border-radius:9px;
+  display:inline-flex;align-items:center;justify-content:center;flex:none}
+.iconbtn:hover{background:rgba(27,26,22,.07);color:var(--ink);filter:none}
+
+/* ================= sidebar (conversation drawer) ================= */
+#sidebar{width:var(--sbw);flex:none;background:var(--chat);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;overflow:hidden;
+  transition:width .32s var(--ease),opacity .25s var(--ease)}
+body.sb-closed #sidebar{width:0;opacity:0;border-right-color:transparent}
+.sb-head{display:flex;align-items:center;gap:10px;padding:16px 14px 10px}
+.sb-head .mark{width:29px;height:29px;border-radius:9px;flex:none;
+  background:linear-gradient(140deg,#DA8B67,#B34E2E);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;
+  box-shadow:inset 0 -2px 4px rgba(0,0,0,.14)}
+.sb-head .name{font-size:15.5px;font-weight:700}
+#btnNew{margin:6px 14px 4px;width:calc(100% - 28px);display:flex;align-items:center;gap:9px;justify-content:center}
+.sb-label{font-size:11px;color:var(--faint);font-weight:650;letter-spacing:.8px;
+  padding:18px 22px 7px;text-transform:uppercase}
+#chatlist{flex:1;overflow-y:auto;padding:0 10px 10px}
+#chatlist .empty{color:var(--faint);font-size:12.5px;padding:14px 12px;text-align:center;line-height:1.5}
+#chatlist .srow{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;cursor:pointer;transition:.12s}
+#chatlist .srow:hover{background:rgba(27,26,22,.055)}
+#chatlist .srow.on{background:var(--acc-soft)}
+#chatlist .st{flex:1;min-width:0}
+#chatlist .stt{font-size:13px;color:var(--ink);white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+.sb-foot{border-top:1px solid var(--line);padding:8px 10px 10px;display:flex;flex-direction:column;gap:1px}
+.sb-foot button{justify-content:flex-start;display:flex;align-items:center;gap:9px;
+  font-size:13px;padding:8px 12px;font-weight:500}
+.llmstat{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--dim);
+  padding:8px 12px 4px}
+.llmstat .dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:none}
+.llmstat.on .dot{background:var(--ok);box-shadow:0 0 0 3px rgba(46,125,70,.15)}
+
+/* ================= main column ================= */
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+#hdr{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 14px;flex:none;flex-wrap:wrap;
+  border-bottom:1px solid transparent;transition:border-color .3s}
+#hdr .hdr-title{font-size:14px;font-weight:620;color:var(--ink2);white-space:normal;overflow-wrap:anywhere;line-height:1.5;min-width:0;flex:1 1 240px;max-height:120px;overflow-y:auto}
+body.artifacts-on #hdr{border-bottom-color:var(--line)}
+
+/* ================= stage: chat + artifacts ================= */
+#stage{flex:1;display:flex;min-height:0;min-width:0}
+#chatcol{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg);
+  transition:width .34s var(--ease)}
+body.artifacts-on #chatcol{width:47%;flex:none;border-right:1px solid var(--line);background:var(--chat)}
+#chatcol.drag{outline:2px dashed var(--acc);outline-offset:-8px}
+#msgs{flex:1;overflow-y:auto;padding:28px 24px 20px;display:flex;flex-direction:column;gap:20px;scroll-behavior:smooth}
+#msgs>*{width:100%;max-width:760px;margin:0 auto;animation:rise .3s var(--ease) both}
+#msgs.replay>*{animation:none}
+
+/* user message */
+.msg.user{display:flex;justify-content:flex-end}
+.msg.user .body{background:var(--acc-soft);border:1px solid #EDD8CC;color:var(--ink);
+  border-radius:var(--r-l) var(--r-l) 5px var(--r-l);padding:11px 16px;max-width:86%;
+  white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px}
+
+/* agent message */
+.msg.agent{display:block}
+.msg.agent .col{min-width:0;width:100%}
+.msg.agent .body{color:var(--ink);font-size:14.5px;line-height:1.68}
+.msg.agent .body.streaming::after{content:"▍";color:var(--acc);margin-left:1px;animation:blink 1s steps(2,start) infinite}
+
+/* markdown */
+.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
+.md h1,.md h2,.md h3,.md h4{margin:16px 0 7px;line-height:1.3;font-weight:680}
+.md h1{font-size:17.5px}.md h2{font-size:16px}.md h3{font-size:15px}.md h4{font-size:14.5px}
+.md p{margin:8px 0}
+.md strong{font-weight:680;color:#9A4526}
+.md em{font-style:italic}
+.md a{color:var(--blue);text-decoration:none;border-bottom:1px solid rgba(47,111,235,.35)}
+.md a:hover{border-bottom-color:var(--blue)}
+.md ul,.md ol{margin:8px 0;padding-left:22px}
+.md li{margin:3.5px 0}
+.md li::marker{color:var(--acc)}
+.md code{font-family:var(--mono);font-size:.86em;background:#EFEDE6;padding:2px 6px;border-radius:5px;color:#6B4E3F}
+.md pre{background:#23211C;color:#EDEAE2;border-radius:var(--r-m);padding:14px 16px;
+        overflow-x:auto;margin:10px 0}
+.md pre code{background:none;color:inherit;padding:0;font-size:12.5px;line-height:1.6}
+.md blockquote{margin:10px 0;padding:6px 14px;border-left:3px solid var(--line2);color:var(--ink2)}
+.md hr{border:none;border-top:1px solid var(--line);margin:14px 0}
+.md table{border-collapse:collapse;margin:10px 0;font-size:13.5px;width:auto}
+.md th,.md td{border:1px solid var(--line);padding:6px 12px;text-align:left}
+.md th{background:var(--chat);font-weight:650}
+
+/* tool steps */
+.msg.tool{padding-left:0}
+.stepline{display:flex;align-items:center;gap:11px;background:var(--card);border:1px solid var(--line);
+          border-radius:var(--r-m);padding:10px 14px;font-size:13px;color:var(--ink2);
+          box-shadow:var(--sh-s)}
+.stepline .tick{flex:none;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;background:#E8F2EB;color:var(--ok)}
+.stepline .tick svg{animation:pop .3s var(--ease) both}
+.stepline.working .tick{background:#F1EDE4;position:relative;overflow:hidden;color:transparent}
+.stepline.working .tick::after{content:"";position:absolute;inset:3px;border-radius:50%;
+  border:2px solid #DDD4C4;border-top-color:var(--acc);animation:spin .75s linear infinite}
+.stepline .tname{font-weight:600;color:var(--ink)}
+.stepline .tsum{color:var(--ink2);font-size:12.5px;min-width:0;flex:1;overflow:hidden;
+                text-overflow:ellipsis;white-space:nowrap}
+.stepline details{flex:none}
+.stepline summary{cursor:pointer;color:var(--faint);font-size:11.5px;list-style:none;user-select:none}
+.stepline summary:hover{color:var(--acc)}
+.stepline summary::before{content:"⋯ "}
+.stepline .targs{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:8px;
+                 word-break:break-all;background:var(--chat);border-radius:8px;padding:9px 11px}
+.status{color:var(--dim);font-size:13px;padding-left:0}
+.tool-log>summary{cursor:pointer;list-style:none;flex-wrap:wrap}
+.tool-log>summary::before{content:"▸";color:var(--dim)}
+.tool-log[open]>summary::before{content:"▾"}
+.tool-log .tsum{white-space:normal;overflow-wrap:anywhere;flex-basis:100%;padding-left:31px}
+.tool-detail{padding:10px 14px;border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;background:var(--card)}
+.tool-detail .status{padding:3px 0;font-size:12px}
+.tool-detail .targs{white-space:pre-wrap;overflow-wrap:anywhere;font:11px var(--mono);color:var(--dim)}
+.band-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;margin:8px 0}
+.band-controls select{font:inherit;margin-left:5px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:inherit}
+#bandSpinControl[hidden],#band-spin-note[hidden]{display:none!important}
+#band-display-note{margin:5px 0 12px}
+@media(max-width:760px){body.artifacts-on #stage{flex-direction:column;overflow:auto}body.artifacts-on #chatcol{width:100%;min-height:42vh;flex:none}body.artifacts-on #rescol{min-height:65vh;flex:none}#hdr .hdr-title{flex-basis:180px}.msg.tool{padding-left:0}.motion-controls select{max-width:230px}}
+
+/* empty / hero state */
+.empty{margin:auto auto 30px;text-align:center;max-width:510px;padding:12px}
+.emark{width:56px;height:56px;border-radius:18px;background:linear-gradient(140deg,#DA8B67,#B34E2E);
+  color:#fff;font-weight:800;font-size:28px;display:flex;align-items:center;justify-content:center;
+  margin:0 auto 20px;box-shadow:0 12px 30px rgba(179,78,46,.30);animation:rise .4s var(--ease) both}
+.eh{font-size:21px;font-weight:680;margin-bottom:9px;letter-spacing:.1px}
+.ep{color:var(--ink2);font-size:14px;line-height:1.6;margin-bottom:26px}
+.echips{display:flex;flex-direction:column;gap:9px}
+.echip{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:12px 17px;
+  font-size:13.5px;color:var(--ink2);cursor:pointer;text-align:left;font-family:var(--sans);
+  box-shadow:var(--sh-s);transition:border-color .15s,box-shadow .15s,color .15s;
+  animation:rise .35s var(--ease) both}
+.echip:nth-child(2){animation-delay:.06s}.echip:nth-child(3){animation-delay:.12s}
+.echip:hover{border-color:var(--acc);color:var(--ink);box-shadow:0 4px 14px rgba(192,91,59,.12)}
+
+/* input dock */
+#inputrow{display:flex;gap:9px;padding:14px 24px 16px}
+body.artifacts-on #inputrow{padding:14px 18px 16px}
+.attach{width:46px;height:49px;padding:0;border-radius:var(--r-m);background:var(--card);border:1px solid var(--line2);
+  color:var(--ink2);display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer;
+  box-shadow:var(--sh-s);transition:border-color .15s,color .15s}
+.attach:hover{border-color:var(--acc);color:var(--acc)}
+#inp{flex:1;background:var(--card);border:1px solid var(--line2);border-radius:var(--r-m);color:var(--ink);
+     padding:13px 16px;font-size:14.5px;resize:none;height:49px;font-family:var(--sans);
+     box-shadow:var(--sh-s);transition:border-color .15s,box-shadow .15s}
+#inp:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(192,91,59,.13),var(--sh-s)}
+#inp::placeholder{color:var(--faint)}
+#btnSend{height:49px;padding:0 22px;border-radius:var(--r-m);display:flex;align-items:center;gap:8px}
+
+/* ================= artifacts panel ================= */
+#rescol{display:none;flex:1;flex-direction:column;min-width:0;background:var(--bg)}
+body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
+#artabs{display:flex;gap:4px;padding:12px 18px 10px;flex:none;align-items:center;flex-wrap:wrap}
+.atab{display:flex;align-items:center;gap:7px;padding:8px 15px;border-radius:10px;cursor:pointer;
+      color:var(--dim);font-size:13px;font-family:var(--sans);font-weight:500;transition:.15s var(--ease);
+      border:1px solid transparent}
+.atab svg{opacity:.75}
+.atab:hover{color:var(--ink);background:rgba(27,26,22,.045)}
+.atab.on{color:var(--ink);background:var(--card);border-color:var(--line);font-weight:620;
+         box-shadow:var(--sh-s)}
+#artabs .spacer{flex:1}
+#panelClose{margin-left:4px}
+.pane{flex:1;display:none;overflow:auto;padding:6px 20px 20px}
+.pane.on{display:block;animation:fadein .22s var(--ease) both}
+.subtitle{font-size:13px;color:var(--dim);margin:4px 2px 14px;line-height:1.5}
+.motion-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
+.motion-controls label{display:flex;gap:7px;align-items:center;font-size:12px;color:var(--ink2)}
+.motion-controls select{max-width:270px;padding:7px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink)}
+#motion-status{font-size:13px;padding:9px 12px;border-radius:8px;background:var(--acc-soft);color:var(--warn);margin-bottom:10px}
+#motion-summary{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0;font-variant-numeric:tabular-nums}
+#motion-summary span{padding:9px 12px;background:var(--card);border:1px solid var(--line);border-radius:8px;font-size:13px}
+#motion-view{height:360px;min-height:260px;width:100%;position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+#motion-chart{width:100%;height:340px}
+#motion-table-wrap{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+#motion-table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+#motion-table th,#motion-table td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+#motion-table th{position:sticky;top:0;background:var(--bg);z-index:1}
+#motion-table tr.motion-selected{background:var(--acc-soft)}
+#motion-table tbody tr{cursor:pointer}
+#motion-empty{padding:36px 16px;color:var(--dim);line-height:1.7}
+.pane-empty{height:100%;min-height:340px;display:flex;align-items:center;justify-content:center;
+             color:var(--faint);font-size:14px;text-align:center;padding:0 40px}
+#bandswrap{height:calc(100vh - 200px)}
+#bandswrap .chart{width:100%;height:100%}
+#struct3d{width:100%;height:calc(100vh - 300px);border:1px solid var(--line);border-radius:var(--r-m);
+          overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;
+          cursor:grab;background:#fff}
+#struct3d:active{cursor:grabbing}
+#struct3d .tip{position:absolute;bottom:10px;left:14px;color:var(--dim);font-size:11.5px;
+               font-family:var(--mono);z-index:5}
+#struct3d .vtools{position:absolute;top:10px;right:12px;z-index:5;display:flex;gap:6px}
+#struct3d .vtools button{padding:5px 11px;font-size:11.5px;border-radius:8px;background:#fff;
+  color:var(--ink2);border:1px solid var(--line2);box-shadow:none}
+#structtable{font-family:var(--mono);font-size:12px;color:var(--dim);padding:12px 2px}
+#relaxwrap{height:calc(100vh - 222px)}
+#relaxwrap .chart{width:100%;height:100%}
+#relaxinfo{font-family:var(--mono);font-size:12px;color:var(--dim);padding:11px 2px}
+#jsonview{font-family:var(--mono);font-size:12px;white-space:pre;color:var(--ink2);
+          background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);
+          padding:16px 18px;overflow:auto;max-height:calc(100vh - 202px);box-shadow:var(--sh-s)}
+
+/* ================= modal ================= */
+#modal{position:fixed;inset:0;background:rgba(27,26,22,.34);display:none;align-items:center;
+       justify-content:center;z-index:50;backdrop-filter:blur(2px)}
+#modal .card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r-l);
+             padding:26px 28px;width:min(540px,95vw);max-height:92vh;overflow-y:auto;box-shadow:var(--sh-l);animation:rise .22s var(--ease) both}
+#modal h3{margin:0 0 5px;font-size:16px;font-weight:680}
+#modal .sub{color:var(--dim);font-size:13px;margin-bottom:16px;line-height:1.5}
+#cfBuiltin{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;
+           background:var(--bg);color:var(--ink);border:1px solid var(--line2);border-radius:var(--r-m);padding:12px 15px;
+           font-family:var(--sans);transition:.15s var(--ease)}
+#cfBuiltin .bt-name{font-size:13.5px;font-weight:650}
+#cfBuiltin .bt-meta{font-size:12px;color:var(--dim)}
+#cfBuiltin:hover{border-color:var(--acc)}
+#cfBuiltin.on{border-color:var(--acc);background:var(--acc-soft);box-shadow:0 0 0 3px rgba(192,91,59,.10)}
+#cfBuiltin.on .bt-name::after{content:"✓";color:var(--acc);margin-left:8px;font-size:12px}
+#cfBuiltin .bt-meta .down{color:var(--err)}
+#cfCustom.off{display:none}
+#modal .or{display:flex;align-items:center;gap:10px;color:var(--faint);font-size:11px;margin:15px 0 4px}
+#modal .or::before,#modal .or::after{content:"";flex:1;height:1px;background:var(--line)}
+#modal label{display:block;font-size:11px;color:var(--dim);margin:13px 0 4px;font-family:var(--mono)}
+#modal input{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:10px;
+             color:var(--ink);padding:10px 12px;font-size:13px;font-family:var(--mono);transition:.15s}
+#modal input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(192,91,59,.12)}
+#modal .row{display:flex;gap:10px;justify-content:flex-end;margin-top:24px}
+#modal select{width:100%;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--ink)}
+#modal input[type=checkbox]{width:auto;margin-right:8px}
+#contextStat{font-size:11px;white-space:nowrap;padding:5px 8px;color:var(--dim)}
+#contextNote{font-size:12px;color:var(--warn);padding:5px 24px 0}
+#cf_runtime{margin:8px 0;color:var(--dim);font-size:12px}
+#runBar{padding:6px 24px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dim)}
+#runBar[hidden]{display:none} #runText{flex:1}
+#memoryModal{position:fixed;inset:0;background:rgba(27,26,22,.34);z-index:55;display:none;align-items:center;justify-content:center}
+#memoryModal .card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r-l);padding:24px;width:min(760px,95vw);max-height:90vh;overflow:auto;box-shadow:var(--sh-l)}
+#memoryModal h3{margin:0} #memoryModal .sub{color:var(--dim);font-size:13px;margin:8px 0 16px}
+#memoryModal textarea,#memoryModal input[type=text]{width:100%;border:1px solid var(--line2);border-radius:9px;padding:10px;background:var(--bg);color:var(--ink);font:13px/1.6 var(--sans)}
+#memoryModal textarea{min-height:100px;resize:vertical} #memoryModal pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:14px;font-size:12px;max-height:220px;overflow:auto}
+#memoryModal .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+#memoryFiles a{display:block;padding:5px 0;overflow-wrap:anywhere;color:var(--blue)}
+#memoryResults{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
+#deleteModal{position:fixed;inset:0;background:rgba(27,26,22,.44);z-index:65;display:none;align-items:center;justify-content:center;padding:16px}
+#deleteModal .card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r-l);padding:24px;width:min(520px,100%);max-height:90vh;overflow:auto;box-shadow:var(--sh-l)}
+#deleteModal h3{margin:0 0 14px} #deleteSessionTitle{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22vh;overflow:auto;font-weight:600}
+#deleteWarning{font-size:14px;line-height:1.6;color:var(--dim)} #deleteError{font-size:13px;color:var(--err);white-space:pre-wrap;overflow-wrap:anywhere}
+#deleteModal .actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:20px}
+#deleteConfirm{background:var(--err)} #deleteModal button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+
+/* scrollbars + motion */
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-thumb{background:#D4D0C6;border-radius:7px;border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:#BDB8AB;border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-track{background:transparent}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes slidein{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+<link rel="stylesheet" href="/web/perfumer-theme.css">
+<link rel="stylesheet" href="/web/relax-display.css">
+<link rel="stylesheet" href="/web/downloads-display.css">
+</head>
+<body>
+<aside id="sidebar">
+  <div class="sb-head">
+    <span class="name">Perfumer</span>
+    <span style="flex:1"></span>
+    <button class="iconbtn" id="sbCollapse" title="Hide sidebar">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+  </div>
+  <button id="btnNew">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    <span data-ui="newChat">New chat</span></button>
+  <div class="sb-label" id="chatListLabel">Conversations</div>
+  <div id="chatlist"></div>
+  <div class="sb-foot">
+    <button class="ghost" id="btnMemory"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span data-ui="memory">Memory &amp; files / 记忆与文件</span></button>
+    <button class="ghost" id="btnImport"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></svg></span><span data-ui="import">Import conversation / 导入会话</span></button>
+    <input id="bundleInput" type="file" accept=".gz,.perfumer.json.gz" hidden>
+    <button class="ghost" id="btnArchives"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v4H4zM6 8v12h12V8M10 12h4"/></svg></span><span id="archivesLabel">Archived conversations</span></button>
+    <button class="ghost" id="btnCfg"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg></span><span data-ui="settings">Settings / 设置</span></button>
+    <button class="ghost llmstat" id="llmStat" type="button" aria-haspopup="dialog"><span class="dot" aria-hidden="true"></span><span class="model-caption"><span id="llmStatTxt">Model</span><span id="llmStatHint"></span></span><svg class="model-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
+  </div>
+</aside>
+
+<div id="main">
+  <header id="hdr">
+    <button class="iconbtn" id="sbToggle" title="Conversations">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <span class="hdr-title" id="chatTitle">New conversation</span>
+    <span style="flex:1"></span>
+    <button class="ghost" id="contextStat" title="Context settings">Context 128K</button>
+    <button class="ghost" id="btnModelSettings" data-ui="llmSettings">LLM 接入</button>
+    <button class="ghost" id="panelReopen" hidden title="Show artifacts panel">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      <span data-ui="artifacts">artifacts</span></button>
+  </header>
+  <div id="stage">
+    <div id="chatcol">
+      <div id="msgs"></div>
+      <div id="contextNote" role="status" hidden></div>
+      <div id="runBar" hidden><span id="runText" role="status"></span><button id="btnReconnect" class="ghost" hidden>Reconnect</button></div>
+      <div id="inputrow">
+        <button id="btnAttach" class="attach" title="Attach a structure file (JSON, CIF, POSCAR, xyz) — or drag &amp; drop onto the chat">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
+        <div id="composerAttachments" role="list" hidden></div>
+        <textarea id="inp" rows="1" placeholder="Ask about a material…"></textarea>
+        <button id="btnSend" type="button" data-action="send" aria-label="Send" title="Send"><span id="sendLabel">Send</span>
+          <svg class="send-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          <svg class="stop-icon" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+        </button>
+      </div>
+      <input type="file" id="fileInput" hidden accept=".json,.cif,.xyz,.vasp,.poscar,.xsf,.txt">
+    </div>
+    <div id="resultsDivider" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="chatcol rescol" aria-label="Resize Results"></div>
+    <div id="rescol">
+      <div id="artabs">
+        <div class="atab on" data-pane="p-band">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17c2-6 4-9 6-9s3 8 5 8 3-5 5-9"/></svg>
+          <span data-ui="bandTab">Band structure</span></div>
+        <div class="atab" data-pane="p-struct">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5zM3 7l9 5 9-5M12 12v10"/></svg>
+          <span data-ui="structureTab">Crystal structure</span></div>
+        <div class="atab" data-pane="p-relax">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20c8 0 10-16 18-16M3 20h4"/></svg>
+          <span data-ui="relaxTab">Relaxation</span></div>
+        <div class="atab" data-pane="p-motion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="17" r="3"/><circle cx="17" cy="6" r="3"/><path d="m8 14 6-6M9 8h5v5"/></svg><span id="motion-tab-title">Atomic displacement</span></div>
+        <div class="atab" data-pane="p-json">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2"/></svg>
+          <span data-ui="dataTab">Data</span></div>
+        <span class="spacer"></span>
+        <button class="iconbtn" id="panelClose" title="Hide artifacts panel">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="pane on" id="p-band">
+        <div class="band-controls"><label><input type="checkbox" id="bandSmoothing" checked> <span data-ui="smoothing">Smooth curve connections</span></label><label id="bandSpinControl" hidden><span data-ui="bandSpin">Spin channel</span><select id="bandSpin" aria-label="Spin channel"></select></label></div>
+        <div class="subtitle" id="band-spin-note" aria-live="polite" hidden></div>
+        <div class="subtitle" id="band-display-note"></div>
+        <details id="bandProvenance" class="result-provenance" hidden><summary data-ui="provenance">模型与结构来源</summary><dl id="bandProvenanceData"></dl></details>
+        <div id="bandswrap"><div class="chart" id="bandchart"><div class="pane-empty">Band structure predictions appear here once the agent runs the band tool.</div></div></div>
+      </div>
+      <div class="pane" id="p-struct">
+        <div class="subtitle" data-ui="structureHelp">The crystal structure — drag to rotate, scroll to zoom. Colours follow the CPK convention.</div>
+        <div id="struct3d">
+          <div class="vtools"><button id="btnResetView">reset view</button></div>
+          <div class="tip">drag to rotate · scroll to zoom</div>
+        </div>
+        <div id="structtable"></div>
+      </div>
+      <div class="pane" id="p-relax">
+        <div id="relaxsummary" hidden></div>
+        <div id="relaxcontrols" hidden>
+          <label><span id="relaxPhaseLabel"></span><select id="relaxPhase"></select></label>
+          <label><span id="relaxMetricLabel"></span><select id="relaxMetric"></select></label>
+        </div>
+        <div id="relaxwrap"><div class="chart" id="relaxchart"><div class="pane-empty">Relaxation energy curves appear here once the agent relaxes a structure.</div></div></div>
+        <div id="relaxinfo"></div>
+      </div>
+      <div class="pane" id="p-motion">
+        <div id="motion-description" class="subtitle"></div>
+        <div id="motion-empty"></div>
+        <div id="motion-content" hidden>
+          <div class="motion-controls">
+            <label><span id="motion-stage-label"></span><select id="motion-stage"></select></label>
+            <label><span id="motion-scale-label"></span><select id="motion-scale"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option><option value="100">100×</option></select></label>
+            <label><span id="motion-atom-label"></span><select id="motion-atom"></select></label>
+            <button class="ghost" id="motion-reset"></button>
+          </div>
+          <div id="motion-status" role="status"></div>
+          <div id="motion-scale-note" class="subtitle"></div>
+          <div id="motion-summary"></div>
+          <div id="motion-view"></div>
+          <div id="motion-view-note" class="subtitle"></div>
+          <div id="motion-trend-note" class="subtitle"></div>
+          <div id="motion-chart"></div>
+          <div id="motion-table-note" class="subtitle"></div>
+          <div id="motion-table-wrap"><table id="motion-table"><thead id="motion-table-head"></thead><tbody id="motion-table-body"></tbody></table></div>
+        </div>
+      </div>
+      <div class="pane" id="p-json"><div id="jsonview">Tool outputs land here.</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle"><div class="card" id="settingsCard">
+  <div class="dialog-heading"><h3 id="settingsTitle" tabindex="0" data-ui="settings">Settings</h3><button class="iconbtn dialog-close" id="cfClose" type="button" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div id="settingsLoading" class="settings-loading" role="status" aria-live="polite" hidden></div>
+  <fieldset class="settings-body" id="settingsBody">
+  <div class="settings-section" id="settingsConnection" data-ui="llmSettings">LLM 接入</div>
+  <button id="cfBuiltin">
+    <span class="bt-name" data-ui="builtin">Local model</span>
+    <span class="bt-meta" id="cfBtMeta">Qwen3.8-27B Q4_K_M</span>
+  </button>
+  <button class="ghost" id="cfEndpointToggle" style="margin-top:8px">改用自定义接口</button>
+  <div id="cfCustom">
+    <button class="ghost local-service-button" id="cfLocalService" type="button" data-ui="existingLocalService">Existing local service</button>
+    <div class="sub" data-ui="existingLocalHelp">Connect Ollama or another running OpenAI-compatible service. Enter its existing model ID below.</div>
+    <label for="cf_provider" data-ui="provider">Provider</label><select id="cf_provider"><option value="custom" data-ui="customProvider">Custom / OpenAI-compatible</option><option value="openai">OpenAI</option><option value="anthropic">Claude / Anthropic</option><option value="deepseek">DeepSeek</option></select>
+    <label for="cf_base" data-ui="baseURL">Base URL</label><input id="cf_base" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
+    <label for="cf_key" data-ui="apiKey">API key</label><input id="cf_key" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
+    <label for="cf_model" data-ui="model">Model</label><input id="cf_model" placeholder="Enter your provider’s model ID" autocomplete="off" spellcheck="false">
+    <div id="cf_compatible_options">
+      <label for="cf_token_field" data-ui="tokenField">输出上限参数</label><select id="cf_token_field"><option value="max_tokens">max_tokens</option><option value="max_completion_tokens">max_completion_tokens</option></select>
+      <label><input id="cf_usage" type="checkbox" checked><span data-ui="usage">请求流式用量统计</span></label>
+    </div>
+  </div>
+  <button class="secondary-button" id="cfTest" type="button" data-ui="testConnection">Test connection</button>
+  <div class="sub" data-ui="testConnectionHelp">Sends one short test message using these settings. It may incur a small API charge. No conversation or files are sent.</div>
+  <div id="cf_test_status" class="sub" role="status" aria-live="polite"></div>
+  <label for="cf_context_mode" data-ui="contextMode">Context mode</label>
+  <select id="cf_context_mode"><option value="auto" data-ui="contextAuto">Automatic — detect model capacity</option><option value="manual" data-ui="contextManual">Manual budget</option></select>
+  <div id="cf_context_status" class="sub" role="status" aria-live="polite"></div>
+  <details class="settings-advanced" id="settingsContext"><summary data-ui="conversationSettings">上下文与会话记忆</summary>
+  <label for="cf_context" data-ui="context">上下文长度（tokens）</label>
+  <input id="cf_context" type="number" min="16384" max="2097152" step="1" value="131072" list="cf_context_choices">
+  <datalist id="cf_context_choices">
+    <option value="16384">16K · 16,384</option>
+    <option value="24576">24K · 24,576</option>
+    <option value="32768">32K · 32,768</option>
+    <option value="65536">64K · 65,536</option>
+    <option value="131072" data-ui="default128">128K · 131,072 (default)</option>
+    <option value="258048">252K · 258,048</option>
+    <option value="262144">256K · 262,144</option>
+  </datalist>
+  <div id="cf_runtime" role="status"></div>
+  <label for="cf_output" data-ui="output">单次回答上限</label>
+  <select id="cf_output">
+    <option value="512">512</option><option value="1024">1,024</option>
+    <option value="2048" data-ui="defaultOutput">2,048（默认）</option><option value="4096">4,096</option>
+    <option value="6144">6,144</option><option value="8192" data-ui="largeOutput">8,192（需更大上下文）</option>
+  </select>
+  <label><input id="cf_compact" type="checkbox" checked><span data-ui="compact">自动整理较早对话</span></label>
+  <label><input id="cf_memory" type="checkbox" checked><span data-ui="persistentMemory">使用会话记忆</span></label>
+  </details>
+  <div class="settings-section" data-ui="calculationSettings">计算协议</div>
+  <label for="cf_steps" data-ui="steps">Perfumer relax model 步数（1–500）</label>
+  <input id="cf_steps" type="number" min="1" max="500" step="1" value="100">
+  <label for="cf_mode" data-ui="mode">执行方式</label>
+  <select id="cf_mode" style="width:100%;padding:10px;margin-top:6px">
+    <option value="fixed" data-ui="fixed">固定步数（完成全部步数）</option>
+    <option value="budget" data-ui="budget">最多步数（收敛即停止）</option>
+  </select>
+  <details class="settings-advanced"><summary data-ui="materialLibrary">材料输入库</summary>
+    <div id="cf_library" class="sub" role="status"></div>
+  </details>
+  <details class="settings-advanced"><summary data-ui="appearanceSettings">界面与绘图</summary>
+  <label for="cf_ui_language" data-ui="uiLanguage">Interface language</label>
+  <select id="cf_ui_language"><option value="en" data-ui="english">English</option><option value="zh" data-ui="chinese">Chinese</option></select>
+  <div class="sub" data-ui="replyLanguageHelp"></div>
+  <label><input id="cf_band_smoothing" type="checkbox" checked> <span data-ui="smoothing">Smooth curve connections</span></label>
+  <div class="sub" data-ui="smoothingHelp"></div>
+  </details>
+  <div id="cfDataFolder" class="settings-data-folder" hidden>
+    <div class="settings-section" data-ui="personalDataFolder">Personal data folder</div>
+    <output id="cfDataPath" dir="auto"></output>
+    <div class="folder-actions"><button class="secondary-button" id="cfOpenDataFolder" type="button" data-ui="openFolder">Open folder</button><button class="secondary-button" id="cfChangeDataFolder" type="button" data-ui="changeFolder">Change folder</button></div>
+    <div id="cfDataFolderStatus" class="sub" role="status" aria-live="polite"></div>
+  </div>
+  <div class="desktop-settings" id="desktopSettings" hidden><button class="ghost" id="cfOnboarding" type="button" data-ui="firstSetup">First-time setup</button><button class="ghost" id="cfAbout" type="button" data-ui="about">About Perfumer</button></div>
+  <div id="cf_error" role="alert" style="color:#b42318"></div>
+  </fieldset>
+  <div class="row"><button id="cfCancel" class="ghost" style="border:1px solid var(--line2)" data-ui="cancel">Cancel</button><button id="cfSave" data-ui="save">Save</button></div>
+  <button id="settingsResize" class="dialog-resize" type="button" aria-label="Resize Settings"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="m5 14 9-9M10 14l4-4"/></svg></button>
+</div></div>
+<div id="memoryModal" role="dialog" aria-modal="true" aria-labelledby="memoryTitle"><div class="card">
+  <div class="dialog-heading"><h3 id="memoryTitle"></h3><button class="iconbtn dialog-close" id="memoryDismiss" type="button" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p class="sub" id="memoryHelp"></p>
+  <label><input id="memoryEnabled" type="checkbox"> <span id="memoryEnabledLabel"></span></label>
+  <label for="memoryNotes" id="memoryNotesLabel" style="display:block;margin-top:12px"></label>
+  <textarea id="memoryNotes" maxlength="6000"></textarea>
+  <div class="actions"><button id="memorySave"></button><button id="memoryExport" class="ghost"></button><button id="memoryClose" class="ghost"></button></div>
+  <p id="memoryError" role="alert" style="color:var(--err)"></p>
+  <h4 id="memoryPreviewLabel"></h4><pre id="memoryPreview"></pre>
+  <label for="memoryQuery" id="memoryQueryLabel"></label><div class="actions"><input id="memoryQuery" type="text" style="flex:1;width:auto"><button id="memorySearch"></button></div>
+  <div id="memoryResults"></div><h4 id="memoryFilesLabel"></h4><div id="memoryFiles"></div>
+</div></div>
+<div id="deleteModal" role="alertdialog" aria-modal="true" aria-labelledby="deleteTitle" aria-describedby="deleteSessionTitle deleteWarning deleteError" tabindex="-1"><div class="card">
+  <div class="dialog-heading"><h3 id="deleteTitle" data-ui="deleteTitle">Permanently delete conversation?</h3><button class="iconbtn dialog-close" id="deleteDismiss" type="button" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <p id="deleteSessionTitle"></p>
+  <p id="deleteWarning" data-ui="deleteWarning">This permanently deletes the conversation, its memory, uploaded files and calculation results. This cannot be undone.</p>
+  <p id="deleteError" role="alert" aria-live="polite"></p>
+  <div class="actions"><button id="deleteCancel" class="ghost" data-ui="cancel" type="button">Cancel</button><button id="deleteConfirm" data-ui="permanentDelete" type="button">Permanently delete</button></div>
+</div></div>
+<div id="sessionMenu" role="menu" aria-label="会话操作" tabindex="-1" hidden>
+  <button id="sessionMenuArchive" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zM6 8v12h12V8M10 12h4"/></svg><span></span></button>
+  <div class="session-menu-separator" role="separator"></div>
+  <button id="sessionMenuDelete" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg><span></span></button>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const msgs=$("#msgs");
+let lastBand=null,lastRelax=null,lastStruct=null;
+let lastMotion=undefined;
+let _bandChart=null,_relaxChart=null,_mol=null;
+let busy=false, uploading=false, sessionAction=false;
+let replyLanguage=null;
+let uiLanguage='zh';
+const chineseText=value=>String(value).replaceAll('Perfumer relax model','Perfumer 弛豫模型');
+const ui=(zh,en)=>uiLanguage==='zh'?chineseText(zh):en;
+function setChatTitle(value){ $('#chatTitle').textContent=value; $('#chatTitle').title=value; }
+function interactionLocked(){ return busy||uploading||sessionAction; }
+function syncInteractionState(){
+  const locked=interactionLocked();
+  ['#btnNew','#btnAttach','#btnArchives'].forEach(id=>$(id).disabled=locked);
+  syncComposerAction();
+  syncComposerAttachmentState();
+  refreshSessionMenuState();
+  $('#btnImport').disabled=locked;
+}
+function uiError(zh,en,error){
+  if(error) $('#jsonview').textContent=JSON.stringify({error:String(error?.message||error)},null,2);
+  return ui(zh,en);
+}
+
+/* ---------- markdown (marked + DOMPurify, self-hosted) ---------- */
+marked.setOptions({gfm:true,breaks:true});
+function md(t){ return DOMPurify.sanitize(marked.parse(t||"")); }
+
+/* ---------- stage / layout: chat-only -> chat+artifacts ---------- */
+function hasArtifactsNow(){ return !!(lastBand||lastRelax||lastStruct); }
+function openArtifacts(){
+  document.body.classList.add("artifacts-on");
+  $("#panelReopen").hidden=true;
+  setTimeout(()=>{ if(_bandChart) _bandChart.resize(); if(_relaxChart) _relaxChart.resize(); window.perfumerMotionResize?.(); },380);
+}
+function closeArtifactsPanel(){
+  document.body.classList.remove("artifacts-on");
+  if(hasArtifactsNow()) $("#panelReopen").hidden=false;
+}
+$("#panelClose").onclick=()=>closeArtifactsPanel();
+$("#panelReopen").onclick=()=>openArtifacts();
+const sidebarVisibilityKey='perfumer.sidebar.visibility';
+function setSidebarVisible(visible,persist=false){
+  const sidebar=$('#sidebar'),toggle=$('#sbToggle');
+  if(!visible&&sidebar.contains(document.activeElement)) toggle.focus();
+  document.body.classList.toggle('sb-closed',!visible);
+  sidebar.inert=!visible;
+  sidebar.setAttribute('aria-hidden',String(!visible));
+  toggle.setAttribute('aria-controls','sidebar');
+  toggle.setAttribute('aria-expanded',String(visible));
+  if(persist){ try{localStorage.setItem(sidebarVisibilityKey,visible?'visible':'hidden');}catch{} }
+}
+let savedSidebarVisibility=null;
+try{savedSidebarVisibility=localStorage.getItem(sidebarVisibilityKey);}catch{}
+setSidebarVisible(savedSidebarVisibility==='hidden'?false:savedSidebarVisibility==='visible'?true:!document.body.classList.contains('sb-closed'));
+$('#sbCollapse').onclick=()=>setSidebarVisible(false,true);
+$('#sbToggle').onclick=()=>setSidebarVisible(document.body.classList.contains('sb-closed'),true);
+
+/* ---------- responsive charts: re-fit whenever the panel width changes ---------- */
+function positionHsLabels(res){
+  const wrap=$("#bandswrap"),lbl=wrap.querySelector("#hslabels");
+  if(!lbl||!_bandChart||!wrap.clientWidth)return;
+  const canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+  const font=getComputedStyle(lbl);context.font=`${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
+  const layout=window.PerfumerBandDisplay.layoutLabels(res,{width:wrap.clientWidth,measure:text=>Math.ceil(context.measureText(text).width)+2});
+  const bottom=Math.max(64,layout.height+28),extra=bottom-64;
+  wrap.style.setProperty('--hs-extra-height',extra+'px');
+  lbl.style.height=layout.height+'px';lbl.style.bottom='16px';lbl.replaceChildren();
+  for(const item of layout.labels){
+    const node=document.createElement('div');node.className='high-symmetry-label';node.textContent=item.lines.join('\n');node.title=item.text;
+    node.dataset.axisX=String(item.x);node.style.cssText=`left:${item.left}px;top:${item.top}px;width:${item.width}px;height:${item.height}px;--hs-anchor:${item.anchor-item.left}px;--hs-leader:${item.top+10}px`;
+    lbl.appendChild(node);
+  }
+  _bandChart.resize();_bandChart.setOption({grid:{bottom}});
+}
+function relayoutCharts(){
+  if(_bandChart){ _bandChart.resize(); if(lastBand) positionHsLabels(lastBand); }
+  if(_relaxChart){ _relaxChart.resize(); }
+  if(_mol&&typeof _mol.resize==="function"){ try{ _mol.resize(); }catch{} }
+  window.perfumerMotionResize?.();
+}
+let _relayoutTimer=null;
+function scheduleRelayout(){ clearTimeout(_relayoutTimer); _relayoutTimer=setTimeout(relayoutCharts,190); }
+new ResizeObserver(scheduleRelayout).observe($("#rescol"));
+window.addEventListener("resize",scheduleRelayout);
+
+/* ---------- message DOM ---------- */
+function nearLatest(){ return msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight<80; }
+function followLatest(follow){ if(follow) msgs.scrollTop=msgs.scrollHeight; }
+function addUser(text,attachments=[]){ const d=document.createElement("div"); d.className="msg user";
+  const b=document.createElement("div"); b.className="body"; b.textContent=[text,...attachments.map(path=>'📎 '+path)].filter(Boolean).join('\n');
+  d.appendChild(b); msgs.appendChild(d); msgs.scrollTop=msgs.scrollHeight; return d; }
+function addAgent(language=replyLanguage){ const follow=nearLatest(); const d=document.createElement("div"); d.className="msg agent";
+  if(['zh','en'].includes(language))d.dataset.replyLanguage=language;
+  d.innerHTML=`<div class="col"><div class="body md"></div></div>`;
+  msgs.appendChild(d); followLatest(follow); return d; }
+function setAgent(el,text){
+  const follow=nearLatest(),body=el.querySelector('.body');
+  const language=el.dataset.replyLanguage||(/\p{Script=Han}/u.test(String(text).replace(/```[\s\S]*?```|`[^`]*`/g,''))?'zh':'en');
+  body.lang=language;body.innerHTML=md(text);
+  window.PerfumerUI?.brandAssistant(body,language);
+  window.PerfumerDownloads?.compact(body,curSession,uiLanguage);followLatest(follow);
+}
+function stopStream(el){ el?.querySelector(".body")?.classList.remove("streaming"); }
+function addStatus(text){ const follow=nearLatest(); const d=document.createElement("div"); d.className="status"; d.textContent=text;
+  msgs.appendChild(d); followLatest(follow); return d; }
+
+const openTools={};let looseLog=null;
+function addToolStep(name,summary,args){
+  if(name!=='runtime'&&looseLog){looseLog.querySelector('.stepline').classList.remove('working');looseLog.logState='recorded';looseLog.querySelector('.tsum').textContent=ui('已保存运行详情','Recorded run details');looseLog=null;}
+  const follow=nearLatest();
+  const d=document.createElement("div"); d.className="msg tool";
+  d.dataset.tool=name;
+  d.innerHTML=`<details class="tool-log"><summary class="stepline working"><span class="tool-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h10v3H7zM7 5H5v16h14V5h-2M8 11h8M8 15h8"/></svg></span><span class="tick"></span><span class="tname"></span>
+    <span class="tsum"></span></summary><div class="tool-detail"><div class="input-label">${ui('输入','Input')}</div><pre class="targs"></pre><div class="log-lines"></div></div></details>`;
+  d.querySelector('.tname').textContent=prettyName(name);
+  d.querySelector('.tsum').textContent=summary||'';
+  d.querySelector('.targs').textContent=(args||'').slice(0,1000);
+  msgs.appendChild(d); followLatest(follow);
+  openTools[name]=d; return d; }
+function addProgress(value){
+  let row=Object.values(openTools).at(-1);
+  if(!row){
+    if(!looseLog){looseLog=addToolStep('runtime','','');delete openTools.runtime;looseLog.querySelector('.input-label').hidden=true;looseLog.querySelector('.targs').hidden=true;}
+    row=looseLog;
+  }
+  const follow=nearLatest(),line=document.createElement('div');line.className='status';
+  line.dataset.progress=String(value||'');line.textContent=window.PerfumerUI?.progress(value)||value;
+  row.querySelector('.log-lines').appendChild(line);
+  row.querySelector('.tsum').textContent=line.textContent;row.querySelector('.tsum').title=line.textContent;
+  followLatest(follow);
+}
+function finishToolStep(name,summary,isError=false){
+  const row=openTools[name]; if(!row) return;
+  const line=row.querySelector(".stepline");
+  if(line){ line.classList.remove("working");
+    const t=line.querySelector(".tick");
+    if(t) t.innerHTML=isError?'✕':`<svg width="11" height="11" viewBox="0 0 12 12"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    if(isError) line.style.color='#b42318'; }
+  const s=row.querySelector(".tsum"); if(s&&summary){ s.textContent=summary; s.title=summary; }
+  delete openTools[name]; }
+function prettyName(n){
+  const research={search_material_library:['检索材料库','Search material library'],load_material_library_structure:['载入材料库结构','Load library structure'],web_search:['联网搜索','Search the web'],fetch_web_page:['读取网页','Read web page']};
+  if(research[n])return ui(...research[n]);
+  if(n==='runtime')return ui('运行日志','Run log'); if(uiLanguage==='zh') return ({relax_structure:'Perfumer 弛豫模型 → Quantum ESPRESSO',continue_relax:'继续结构弛豫',inspect_structure:'检查实际原子数与层数',prepare_structure:'提取并验证单层',predict_band_structure:'Perfumer 能带模型',memory_search:'检索本会话记忆',bash:'执行命令',read:'读取文件',write:'写入文件',edit:'编辑文件'})[n]||n;
+  return n==="relax_structure"?"Perfumer relax model → Quantum ESPRESSO":
+  n==="continue_relax"?"Continue structure relaxation":
+  n==="inspect_structure"?"Inspect actual atoms and layers":
+  n==="prepare_structure"?"Extract and validate a monolayer":
+  n==="predict_band_structure"?"Perfumer-band model":
+  n==="memory_search"?"Search conversation memory":n==="bash"?"Ran a shell command":n==="read"?"Read a file":
+  n==="write"?"Wrote a file":n==="edit"?"Edited a file":n; }
+
+/* ---------- tabs ---------- */
+document.querySelectorAll(".atab").forEach(t=>t.onclick=()=>{
+  document.querySelectorAll(".atab").forEach(x=>x.classList.remove("on"));
+  document.querySelectorAll(".pane").forEach(x=>x.classList.remove("on"));
+  t.classList.add("on"); $("#"+t.dataset.pane).classList.add("on");
+  if(t.dataset.pane==="p-band"&&lastBand) drawBand(lastBand);
+  if(t.dataset.pane==="p-relax"&&lastRelax) drawRelax(lastRelax);
+  if(t.dataset.pane==="p-struct"&&lastStruct) drawStruct3D(lastStruct);
+  if(t.dataset.pane==="p-motion") window.perfumerMotionShow?.();
+});
+function showPane(id){ document.querySelectorAll(".atab").forEach(t=>{ if(t.dataset.pane===id) t.click(); }); }
+
+/* ---------- band chart (ECharts) ---------- */
+function bandModelLabel(value){return /pooled_point[\w.-]*/i.test(String(value||''))?'Perfumer-band model v1.0':value;}
+function resultModelLabel(result){return bandModelLabel(result.model_version||result.model_provenance?.model_version||result.provenance?.model_version)||'Perfumer-band model';}
+function renderBandProvenance(res){
+  const box=$('#bandProvenance'),body=$('#bandProvenanceData');
+  body.replaceChildren();
+  const p=res.model_provenance||{},checkpoint=p.checkpoint||{};
+  box.hidden=!(res.model_version||p.model_version||res.provenance?.model_version||res.structure_fingerprint||checkpoint.sha256);
+  if(box.hidden)return;
+  box.querySelector('summary').textContent=ui('模型与结构来源','Model and geometry provenance');
+  const source=String(res.geometry_source||'');
+  const geometry=res.material_library?.reused?ui('材料库原始输入（MP/VASP）','Original material-library input (MP/VASP)'):source.toLowerCase()==='qe-relaxed'?ui('已通过 QE 验证的弛豫结构','QE-verified relaxed geometry'):
+    source.includes('unrelaxed')?ui('未经弛豫的输入结构','Unrelaxed input geometry'):ui('历史或未经验证的结构','Historical or unverified geometry');
+  const convention=res.convention==='fermi'?ui('费米能级','Fermi level'):['vb','vbm'].includes(res.convention)?ui('价带顶','Valence-band maximum'):res.convention;
+  const entries=[
+    [ui('模型版本','Model version'),resultModelLabel(res)],
+    [ui('几何来源','Geometry source'),geometry],
+    [ui('能量参考','Energy reference'),convention],
+    [ui('计算假设','Model assumptions'),ui('不含显式 SOC','No explicit SOC')],
+    [ui('路径距离单位','Path distance unit'),'Å⁻¹'],
+    [ui('运行设备','Inference device'),p.inference_device],
+    [ui('权重文件','Checkpoint file'),bandModelLabel(checkpoint.path)],
+    [ui('权重校验值（SHA256）','Checkpoint SHA256'),checkpoint.sha256],
+    [ui('结构指纹','Structure fingerprint'),res.structure_fingerprint],
+    [ui('材料库记录','Material library record'),res.material_library?.reused?res.material_library.selected_record.record_id:null],
+    [ui('MP 编号','MP ID'),res.material_library?.reused?res.material_library.selected_record.mp_id:null],
+    [ui('输入来源','Input provenance'),res.material_library?.reused?ui('复用原始完整 k 路径和已知条件；未读取参考能带答案；不是 QE 输入文件','Original full k path and known conditions; no reference band answers; not a QE input deck'):null],
+    [ui('输入校验值','Input SHA256'),res.material_library?.reused?res.material_library.selected_record.input_sha256:null],
+  ];
+  for(const [label,value]of entries){
+    if(value===undefined||value===null||value==='')continue;
+    const term=document.createElement('dt'),definition=document.createElement('dd');
+    term.textContent=label;definition.textContent=typeof value==='object'?JSON.stringify(value):String(value);
+    body.append(term,definition);
+  }
+}
+let bandView={result:null,spin:0};
+function bandSpinLabel(index,count){return count===2?(index===0?ui('自旋向上 ↑','Spin up ↑'):ui('自旋向下 ↓','Spin down ↓')):ui('自旋通道 ','Spin channel ')+(index+1);}
+function drawBand(res){
+  renderBandProvenance(res);
+  if(bandView.result!==res)bandView={result:res,spin:0};
+  const spinCount=Math.max(res.raw_eigenvalues_ev?.length||0,res.eigenvalues_ev?.length||0);
+  if(bandView.spin>=spinCount)bandView.spin=0;
+  const spinSelect=$('#bandSpin'),spinNote=$('#band-spin-note');
+  $('#bandSpinControl').hidden=spinCount<2;
+  spinSelect.replaceChildren(...Array.from({length:spinCount},(_,index)=>new Option(bandSpinLabel(index,spinCount),String(index))));
+  spinSelect.value=String(bandView.spin);spinSelect.setAttribute('aria-label',ui('自旋通道','Spin channel'));
+  spinNote.hidden=spinCount<2;
+  const spinLabel=bandSpinLabel(bandView.spin,spinCount);
+  const spinAnalysis=Array.isArray(res.analysis_by_spin)?res.analysis_by_spin[bandView.spin]:res.analysis_by_spin?.[res.channel_ids?.[bandView.spin]||(bandView.spin===0?'up':'down')];
+  let spinSummary='';
+  if(Number.isFinite(spinAnalysis?.band_gap_ev))spinSummary=ui(` 本通道预测带隙：${Number(spinAnalysis.band_gap_ev.toPrecision(6))} eV。`,` Predicted gap in this channel: ${Number(spinAnalysis.band_gap_ev.toPrecision(6))} eV.`);
+  else if(Number.isFinite(spinAnalysis?.n_bands_crossing_fermi))spinSummary=ui(` 本通道有 ${spinAnalysis.n_bands_crossing_fermi} 条能带穿过费米能级。`,` ${spinAnalysis.n_bands_crossing_fermi} bands in this channel cross the Fermi level.`);
+  spinNote.textContent=spinCount>1?ui(`当前显示：${spinLabel}。完整下载包含全部 ${spinCount} 个自旋通道的原始预测。`,`Showing ${spinLabel}. Complete downloads include raw predictions for all ${spinCount} spin channels.`)+spinSummary:'';
+  const display=window.PerfumerBandDisplay?.compute(res,currentConfig.band_smoothing!==false,bandView.spin)||{values:res.eigenvalues_ev?.[bandView.spin],smoothed:false,reason:'display_module_unavailable'};
+  const S=display.values;
+  if(!Array.isArray(S)||!S.length||!Array.isArray(S[0])||!S[0].length||!Array.isArray(res.kpath_x)||res.kpath_x.length!==S.length||!res.kpath_x.every(Number.isFinite)){
+    if(_bandChart){_bandChart.dispose();_bandChart=null;}
+    $('#bandchart').textContent=ui('能带数据不完整，无法绘图。原始记录保留在数据面板中。','The band data are incomplete and cannot be plotted. The original record remains in Raw data.');
+    $('#band-display-note').textContent='';return;
+  }
+  const B=S[0].length;
+  $('#bandSmoothing').checked=currentConfig.band_smoothing!==false;
+  const legacy=display.reason==='legacy_smoothed_raw_unavailable';
+  $('#bandSmoothing').disabled=legacy;
+  $('#band-display-note').textContent=legacy?ui('此历史结果已平滑且未保存原始值，无法恢复原始曲线。','This historical result is already smoothed and has no saved raw values; its raw curve cannot be restored.'):
+    '';
+  const X=res.kpath_x, xmax=Math.max(...X)||1;
+  const plotX=display.curveX?.length?display.curveX:X;
+  const plotValues=display.curveValues?.length?display.curveValues:S;
+  const breaks=new Set(display.curveBreaks||display.segmentBreaks||res.segment_breaks||[]);
+  const originalPoints=new Map((display.curveKnotIndices||X.map((_,i)=>i)).map((curveIndex,k)=>[curveIndex,k]));
+  const series=[];
+  for(let b=0;b<B;b++){
+    const data=[];
+    for(let k=0;k<plotValues.length;k++){
+      if(breaks.has(k)&&k>0&&data.length&&data[data.length-1][1]!==null)
+        data.push([plotX[k], null, -1]);
+      data.push([plotX[k], plotValues[k][b], originalPoints.get(k)??-1]);
+    }
+    series.push({ name:ui('能带 ','Band ')+b, type:"line", showSymbol:plotValues.length===1,smooth:false,connectNulls:false,encode:{x:0,y:1},
+      lineStyle:{width:1.7,color:`hsl(${214+b*9}, 68%, 46%)`},
+      itemStyle:{color:`hsl(${214+b*9}, 68%, 46%)`},
+      data });
+  }
+  const markLines=(res.segment_breaks||[]).map(i=>({xAxis:X[i]}));
+  const chartDom=$("#bandchart");
+  if(_bandChart){ _bandChart.dispose(); _bandChart=null; }
+  chartDom.innerHTML="";
+  _bandChart=echarts.init(chartDom,null,{useDirtyRect:false});
+  _bandChart.setOption({
+    animation:false, backgroundColor:"transparent",textStyle:{fontSize:15},
+    grid:{left:72,right:28,top:32,bottom:64},
+    tooltip:{trigger:"axis",confine:true,
+      formatter:params=>{
+        const points=(Array.isArray(params)?params:[params]).filter(p=>Array.isArray(p.data)&&Number.isFinite(p.data[1]));
+        if(!points.length)return '';
+        const raw=points.every(p=>Number.isInteger(p.data[2])&&p.data[2]>=0);
+        const label=legacy?ui('历史保存值','Historical saved values'):raw?ui('原始预测点','Original prediction point'):ui('曲线插值（仅用于绘图）','Curve interpolation (display only)');
+        return (spinCount>1?spinLabel+'<br>':'')+label+'<br>k = '+Number(points[0].data[0]).toFixed(4)+' Å⁻¹<br>'+points.map(p=>p.marker+p.seriesName+': '+Number(p.data[1]).toPrecision(6)+' eV').join('<br>');
+      },
+      order:"valueAsc",
+      backgroundColor:"#fff",borderColor:"#E8E6E0",textStyle:{color:"#1B1A16",fontSize:15},
+      extraCssText:"box-shadow:0 6px 18px rgba(27,26,22,.10);border-radius:10px"},
+    xAxis:{type:"value",min:0,max:xmax,axisLabel:{show:false},splitLine:{show:false},
+      axisLine:{show:true,lineStyle:{color:"#C9C2B4"}}},
+    yAxis:{type:"value",name:"E (eV)",nameTextStyle:{color:"#424242",fontSize:15},
+      splitLine:{lineStyle:{color:"#EBE9E2"}},axisLabel:{color:"#424242",fontSize:15}},
+    series:series.map(sr=>({...sr,
+      markLine:{symbol:"none",silent:true,lineStyle:{color:"#C9C2B4",type:"solid"},
+        label:{show:false},data:markLines}})),
+  });
+  const wrap=$("#bandswrap");
+  let lbl=wrap.querySelector("#hslabels");
+  if(!lbl){ lbl=document.createElement("div"); lbl.id="hslabels";
+    lbl.className="high-symmetry-labels";
+    wrap.appendChild(lbl); }
+  positionHsLabels(res);
+}
+$('#bandSpin').onchange=()=>{bandView.spin=Number($('#bandSpin').value);if(lastBand)drawBand(lastBand);};
+
+/* ---------- structure viewer (3Dmol) ---------- */
+function xyzString(st){
+  const n=st.sites.length, lat=st.lattice.map(r=>r.map(Number));
+  const lines=[String(n), st.formula||st.name||"structure"];
+  st.sites.forEach(s=>{
+    const f=s.frac.map(Number);
+    const c=[f[0]*lat[0][0]+f[1]*lat[1][0]+f[2]*lat[2][0],
+             f[0]*lat[0][1]+f[1]*lat[1][1]+f[2]*lat[2][1],
+             f[0]*lat[0][2]+f[1]*lat[1][2]+f[2]*lat[2][2]];
+    lines.push(`${s.element} ${c[0].toFixed(5)} ${c[1].toFixed(5)} ${c[2].toFixed(5)}`);
+  });
+  return lines.join("\n");
+}
+function addStructureCell(viewer,lattice){
+  if(!Array.isArray(lattice)||lattice.length!==3||!lattice.every(row=>Array.isArray(row)&&row.length===3&&row.every(v=>Number.isFinite(Number(v)))))return;
+  // Twelve edges of the actual lattice parallelepiped, in the same Å frame as XYZ.
+  const vertex=mask=>[0,1,2].map(axis=>lattice.reduce((sum,row,index)=>sum+((mask>>index)&1)*Number(row[axis]),0));
+  const point=v=>({x:v[0],y:v[1],z:v[2]});
+  for(let mask=0;mask<8;mask++)for(let axis=0;axis<3;axis++)if(!(mask&(1<<axis)))
+    viewer.addLine({start:point(vertex(mask)),end:point(vertex(mask|(1<<axis))),color:'#c5cbd1',linewidth:1});
+}
+function drawStruct3D(st){
+  const host=$("#struct3d");
+  if(!st||!window.$3Dmol){ return; }
+  host.innerHTML='<div class="vtools"><button id="btnResetView">reset view</button></div>'+
+                 '<div class="tip">drag to rotate · scroll to zoom</div>';
+  host.querySelector('#btnResetView').textContent=ui('重置视角','Reset view');
+  host.querySelector('.tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
+  host.querySelector("#btnResetView").onclick=()=>drawStruct3D(lastStruct);
+  // 3Dmol ignores the alpha in an rgba colour string; pass it separately.
+  const viewer=$3Dmol.createViewer(host,{backgroundColor:'#ffffff',backgroundAlpha:1,antialias:true,disableFog:true});
+  viewer.setViewStyle({style:''}); // Use native diffuse shading without extra AO or outlines.
+  viewer.addModel(xyzString(st),"xyz");
+  const colorscheme={prop:'elem',map:$3Dmol.elementColors.Jmol};
+  viewer.setStyle({},{sphere:{scale:.32,colorscheme},stick:{radius:.14,colorscheme}});
+  viewer.zoomTo();addStructureCell(viewer,st.lattice);viewer.zoom(1.4);viewer.render();
+  _mol=viewer;
+}
+function updateStructTable(st){
+  $("#structtable").textContent=`${st.formula||st.name||""} — ${st.sites.length} `+ui('个原子 · 晶格 ','atoms · lattice ')+
+    st.lattice.map(r=>r.map(v=>+v.toFixed(3)).join(", ")).join(" | ");
+}
+
+/* ---------- recorded relaxation data, one phase and one quantity at a time ---------- */
+let relaxView={result:null,phase:'ai',metric:'force'};
+function drawRelax(res){
+  const model=window.PerfumerRelax.buildModel(res);
+  if(relaxView.result!==res)relaxView={result:res,phase:model.phaseList.find(p=>p.points.length)?.id||model.phaseList[0]?.id||'ai',metric:'force'};
+  const phaseName=id=>id==='qe'?'2 · Quantum ESPRESSO':id==='refine'?ui('2 · 历史模型细化','2 · Historical model refinement'):ui('1 · Perfumer 预弛豫','1 · Perfumer pre-relaxation');
+  const fmt=value=>Number.isFinite(value)?(value===0?'0':Math.abs(value)<0.000001?value.toExponential(3):String(Number(value.toFixed(6)))):ui('未记录','Not recorded');
+  const phase=model.phaseList.find(p=>p.id===relaxView.phase)||model.phaseList[0];
+  const summary=$('#relaxsummary'),controls=$('#relaxcontrols');
+  summary.hidden=controls.hidden=!phase;
+  const qe=model.phaseList.find(p=>p.id==='qe'&&p.points.length);
+  summary.replaceChildren();
+  const status=document.createElement('strong'),detail=document.createElement('span');
+  status.textContent=qe?(model.converged?ui('QE 已收敛','QE converged'):ui('QE 尚未收敛','QE not converged')):ui('预弛豫记录 · 无 QE 收敛结果','Pre-relaxation record · no QE convergence result');
+  detail.textContent=qe?ui('最终最大原子力：','Final maximum atomic force: ')+fmt(model.finalForce)+' eV/Å'+(Number.isFinite(model.targetForce)?ui('；目标 ≤ ','; target ≤ ')+fmt(model.targetForce)+' eV/Å':''):ui('整体收敛状态以实际计算结果为准。','Overall convergence follows the recorded calculation result.');
+  summary.append(status,detail);
+  const stageSelect=$('#relaxPhase'),metricSelect=$('#relaxMetric');
+  stageSelect.replaceChildren(...model.phaseList.map(p=>new Option(phaseName(p.id),p.id)));
+  stageSelect.value=phase?.id||'';
+  metricSelect.replaceChildren(new Option(ui('最大原子力','Maximum atomic force'),'force'),new Option(ui('能量变化','Energy change'),'energy'));
+  metricSelect.value=relaxView.metric;
+  $('#relaxPhaseLabel').textContent=ui('计算阶段','Phase');$('#relaxMetricLabel').textContent=ui('查看指标','Quantity');
+  const dom=$("#relaxchart");
+  if(_relaxChart){ _relaxChart.dispose(); _relaxChart=null; }
+  dom.innerHTML="";
+  const force=relaxView.metric==='force',unit=force?'eV/Å':'eV',key=force?'force':'deltaEnergy';
+  const points=phase?.points||[],available=points.filter(p=>Number.isFinite(p[key]));
+  const xLabel=phase?.axisKind==='evaluation'?ui('QE 能量 / 力评估序号','QE energy / force evaluation'):phase?.axisKind==='record'?ui('本阶段记录序号','Phase record index'):ui('本阶段优化步（0 为起点）','Phase optimization step (0 = start)');
+  const valueLabel=force?ui('最大原子力','Maximum atomic force'):ui('相对阶段首个能量记录的变化','Energy change from first phase record');
+  dom.setAttribute('role','img');dom.setAttribute('aria-label',(phase?phaseName(phase.id)+' · ':'')+valueLabel+' ('+unit+')');
+  if(available.length){
+    const target=force&&Number.isFinite(phase.targetForce)?phase.targetForce:null;
+    const color=phase.id==='qe'?'#46845e':'#4d6475';
+    const series={name:valueLabel,type:'line',showSymbol:available.length<16,symbolSize:available.length===1?10:5,smooth:false,connectNulls:false,
+      lineStyle:{color,width:2.3},itemStyle:{color},data:points.map(p=>[p.step,p[key]]),
+      ...(target!==null?{markLine:{silent:true,symbol:'none',lineStyle:{color:'#929292',type:'dashed'},label:{position:'insideEndTop',formatter:ui('目标 ','Target ')+fmt(target)+' eV/Å',color:'#666'},data:[{yAxis:target}]}}:{})};
+    _relaxChart=echarts.init(dom,null,{useDirtyRect:false});
+    _relaxChart.setOption({
+      animation:false,textStyle:{fontSize:15},grid:{left:78,right:22,top:38,bottom:56},
+      tooltip:{trigger:'axis',confine:true,textStyle:{fontSize:15},formatter:items=>{const item=items.find(p=>Array.isArray(p.value)&&Number.isFinite(p.value[1]));return item?phaseName(phase.id)+'<br>'+ui(phase.id==='qe'?'评估 ':'优化步 ',phase.id==='qe'?'Evaluation ':'Step ')+item.value[0]+'<br>'+valueLabel+': '+fmt(item.value[1])+' '+unit:'';}},
+      xAxis:{type:'value',name:xLabel,nameLocation:'middle',nameGap:32,nameTextStyle:{fontSize:15,color:'#666'},minInterval:1,...(points.length===1?{min:Math.max(0,points[0].step-1),max:points[0].step+1}:{}),axisLabel:{color:'#666',fontSize:15}},
+      yAxis:{type:'value',name:force?'Fmax (eV/Å)':'ΔE (eV)',nameTextStyle:{fontSize:15,color:'#666'},scale:!force,min:force?0:undefined,max:force?extent=>{const upper=Math.max(extent.max,target||0,1e-8)*1.1,step=10**Math.floor(Math.log10(upper));return Math.ceil(upper/step)*step;}:undefined,axisLabel:{formatter:value=>fmt(value),color:'#666',fontSize:15},splitLine:{lineStyle:{color:'#ededed'}}},series:[series]
+    });
+  }else dom.textContent=ui('这个阶段没有记录该指标。','This quantity was not recorded for this phase.');
+  const info=$('#relaxinfo');info.replaceChildren();
+  const addNote=text=>{const p=document.createElement('p');p.textContent=text;info.appendChild(p);};
+  if(!phase)return;
+  const first=available[0],last=available.at(-1);
+  if(first)addNote(valueLabel+': '+(available.length>1?fmt(first[key])+' → ':'')+fmt(last[key])+' '+unit);
+  addNote(force?ui('每个点是该步所有原子中最大的受力，越接近零表示残余受力越小。','Each point is the largest force magnitude among all atoms; nearer zero means less residual force.')+(Number.isFinite(phase.targetForce)?ui('虚线是本阶段的力目标。',' The dashed line is this phase’s force target.'):''):
+    ui('每个点是整个晶胞相对本阶段首个有效能量记录的变化。负值表示能量降低；曲线变平本身不能证明收敛。两个阶段的能量零点各自独立。','Each point is the whole-cell energy change from this phase’s first valid energy record. Negative values mean lower energy; a flat curve alone does not establish convergence. The two phases have independent energy zeros.'));
+  if(phase.id==='qe'){
+    addNote(ui(`实际记录 ${points.length} 次评估，${phase.steps??'未知'} 次离子位置更新。`,`Recorded evaluations: ${points.length}; ionic position updates: ${phase.steps??'unknown'}.`));
+    if(points.length===1)addNote(phase.converged&&phase.steps===0&&model.converged?ui('进入 QE 的结构已满足收敛条件，所以只有一个检查点，无需继续更新原子位置。','The structure entering QE already met convergence criteria, so there is one checkpoint and no further position update.'):ui('此阶段只记录了一个点，尚不能形成变化趋势。','Only one point was recorded in this phase, so no trend is available.'));
+  }else if(phase.id==='ai'&&res.ai_step_mode==='fixed')addNote(ui(`本次设为固定 ${res.ai_steps_requested??phase.steps??'未知'} 步；即使提前低于力目标，也会完成设定步数。`,`This run uses ${res.ai_steps_requested??phase.steps??'unknown'} fixed steps; it continues to that count even if the force target is reached earlier.`));
+}
+$('#relaxPhase').onchange=()=>{relaxView.phase=$('#relaxPhase').value;if(lastRelax)drawRelax(lastRelax);};
+$('#relaxMetric').onchange=()=>{relaxView.metric=$('#relaxMetric').value;if(lastRelax)drawRelax(lastRelax);};
+
+/* ---------- tool results -> artifacts panel ---------- */
+function handleToolResult(ev){
+  const r=ev.result||{};
+  $("#jsonview").textContent=JSON.stringify(r,null,2).slice(0,400000);
+  if(ev.name==='inspect_structure'||ev.name==='prepare_structure'){
+    lastMotion=undefined; window.perfumerMotionClear?.();
+  }
+  if(ev.name==='relax_structure'){
+    lastMotion=r.atomic_motion??null; window.perfumerMotionResult?.(lastMotion);
+  }
+  if(ev.isError) return;
+  const toolRow=[...msgs.querySelectorAll('.msg.tool')].filter(row=>row.dataset.tool===ev.name).at(-1);
+  const toolDetail=toolRow?.querySelector('.tool-detail');
+  if(toolDetail) for(const [label,url] of Object.entries(r.artifact_urls||{})){
+    if(!url.startsWith('/artifacts/')) continue;
+    const link=document.createElement('a'); link.href=url;
+    link.dataset.downloadLabel=label;link.textContent=downloadLabel(label);
+    link.target='_blank'; link.rel='noopener'; link.style.cssText='display:inline-block;margin:6px 12px 4px 0';
+    toolDetail.appendChild(link);
+  }
+  if(ev.name==='inspect_structure'||ev.name==='prepare_structure'){
+    const st=r.structure||r.input_structure;
+    if(st){ lastStruct=st; drawStruct3D(st); updateStructTable(st); showPane('p-struct'); openArtifacts(); }
+    const info=r.inspection||r;
+    if(Number.isInteger(info.layer_count)) $("#structtable").textContent+=` · ${info.layer_count} `+ui('个完整原子层','bonded layers');
+  }
+  if(ev.name==="relax_structure"&&r.trajectory){
+    lastRelax=r; drawRelax(r);
+    if(r.relaxed_structure){ lastStruct=r.relaxed_structure; drawStruct3D(r.relaxed_structure); updateStructTable(r.relaxed_structure); }
+    showPane("p-relax"); openArtifacts();
+  }
+  if(ev.name==='relax_structure'&&r.atomic_motion?.available&&!r.trajectory){
+    lastRelax=r; showPane('p-motion'); openArtifacts();
+  }
+  if(ev.name==="predict_band_structure"&&r.eigenvalues_ev){
+    lastBand=r; drawBand(r);
+    if(r.input_structure){ lastStruct=r.input_structure; drawStruct3D(r.input_structure); updateStructTable(r.input_structure); }
+    showPane("p-band"); openArtifacts();
+  }
+}
+
+/* ---------- event stream handling ---------- */
+let agentEl=null, agentAcc="";
+function handleSessionEvent(ev,session){
+  if(session!==curSession){if(ev.type==='user')acknowledgeAttachments(session,ev.attachments);return;}
+  handleEvent(ev);
+}
+function handleEvent(ev){
+  if(Number.isSafeInteger(ev.seq)){
+    if(ev.seq<=lastEventSeq) return;
+    lastEventSeq=ev.seq;
+  }
+  if(ev.type==='user'){
+    acknowledgeAttachments(curSession,ev.attachments);
+  } else if(ev.type==='language'){
+    if(['zh','en'].includes(ev.language))replyLanguage=ev.language;
+    updateArchiveLabels();
+  } else if(ev.type==='run_status'){
+    updateRun(ev.run);
+  } else if(ev.type==='context'){
+    updateContext(ev);
+  } else if(ev.type==='llm_replace'){
+    if(!agentEl) agentEl=addAgent();
+    agentAcc=ev.text; setAgent(agentEl,agentAcc);
+  } else if(ev.type==="llm_delta"){
+    if(!agentEl){ agentEl=addAgent(); agentAcc=""; }
+    agentAcc+=ev.text; setAgent(agentEl,agentAcc);
+    agentEl.querySelector(".body").classList.add("streaming");
+  } else if(ev.type==="tool_call"){
+    stopStream(agentEl); agentEl=null; agentAcc="";
+    addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments);
+  } else if(ev.type==="tool_result"){
+    const row=openTools[ev.name];if(row)row.toolResult=ev;
+    finishToolStep(ev.name, window.PerfumerUI?.toolSummary(ev)||ev.summary, ev.isError);
+    handleToolResult(ev);
+  } else if(ev.type==="status"){
+    addProgress(ev.text);
+  } else if(ev.type==="error"){
+    $('#jsonview').textContent=JSON.stringify(ev,null,2);
+    stopStream(agentEl);
+    agentEl=addAgent(); agentAcc='⚠ '+(ev.message||(replyLanguage==='zh'?'请求或计算未完成，详细错误见原始数据。':'The request or calculation did not finish. See Raw data for the error details.'));
+    agentEl.querySelector('.body').textContent=agentAcc; followLatest(true); agentEl=null;
+  } else if(ev.type==="done"){
+    if(ev.run) updateRun(ev.run);
+    if(looseLog){looseLog.logState='recorded';looseLog.querySelector('.stepline').classList.remove('working');looseLog.querySelector('.tsum').textContent=ui('已保存运行详情','Recorded run details');looseLog=null;}
+    stopStream(agentEl);
+    agentEl=null; agentAcc="";
+  }
+}
+
+/* ---------- NDJSON stream consume ---------- */
+let currentRun=null, lastEventSeq=0, eventSession=null, streamActive=false, cancelRequest=null;
+function runActive(run=currentRun){ return !!run&&['queued','running','cancelling'].includes(run.status); }
+function syncComposerAction(){
+  const active=runActive(),pending=cancelRequest?.session===curSession&&cancelRequest?.runId===currentRun?.id;
+  const stopping=active&&(currentRun.status==='cancelling'||pending);
+  const button=$('#btnSend'),label=active?(stopping?ui('正在停止…','Stopping…'):ui('停止任务','Stop')):ui('发送','Send');
+  button.dataset.action=active?'stop':'send';
+  button.classList.toggle('stopping',stopping);
+  button.disabled=active?(stopping||uploading||sessionAction):interactionLocked();
+  button.setAttribute('aria-label',label);button.title=label;$('#sendLabel').textContent=label;
+}
+function rememberSelection(){
+  if(eventSession!==curSession){ eventSession=curSession; lastEventSeq=0; updateRun(null); }
+  syncSelectedSession();
+  renderComposerAttachments();
+  try { if(curSession)localStorage.setItem('perfumer.session',curSession); else localStorage.removeItem('perfumer.session'); }catch{}
+}
+function updateRun(run){
+  currentRun=run;
+  const zh=uiLanguage==='zh', active=runActive(run);
+  const labels=zh?{queued:'等待执行',running:'正在执行',cancelling:'正在停止计算，请等待进程退出',completed:'已完成',failed:'执行失败',cancelled:'已取消',interrupted:'服务曾中断；未自动重新计算'}:
+    {queued:'Queued',running:'Running',cancelling:'Stopping; waiting for the process to exit',completed:'Completed',failed:'Failed',cancelled:'Cancelled',interrupted:'Server interrupted; calculations were not restarted'};
+  $('#btnReconnect').textContent=zh?'重新连接':'Reconnect';
+  if(!active) $('#btnReconnect').hidden=true;
+  $('#runBar').hidden=!active||$('#btnReconnect').hidden;
+  $('#runText').textContent=$('#runBar').hidden?'':ui('连接已断开；后台任务可能仍在运行，请重新连接。','Connection lost; the task may still be running. Reconnect to check.');
+  syncComposerAction();
+  syncComposerAttachmentState();
+  if(run&&!active){
+    for(const row of [...Object.values(openTools),...(looseLog?[looseLog]:[])]){
+      row.querySelector('.stepline').classList.remove('working');
+      row.logState=run.status;
+      row.querySelector('.tsum').textContent=labels[run.status]||run.status;
+    }
+    for(const key of Object.keys(openTools))delete openTools[key];looseLog=null;
+  }
+  window.perfumerMemoryRunChanged?.();
+}
+async function reconnectRun(){
+  if(!curSession||streamActive) return;
+  const id=curSession;
+  streamActive=true; busy=true; syncInteractionState();
+  try {
+    let connected=false, lastError;
+    for(let attempt=0;attempt<3&&!connected;attempt++){
+      try {
+        const statusResponse=await fetch('/api/sessions/'+encodeURIComponent(id));
+        if(statusResponse.status===404){updateRun(null);connected=true;break;}
+        if(!statusResponse.ok) throw new Error((await statusResponse.json()).error||statusResponse.statusText);
+        const saved=await statusResponse.json();
+        if(Array.isArray(saved.events))restorePendingAttachments(id,saved.events);
+        if(!saved.run){updateRun(null);connected=true;break;}
+        updateRun(saved.run);
+        const response=await fetch(`/api/sessions/${encodeURIComponent(id)}/events?after=${lastEventSeq}`);
+        if(!response.ok) throw new Error((await response.json()).error||response.statusText);
+        $('#btnReconnect').hidden=true;$('#runBar').hidden=true;
+        await consume(response,id);
+        if(runActive()) throw new Error('The progress connection ended before a terminal event.');
+        connected=true;
+      }catch(error){lastError=error;if(attempt<2) await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));}
+    }
+    if(!connected){
+      $('#runBar').hidden=false; $('#btnReconnect').hidden=false;
+      $('#runText').textContent=uiError('连接已断开；后台任务可能仍在运行，请重新连接。','Connection lost; the task may still be running. Reconnect to check.',lastError);
+    }
+  }finally{ streamActive=false; busy=runActive(); syncInteractionState(); await refreshChatlist(); }
+}
+$('#btnReconnect').onclick=()=>reconnectRun();
+async function cancelCurrentRun(){
+  if(!curSession||!runActive()||currentRun.status==='cancelling'||(cancelRequest?.session===curSession&&cancelRequest?.runId===currentRun.id)||uploading||sessionAction)return;
+  const request={session:curSession,runId:currentRun.id};cancelRequest=request;syncComposerAction();
+  const applyRun=run=>{
+    if(curSession===request.session&&currentRun?.id===request.runId&&run?.id===request.runId&&runActive()&&(run.seq??0)>=(currentRun.seq??0))updateRun(run);
+  };
+  try{
+    const response=await fetch('/api/sessions/'+encodeURIComponent(request.session)+'/cancel',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({run_id:request.runId})});
+    if(response.status===409){
+      const saved=await fetch('/api/sessions/'+encodeURIComponent(request.session));
+      if(!saved.ok)throw new Error((await saved.json()).error||saved.statusText);
+      applyRun((await saved.json()).run);
+      if(curSession===request.session&&!streamActive)await reconnectRun();
+      return;
+    }
+    if(!response.ok)throw new Error((await response.json()).error||response.statusText);
+    const data=await response.json();applyRun(data.run);
+    if(curSession===request.session&&!streamActive)await reconnectRun();
+  }catch(error){
+    if(curSession===request.session&&currentRun?.id===request.runId&&runActive())addStatus(uiError('未能停止任务，请重试。','Could not stop the task. Please try again.',error));
+  }finally{if(cancelRequest===request)cancelRequest=null;syncComposerAction();}
+}
+async function consume(resp,session=curSession){
+  const reader=resp.body.getReader(), dec=new TextDecoder();
+  let buf="";
+  while(true){
+    const {done,value}=await reader.read(); if(done) break;
+    buf+=dec.decode(value,{stream:true}); let idx;
+    while((idx=buf.indexOf("\n"))>=0){
+      const line=buf.slice(0,idx).trim(); buf=buf.slice(idx+1);
+      if(!line||line==="data: [DONE]") continue;
+      let ev; try{ ev=JSON.parse(line); }catch{ continue; }
+      try{ handleSessionEvent(ev,session); }catch(e){ console.warn("render error (non-fatal):",e); }
+    }
+  }
+}
+async function send(url,body){
+  if(interactionLocked()) return;
+  rememberSelection();
+  busy=true;
+  streamActive=true;
+  syncInteractionState();
+  let responseReceived=false, accepted=false, connectionLost=false;
+  try{ const resp=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    responseReceived=true;
+    if(!resp.ok) throw new Error((await resp.json()).error||resp.statusText);
+    accepted=true;
+    await consume(resp,body.session); }
+  catch(e){
+    connectionLost=!responseReceived||accepted;
+    if(connectionLost) addStatus(uiError('连接已断开，正在读取后台任务状态。','Connection lost; checking the background task.',e));
+    else {stopStream(agentEl); agentEl=addAgent(uiLanguage); agentAcc='⚠ '+uiError('请求失败，原始错误见结果数据。','Request failed.',e); setAgent(agentEl,agentAcc); agentEl=null;}
+  }
+  finally { streamActive=false; if(connectionLost||runActive())await reconnectRun(); busy=runActive(); syncInteractionState(); await refreshChatlist(); }
+}
+
+/* ---------- conversation sessions ---------- */
+let curSession=null;
+let showingArchives=false, chatListRequest=0;
+const attachmentQueues=new Map();
+const attachmentDismissalKey=session=>'perfumer.attachments.dismissed.'+session;
+function dismissedAttachments(session){
+  try{const paths=JSON.parse(localStorage.getItem(attachmentDismissalKey(session))||'[]');return new Set(Array.isArray(paths)?paths.filter(path=>typeof path==='string'):[]);}catch{return new Set();}
+}
+function saveDismissedAttachments(session,paths){
+  try{if(paths.size)localStorage.setItem(attachmentDismissalKey(session),JSON.stringify([...paths]));else localStorage.removeItem(attachmentDismissalKey(session));}catch{}
+}
+function pendingAttachments(session=curSession){
+  if(!session)return [];
+  const dismissed=dismissedAttachments(session);
+  return (attachmentQueues.get(session)||[]).filter(file=>!dismissed.has(file.path));
+}
+function syncComposerAttachmentState(){
+  $('#composerAttachments').querySelectorAll('button').forEach(button=>button.disabled=interactionLocked()||runActive());
+}
+function renderComposerAttachments(){
+  const target=$('#composerAttachments'),files=pendingAttachments();
+  target.replaceChildren();target.hidden=!files.length;target.setAttribute('aria-label',ui('待发送附件','Pending attachments'));
+  for(const file of files){
+    const chip=document.createElement('div');chip.className='attachment-chip';chip.setAttribute('role','listitem');
+    const name=document.createElement('span');name.className='attachment-name';name.textContent=file.filename||file.path.split(/[\\/]/).at(-1);name.title=file.path;
+    const remove=document.createElement('button');remove.type='button';remove.className='attachment-remove';remove.textContent='×';
+    const label=ui('从本次消息移除附件：','Remove attachment from this message: ')+file.path;
+    remove.setAttribute('aria-label',label);remove.title=ui('移除附件，保留已保存文件','Remove attachment; keep the saved file');
+    const session=curSession;
+    remove.onclick=()=>{
+      if(interactionLocked()||runActive()||curSession!==session)return;
+      const dismissed=dismissedAttachments(session);dismissed.add(file.path);saveDismissedAttachments(session,dismissed);
+      renderComposerAttachments();$('#inp').focus();
+    };
+    chip.appendChild(name);chip.appendChild(remove);target.appendChild(chip);
+  }
+  syncComposerAttachmentState();
+}
+function queueAttachment(session,file){
+  if(typeof file?.path!=='string'||!file.path)return;
+  const queued=attachmentQueues.get(session)||[];
+  if(!queued.some(item=>item.path===file.path))queued.push({path:file.path,filename:file.filename,size:file.size});
+  attachmentQueues.set(session,queued);
+  const dismissed=dismissedAttachments(session);dismissed.delete(file.path);saveDismissedAttachments(session,dismissed);
+  if(curSession===session)renderComposerAttachments();
+}
+function acknowledgeAttachments(session,paths){
+  if(!session||!Array.isArray(paths))return;
+  const consumed=new Set(paths.filter(path=>typeof path==='string'));
+  attachmentQueues.set(session,(attachmentQueues.get(session)||[]).filter(file=>!consumed.has(file.path)));
+  if(curSession===session)renderComposerAttachments();
+}
+function restorePendingAttachments(session,events){
+  const queued=new Map();
+  for(const event of events){
+    if(event.type==='upload'&&typeof event.path==='string')queued.set(event.path,{path:event.path,filename:event.filename,size:event.size});
+    else if(event.type==='user'&&Array.isArray(event.attachments))event.attachments.forEach(path=>queued.delete(path));
+    else if(event.type==='user'&&(event.source==='upload'||/^(?:I uploaded the structure file |我已上传结构文件\s*)"/.test(event.text||''))){
+      for(const path of queued.keys())if(String(event.text||'').includes('"'+path+'"'))queued.delete(path);
+    }
+  }
+  attachmentQueues.set(session,[...queued.values()]);
+  if(curSession===session)renderComposerAttachments();
+}
+function clearArtifacts(){
+  for(const key of Object.keys(openTools))delete openTools[key];looseLog=null;
+  lastBand=null; lastRelax=null; lastStruct=null;
+  bandView={result:null,spin:0};$('#bandSpinControl').hidden=true;$('#bandSpin').replaceChildren();$('#band-spin-note').hidden=true;$('#band-spin-note').textContent='';
+  $('#bandProvenance').hidden=true;$('#bandProvenanceData').replaceChildren();
+  lastMotion=undefined; window.perfumerMotionClear?.();
+  if(_bandChart){ _bandChart.dispose(); _bandChart=null; }
+  if(_relaxChart){ _relaxChart.dispose(); _relaxChart=null; }
+  $("#bandchart").innerHTML='<div class="pane-empty">'+ui('运行 Perfumer-band model v1.0 后，能带将在此显示。','Bands appear here after Perfumer-band model v1.0 runs.')+'</div>';
+  $("#relaxchart").innerHTML='<div class="pane-empty">'+ui('结构弛豫后，能量曲线将在此显示。','Energy curves appear here after structure relaxation.')+'</div>';
+  $('#band-display-note').textContent='';$('#bandSmoothing').disabled=false;$('#bandSmoothing').checked=currentConfig.band_smoothing!==false;
+  $("#relaxinfo").textContent="";
+  $('#relaxsummary').hidden=true;$('#relaxcontrols').hidden=true;
+  $("#struct3d").innerHTML='<div class="vtools"><button id="btnResetView">reset view</button></div><div class="tip">drag to rotate · scroll to zoom</div>';
+  $("#structtable").innerHTML="";
+  $("#jsonview").textContent=ui('原始工具结果将在此显示。','Raw tool results appear here.');
+  $('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
+  closeArtifactsPanel();
+  $("#panelReopen").hidden=true;
+}
+function newChat(){
+  if(interactionLocked()) return;
+  closeSessionMenu();
+  if(showingArchives){ showingArchives=false; refreshChatlist(); }
+  replyLanguage=null;
+  updateContext(null);
+  curSession=null; agentEl=null; agentAcc="";
+  rememberSelection();
+  clearArtifacts();
+  msgs.classList.remove("replay");
+  setChatTitle(ui("新对话","New conversation"));
+  renderWelcome();
+  syncSelectedSession();
+  updateArchiveLabels();
+}
+function renderWelcome(){
+  const examples=[
+    ['GeSi',ui('完整计算流程','Full workflow'),ui('弛豫结构，预测能带','Relax structure and predict bands'),ui('弛豫 GeSi 并预测能带，判断它是否为半导体。','Relax GeSi and predict its band structure — is it a semiconductor?')],
+    ['Si',ui('半导体能带','Semiconductor bands'),ui('金刚石结构与带隙','Diamond structure and band gap'),ui('直接预测金刚石结构 Si 的能带和带隙，并标明使用未经弛豫的输入结构。','Directly predict the bands and gap of diamond-structure Si and label the input geometry as unrelaxed.')],
+    ['Al',ui('金属能带','Metal bands'),ui('面心立方与费米能级','fcc structure and Fermi level'),ui('使用费米能级约定，直接预测面心立方 Al 的能带，并标明使用未经弛豫的输入结构。','Directly predict fcc Al bands using the Fermi convention and label the input geometry as unrelaxed.')],
+  ];
+  msgs.innerHTML=`<div class="empty welcome">
+    <div class="welcome-head"><div class="welcome-copy">
+      <h1>${ui('今天，探索什么材料？','What material will you explore?')}</h1>
+    </div></div>
+    <div class="welcome-upload"><button id="welcomeUpload" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></svg>${ui('上传结构','Upload structure')}</button></div>
+    <div class="echips">${examples.map((item,index)=>`<button class="echip" data-example="${index}"><span class="element-symbol">${item[0]}</span><span><strong>${item[1]}</strong></span><span class="example-arrow" aria-hidden="true">↗</span></button>`).join('')}</div>
+    </div>`;
+  $('#welcomeUpload').onclick=()=>$('#btnAttach').click();
+  msgs.querySelectorAll(".echip").forEach(b=>b.onclick=()=>{
+    $("#inp").value=examples[Number(b.dataset.example)][3]; $("#btnSend").click(); });
+}
+function syncSelectedSession(){
+  document.querySelectorAll('#chatlist .srow').forEach(row=>{
+    const selected=row.sessionMetadata?.id===curSession;
+    row.classList.toggle('on',selected);
+    const title=row.querySelector('.st');
+    if(selected)title.setAttribute('aria-current','true');else title.removeAttribute('aria-current');
+  });
+}
+function updateArchiveLabels(){
+  const zh=uiLanguage==='zh';
+  $('#chatListLabel').textContent=showingArchives?(zh?'已归档会话':'Archived conversations'):(zh?'会话':'Conversations');
+  $('#archivesLabel').textContent=showingArchives?(zh?'返回会话':'Back to conversations'):(zh?'已归档会话':'Archived conversations');
+}
+function refreshSessionRowLanguage(row){
+  const session=row.sessionMetadata;if(!session)return;
+  const more=row.querySelector('.smore');
+  more.title=ui('会话操作','Conversation actions');
+  more.setAttribute('aria-label',more.title+ui('：',': ')+(session.title||ui('未命名会话','Untitled conversation')));
+  row.querySelector('.st').setAttribute('aria-label',ui('打开会话：','Open conversation: ')+(session.title||ui('未命名会话','Untitled conversation')));
+}
+let sessionMenuState=null;
+function sessionActionBlocked(session){
+  return interactionLocked()||streamActive||runActive()||runActive(session?.run);
+}
+function refreshSessionMenuState(){
+  const menu=$('#sessionMenu');
+  menu.setAttribute('aria-label',ui('会话操作','Conversation actions'));
+  if(!sessionMenuState)return;
+  const {session,archived}=sessionMenuState,blocked=sessionActionBlocked(session);
+  const archive=$('#sessionMenuArchive'),remove=$('#sessionMenuDelete');
+  archive.querySelector('span').textContent=archived?ui('恢复会话','Restore conversation'):ui('归档会话','Archive conversation');
+  remove.querySelector('span').textContent=ui('删除会话','Delete conversation');
+  archive.disabled=blocked;remove.disabled=blocked;
+  const reason=blocked?ui('请等待当前操作或运行任务结束。','Wait for the current operation or running task to finish.') : '';
+  archive.title=reason||(archived?ui('恢复到会话列表','Restore to conversations'):ui('保留会话和计算文件，可随时恢复','Keep the conversation and calculation files for later restoration'));
+  remove.title=reason||ui('打开永久删除确认','Open permanent deletion confirmation');
+}
+function closeSessionMenu(restoreFocus=false){
+  if(!sessionMenuState)return;
+  const {row,trigger}=sessionMenuState;
+  sessionMenuState=null;$('#sessionMenu').hidden=true;
+  row.classList.remove('menu-open');trigger.setAttribute('aria-expanded','false');
+  if(restoreFocus&&trigger.isConnected)trigger.focus({preventScroll:true});
+}
+function openSessionMenu(row,point=null){
+  if(deletePrompt)return;
+  closeSessionMenu();
+  const trigger=row.querySelector('.smore'),menu=$('#sessionMenu');
+  sessionMenuState={row,trigger,session:row.sessionMetadata,archived:row.archived};
+  row.classList.add('menu-open');trigger.setAttribute('aria-expanded','true');
+  refreshSessionMenuState();menu.hidden=false;
+  const anchor=trigger.getBoundingClientRect(),bounds=menu.getBoundingClientRect();
+  const x=point?point.x:anchor.right-bounds.width,y=point?point.y:anchor.bottom+5;
+  menu.style.left=Math.max(8,Math.min(x,window.innerWidth-bounds.width-8))+'px';
+  menu.style.top=Math.max(8,Math.min(y,window.innerHeight-bounds.height-8))+'px';
+  (menu.querySelector('button:not(:disabled)')||menu).focus({preventScroll:true});
+}
+$('#sessionMenuArchive').onclick=()=>{
+  const selected=sessionMenuState;if(!selected||sessionActionBlocked(selected.session))return;
+  closeSessionMenu();changeSessionArchive(selected.session,selected.archived);
+};
+$('#sessionMenuDelete').onclick=()=>{
+  const selected=sessionMenuState;if(!selected||sessionActionBlocked(selected.session))return;
+  closeSessionMenu();requestPermanentDelete(selected.session,selected.trigger);
+};
+$('#sessionMenu').addEventListener('click',event=>event.stopPropagation());
+$('#sessionMenu').addEventListener('keydown',event=>{
+  if(!sessionMenuState)return;
+  if(event.key==='Tab'){closeSessionMenu(true);return;}
+  const options=[...$('#sessionMenu').querySelectorAll('button:not(:disabled)')];
+  if(!options.length)return;
+  const index=options.indexOf(document.activeElement);let next;
+  if(event.key==='ArrowDown')next=options[(index+1)%options.length];
+  if(event.key==='ArrowUp')next=options[(index+options.length-1)%options.length];
+  if(event.key==='Home')next=options[0];if(event.key==='End')next=options.at(-1);
+  if(next){event.preventDefault();next.focus();}
+});
+document.addEventListener('pointerdown',event=>{
+  if(sessionMenuState&&!$('#sessionMenu').contains(event.target)&&!sessionMenuState.trigger.contains(event.target))closeSessionMenu();
+});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&sessionMenuState){event.preventDefault();event.stopPropagation();closeSessionMenu(true);}
+});
+window.addEventListener('scroll',event=>{if(sessionMenuState&&!(event.target instanceof Node&&$('#sessionMenu').contains(event.target)))closeSessionMenu();},true);
+window.addEventListener('resize',()=>closeSessionMenu());
+window.addEventListener('blur',()=>closeSessionMenu());
+let deletePrompt=null;
+function refreshDeleteDialogLanguage(){
+  if(!deletePrompt)return;
+  $('#deleteTitle').textContent=ui('永久删除此会话？','Permanently delete conversation?');
+  $('#deleteWarning').textContent=ui('这会永久删除该会话及其记忆、上传文件和计算结果，无法恢复。','This permanently deletes the conversation, its memory, uploaded files and calculation results. This cannot be undone.');
+  $('#deleteCancel').textContent=ui('取消','Cancel');
+  $('#deleteConfirm').textContent=deletePrompt.submitting?ui('正在删除…','Deleting…'):ui('永久删除','Permanently delete');
+  $('#deleteError').textContent=deletePrompt.error==='running'?ui('该会话仍在运行，请等待任务结束后再删除。','This conversation is still running. Wait for the run to finish before deleting it.'):
+    deletePrompt.error==='uncertain'?ui('未能确认删除结果。可重试或关闭此窗口；服务器可能已经完成删除。','Could not confirm deletion. Retry or close this dialog; the server may already have deleted the conversation.'):
+    deletePrompt.error?ui('删除未完成，请重试。','Deletion did not finish. Please retry.'):'';
+}
+function requestPermanentDelete(session,trigger){
+  if(interactionLocked()||streamActive||runActive()||runActive(session.run)||deletePrompt)return;
+  window.PerfumerDialogs?.remember('deleteModal',trigger);
+  deletePrompt={id:session.id,title:String(session.title||ui('未命名会话','Untitled conversation')),trigger,submitting:false,error:null};
+  sessionAction=true;syncInteractionState();
+  $('#deleteSessionTitle').textContent=deletePrompt.title;
+  $('#deleteCancel').disabled=false;$('#deleteConfirm').disabled=false;$('#deleteDismiss').disabled=false;
+  refreshDeleteDialogLanguage();$('#deleteModal').style.display='flex';$('#deleteCancel').focus({preventScroll:true});
+}
+function closeDeleteDialog(restoreFocus=true){
+  if(!deletePrompt||deletePrompt.submitting)return;
+  const trigger=deletePrompt.trigger;
+  deletePrompt=null;sessionAction=false;
+  $('#deleteModal').style.display='none';$('#deleteSessionTitle').textContent='';$('#deleteError').textContent='';
+  syncInteractionState();
+  if(restoreFocus){if(trigger?.isConnected)trigger.focus({preventScroll:true});else $('#btnNew').focus({preventScroll:true});}
+}
+async function confirmPermanentDelete(){
+  const prompt=deletePrompt;
+  if(!prompt||prompt.submitting||busy||uploading||streamActive||runActive())return;
+  prompt.submitting=true;prompt.error=null;
+  $('#deleteCancel').disabled=true;$('#deleteConfirm').disabled=true;$('#deleteDismiss').disabled=true;
+  refreshDeleteDialogLanguage();$('#deleteModal').focus({preventScroll:true});
+  let deleted=false,receivedResponse=false;
+  try{
+    const response=await fetch('/api/sessions/'+encodeURIComponent(prompt.id)+'/permanent',{
+      method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});
+    receivedResponse=true;
+    if(!response.ok){
+      const failure=await response.json().catch(()=>null),code=failure?.code||failure?.error?.code;
+      prompt.error=response.status===409&&['SESSION_ACTIVE','SESSION_WORKER_ACTIVE'].includes(code)?'running':'failed';
+    }
+    else{
+      const result=await response.json();
+      deleted=response.status===200&&result?.ok===true&&result.id===prompt.id&&result.deleted===true&&result.files_deleted===true;
+      if(!deleted)prompt.error='failed';
+    }
+  }catch{prompt.error=receivedResponse?'failed':'uncertain';}
+  prompt.submitting=false;
+  if(!deleted){
+    $('#deleteCancel').disabled=false;$('#deleteConfirm').disabled=false;$('#deleteDismiss').disabled=false;
+    refreshDeleteDialogLanguage();$('#deleteCancel').focus({preventScroll:true});return;
+  }
+  // Invalidate any list response begun before deletion, so it cannot restore the row.
+  chatListRequest++;
+  attachmentQueues.delete(prompt.id);saveDismissedAttachments(prompt.id,new Set());
+  window.perfumerMemorySessionDeleted?.(prompt.id);
+  const wasCurrent=curSession===prompt.id;
+  closeDeleteDialog(false);
+  if(wasCurrent){newChat();updateRun(null);lastEventSeq=0;$('#inp').value='';}
+  await refreshChatlist();
+  if(wasCurrent)$('#inp').focus();else $('#btnNew').focus();
+}
+$('#deleteDismiss').onclick=()=>closeDeleteDialog();
+$('#deleteCancel').onclick=()=>closeDeleteDialog();
+$('#deleteConfirm').onclick=()=>confirmPermanentDelete();
+$('#deleteModal').addEventListener('keydown',event=>{
+  if(!deletePrompt)return;
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeDeleteDialog();}
+  if(event.key==='Tab'){
+    event.preventDefault();
+    if(deletePrompt.submitting)$('#deleteModal').focus({preventScroll:true});
+    else {const controls=[$('#deleteDismiss'),$('#deleteCancel'),$('#deleteConfirm')];const index=controls.indexOf(document.activeElement);controls[(index+(event.shiftKey?-1:1)+controls.length)%controls.length].focus({preventScroll:true});}
+  }
+});
+async function changeSessionArchive(session,restore){
+  if(sessionActionBlocked(session)) return;
+  sessionAction=true; syncInteractionState();
+  let succeeded=false;
+  try {
+    const response=await fetch('/api/sessions/'+encodeURIComponent(session.id)+(restore?'/restore':''),{method:restore?'POST':'DELETE'});
+    if(!response.ok) throw new Error((await response.json()).error||response.statusText);
+    succeeded=true;
+  } catch(error){ addStatus(uiError(restore?'恢复会话失败，原始错误见结果数据。':'归档会话失败，原始错误见结果数据。',restore?'Could not restore the conversation.':'Could not archive the conversation.',error)); }
+  finally { sessionAction=false; syncInteractionState(); }
+  if(!succeeded) return;
+  if(restore) showingArchives=false;
+  else if(session.id===curSession) newChat();
+  await refreshChatlist();
+  if(restore) await loadSession(session.id);
+  else addStatus(uiLanguage==='zh'?'会话已归档，计算文件已保留；可在“已归档会话”中恢复。':'Conversation archived. Calculation files are preserved; restore it from Archived conversations.');
+}
+async function refreshChatlist(){
+  const request=++chatListRequest, archived=showingArchives;
+  let list=[];
+  try {
+    const response=await fetch(archived?'/api/archives':'/api/sessions');
+    if(!response.ok) throw new Error((await response.json()).error||response.statusText);
+    list=await response.json();
+  }catch(error){ if(request===chatListRequest) addStatus(uiError('无法载入会话列表，原始错误见结果数据。','Could not load the conversation list.',error)); return; }
+  if(request!==chatListRequest) return;
+  updateArchiveLabels();
+  const zh=uiLanguage==='zh';
+  const box=$("#chatlist");
+  closeSessionMenu();
+  box.innerHTML='';
+  if(!list.length){ const empty=document.createElement('div'); empty.className='empty'; empty.textContent=archived?(zh?'暂无已归档会话。':'No archived conversations.'):(zh?'暂无会话。可以开始新对话。':'No conversations yet. Start a new chat.'); box.appendChild(empty); }
+  list.forEach(s=>{
+    const row=document.createElement("div"); row.className="srow"+(s.id===curSession?" on":"");
+    row.innerHTML='<div class="st"><div class="stt"></div></div><button type="button" class="smore" aria-haspopup="menu" aria-controls="sessionMenu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>';
+    row.querySelector(".stt").textContent=s.title; row.querySelector(".stt").title=s.title;
+    row.sessionMetadata={...s};row.archived=archived;refreshSessionRowLanguage(row);
+    const title=row.querySelector('.st');title.tabIndex=archived?-1:0;
+    if(!archived)title.setAttribute('role','button');
+    row.onclick=()=>{closeSessionMenu();if(!archived)loadSession(s.id);};
+    row.addEventListener('contextmenu',event=>{event.preventDefault();event.stopPropagation();openSessionMenu(row,{x:event.clientX,y:event.clientY});});
+    row.addEventListener('keydown',event=>{
+      if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){event.preventDefault();event.stopPropagation();openSessionMenu(row);}
+      else if(event.target===title&&(event.key==='Enter'||event.key===' ')){event.preventDefault();row.click();}
+    });
+    const more=row.querySelector('.smore');
+    more.onclick=event=>{event.stopPropagation();if(sessionMenuState?.row===row)closeSessionMenu(true);else openSessionMenu(row);};
+    box.appendChild(row);
+  });
+  syncSelectedSession();
+  syncInteractionState();
+}
+$('#btnArchives').onclick=()=>{ if(interactionLocked()) return; showingArchives=!showingArchives; refreshChatlist(); };
+async function loadSession(id){
+  closeSessionMenu();
+  if(interactionLocked()) return;
+  sessionAction=true; syncInteractionState();
+  let s; try{ const response=await fetch('/api/sessions/'+encodeURIComponent(id));
+    if(!response.ok) throw new Error((await response.json()).error||response.statusText);
+    s=await response.json(); }
+  catch(error){ addStatus(uiError('载入会话失败，原始错误见结果数据。','Could not load the conversation.',error)); return; }
+  finally { sessionAction=false; syncInteractionState(); }
+  curSession=id;
+  restorePendingAttachments(id,s.events||[]);
+  rememberSelection();
+  lastEventSeq=0;
+  replyLanguage=null;
+  updateContext(s.context||null);
+  msgs.classList.add("replay");
+  msgs.innerHTML=""; agentEl=null; agentAcc="";
+  clearArtifacts();
+  setChatTitle(s.title||ui("对话","Conversation"));
+  if((s.events||[]).some(e=>e.type==='tool_result'&&e.name==='relax_structure'&&!e.result?.qe))
+    addStatus(uiLanguage==='zh'?'此会话包含历史机器学习弛豫结果，未通过 QE 验证，也可能尚未完成请求的单层转换。':'Historical ML-only relaxation present. These earlier results are not verified QE calculations; requested monolayer conversion may also be missing.');
+  if(s.imported_from) addStatus(uiLanguage==='zh'?'此会话由迁移包导入。历史计算结果保留，但尚未在本机重新验证。':'This conversation was imported. Historical calculation results are preserved and have not been revalidated on this host.');
+  for(const ev of (s.events||[])){
+    if(ev.type==="user"){ if(['zh','en'].includes(ev.language))replyLanguage=ev.language;addUser(ev.text,Array.isArray(ev.attachments)?ev.attachments:[]); lastEventSeq=Math.max(lastEventSeq,ev.seq||0); }
+    else { try{ handleEvent(ev); }catch(e){ console.warn("replay:",e); } }
+  }
+  if(!runActive(s.run)){ stopStream(agentEl); agentEl=null; agentAcc=""; }
+  msgs.classList.remove("replay");
+  syncSelectedSession();
+  msgs.scrollTop=msgs.scrollHeight;
+  updateArchiveLabels();
+  updateRun(s.run||null);
+  if(runActive()) await reconnectRun();
+}
+$("#btnNew").onclick=()=>newChat();
+
+/* ---------- send ---------- */
+$("#btnSend").onclick=()=>{ if(runActive())return cancelCurrentRun(); if(interactionLocked()) return; const t=$("#inp").value.trim(),attachments=pendingAttachments().map(file=>file.path); if(!t&&!attachments.length) return;
+  if(attachments.length>20){addStatus(ui('每条消息最多发送 20 个附件，请先移除多余附件。','Send up to 20 attachments per message. Remove extra attachments first.'));return;}
+  if(!curSession){ curSession="s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    agentEl=null; agentAcc=""; msgs.innerHTML="";
+    setChatTitle(t); }
+  addUser(t,attachments); $("#inp").value=""; return send("/api/chat",{session:curSession,message:t,attachments}); };
+let composing=false;
+$("#inp").addEventListener('compositionstart',()=>{ composing=true; });
+$("#inp").addEventListener('compositionend',()=>{ composing=false; });
+$("#inp").addEventListener("keydown",e=>{ if(e.isComposing||composing||e.keyCode===229||interactionLocked()||runActive()) return; if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); $("#btnSend").click(); }});
+/* ---------- file upload ---------- */
+async function uploadFile(file){
+  if(interactionLocked()){ addStatus(uiLanguage==='zh'?'请等待当前操作完成后再上传结构。':'Please wait for the current operation before uploading a structure.'); return; }
+  if(!curSession){ curSession="s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    agentEl=null; agentAcc=""; msgs.innerHTML=""; }
+  const session=curSession, focus=document.activeElement;
+  rememberSelection();
+  uploading=true; syncInteractionState();
+  let j;
+  try {
+    const bytes=await file.arrayBuffer();
+    const response=await fetch(`/api/upload?session=${encodeURIComponent(session)}&name=${encodeURIComponent(file.name)}`,
+      {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes});
+    j=await response.json();
+    if(!response.ok||!j.ok) throw new Error(j.error||response.statusText);
+    queueAttachment(session,j);
+    if(curSession===session)setChatTitle(file.name);
+  } catch(error){if(curSession===session)addStatus(uiError('上传失败，原始错误见结果数据。','Upload failed.',error));return;}
+  finally { uploading=false; syncInteractionState();if(curSession===session&&(document.activeElement===focus||document.activeElement===$('#fileInput')||document.activeElement===document.body))$('#inp').focus(); }
+  await refreshChatlist();
+}
+$("#btnAttach").onclick=()=>{ if(!interactionLocked()) $("#fileInput").click(); };
+$("#fileInput").onchange=e=>{ const f=e.target.files[0]; if(f) uploadFile(f); e.target.value=""; };
+const chatcol=$("#chatcol");
+chatcol.addEventListener("dragover",e=>{ e.preventDefault(); chatcol.classList.add("drag"); });
+chatcol.addEventListener("dragleave",()=>chatcol.classList.remove("drag"));
+chatcol.addEventListener("drop",e=>{ e.preventDefault(); chatcol.classList.remove("drag");
+  const f=e.dataTransfer.files[0]; if(f) uploadFile(f); });
+
+/* ---------- endpoint config ---------- */
+let currentConfig={context_length:131072,context_mode:'auto',max_output_tokens:2048,auto_compact:true,ui_language:'zh',band_smoothing:true}, lastContext=null;
+function tokenLabel(value){ return value>=1024?(value/1024).toFixed(value%1024?1:0)+'K':String(value); }
+function updateContext(report){
+  lastContext=report;
+  const nextCapacity=currentConfig.context?.effective_context_length||currentConfig.context_length;
+  const zh=uiLanguage==='zh', capacity=report?.context_length||nextCapacity;
+  const actual=report?.input_tokens_actual;
+  const used=actual?actual+(report.output_tokens_actual||0):report?.input_tokens_estimate;
+  const changed=!!report&&capacity!==nextCapacity;
+  $('#contextStat').textContent=used?`${actual?(zh?'上轮':'Last'):(zh?'估算':'Est.')} ${tokenLabel(used)} / ${tokenLabel(capacity)}`:(zh?'上下文 ':'Context ')+tokenLabel(capacity);
+  $('#contextStat').title=zh?`上下文上限 ${capacity.toLocaleString()} 词元；单次输出上限 ${report?.max_output_tokens||currentConfig.context?.max_output_tokens||currentConfig.max_output_tokens}。${actual?'上轮占用为模型返回的输入和输出用量。':'占用为估算值，系统指令和工具也占空间。'}点击打开设置。`:
+    `Context limit: ${capacity.toLocaleString()} tokens; output limit: ${report?.max_output_tokens||currentConfig.context?.max_output_tokens||currentConfig.max_output_tokens}. ${actual?'Last request usage reported by the model, including output.':'Estimated input includes instructions and tools.'} Click to open settings.`;
+  if(changed){
+    $('#contextStat').textContent+=(zh?' · 下轮 ':' · Next ')+tokenLabel(nextCapacity);
+    $('#contextStat').title=(zh?`历史请求使用 ${tokenLabel(capacity)} 容量；下一轮采用当前设置 ${tokenLabel(nextCapacity)}。`:
+      `Historical request used ${tokenLabel(capacity)}; the next request will use the current ${tokenLabel(nextCapacity)} setting.`);
+  }
+  $('#contextNote').hidden=!report?.compacted;
+  $('#contextNote').textContent=report?.compacted?(zh?'较早对话已整理为有限摘要，部分细节可能省略。完整记录和文件保留；重要约束可在本轮再次说明。':'Earlier turns were condensed into a limited summary; some details may be omitted. Full transcripts and files are preserved. Restate important constraints when needed.'):'';
+}
+function selectSaved(id,value){ const select=$(id); if(select.options&&![...select.options].some(o=>o.value===String(value))) {const option=new Option(Number(value).toLocaleString()+ui(' 词元',' tokens'),value);option.dataset.tokenOption=String(value);select.add(option);} select.value=value; }
+function refreshUILanguage(){
+  document.title=ui('Perfumer — 材料计算工作台','Perfumer — Materials workspace');
+  document.querySelectorAll('[data-token-option]').forEach(option=>option.textContent=Number(option.dataset.tokenOption).toLocaleString()+ui(' 词元',' tokens'));
+  window.PerfumerUI?.apply();updateArchiveLabels();updateContext(lastContext);updateRun(currentRun);
+  renderComposerAttachments();
+  refreshLibraryStatus();
+  refreshDeleteDialogLanguage();
+  setBuiltin($('#cfBuiltin').classList.contains('on'));
+  refreshModelLabels();document.querySelectorAll('#chatlist .srow').forEach(refreshSessionRowLanguage);
+  refreshSessionMenuState();
+  const listEmpty=$('#chatlist .empty');if(listEmpty)listEmpty.textContent=showingArchives?ui('暂无已归档会话。','No archived conversations.'):ui('暂无会话。可以开始新对话。','No conversations yet. Start a new chat.');
+  document.querySelectorAll('.msg.tool').forEach(row=>{
+    row.querySelector('.tname').textContent=prettyName(row.dataset.tool);
+    row.querySelector('.input-label').textContent=ui('输入','Input');
+    row.querySelectorAll('[data-progress]').forEach(line=>line.textContent=window.PerfumerUI?.progress(line.dataset.progress)||line.dataset.progress);
+    if(row.toolResult)row.querySelector('.tsum').textContent=window.PerfumerUI?.toolSummary(row.toolResult)||row.toolResult.summary;
+    else if(row.logState)row.querySelector('.tsum').textContent=row.logState==='recorded'?ui('已保存运行详情','Recorded run details'):({completed:ui('已完成','Completed'),failed:ui('执行失败','Failed'),cancelled:ui('已取消','Cancelled'),interrupted:ui('曾中断','Interrupted')})[row.logState]||ui('已保存运行详情','Recorded run details');
+    else{const latest=[...row.querySelectorAll('[data-progress]')].at(-1);row.querySelector('.tsum').textContent=latest?latest.textContent:ui('正在运行…','running…');}
+    row.querySelectorAll('[data-download-label]').forEach(link=>link.textContent=downloadLabel(link.dataset.downloadLabel));
+  });
+  document.querySelectorAll('.msg.agent .body').forEach(body=>window.PerfumerDownloads?.compact(body,curSession,uiLanguage));
+  if(lastBand)drawBand(lastBand);else{$('#bandchart .pane-empty').textContent=ui('运行 Perfumer-band model v1.0 后，能带将在此显示。','Bands appear here after Perfumer-band model v1.0 runs.');}
+  if(lastRelax)drawRelax(lastRelax);else{$('#relaxchart .pane-empty').textContent=ui('结构弛豫后，受力与能量曲线将在此显示。','Force and energy curves appear here after structure relaxation.');}
+  if(lastStruct)updateStructTable(lastStruct);
+  if(['Tool outputs land here.','原始工具结果将在此显示。','Raw tool results appear here.'].includes($('#jsonview').textContent))$('#jsonview').textContent=ui('原始工具结果将在此显示。','Raw tool results appear here.');
+  $('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
+  if(!curSession&&msgs.querySelector('.empty')){renderWelcome();setChatTitle(ui('新对话','New conversation'));}
+  window.perfumerMotionLanguageChanged?.();window.perfumerMemoryLanguageChanged?.();
+  if(typeof CustomEvent==='function')window.dispatchEvent(new CustomEvent('perfumer:language',{detail:{language:uiLanguage}}));
+}
+async function refreshLibraryStatus(){
+  const target=$('#cf_library');if(!target)return;
+  try{
+    const response=await fetch('/api/material-library');const value=await response.json();
+    const count=value.manifest?.record_count||value.manifest?.records||value.manifest?.source?.record_count;
+    target.textContent=value.available?ui(`已安装${Number.isInteger(count)?' '+count.toLocaleString()+' 条':''}原始输入。相同结构复用原 k 路径与条件。`,`Installed${Number.isInteger(count)?' '+count.toLocaleString()+'':''} original inputs. Identical structures reuse the original k path and conditions.`):ui('材料输入库尚未安装。','The material input library is not installed.');
+  }catch{target.textContent=ui('材料输入库状态暂不可用。','Material library status is unavailable.');}
+}
+function downloadLabel(label){return ui('下载','Download ')+(({structure:ui('结构','structure'),cif:'CIF',input:ui('输入文件','input'),output:ui('输出日志','output log'),settings:ui('参数','settings'),runner:ui('运行记录','run record')})[label]||ui('文件','file'));}
+$('#bandSmoothing').onchange=async()=>{
+  const previous=currentConfig.band_smoothing!==false,enabled=$('#bandSmoothing').checked;
+  currentConfig.band_smoothing=enabled;if(lastBand)drawBand(lastBand);$('#bandSmoothing').disabled=true;
+  try{
+    const response=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({band_smoothing:enabled})});
+    if(!response.ok)throw new Error((await response.json()).error||response.statusText);
+    $('#cf_band_smoothing').checked=enabled;
+  }catch(error){currentConfig.band_smoothing=previous;addStatus(uiError('平滑显示偏好未能保存。','The smoothing preference could not be saved.',error));}
+  finally{$('#bandSmoothing').disabled=false;if(lastBand)drawBand(lastBand);}
+};
+async function refreshRuntime(isCurrent=()=>true){
+  if(!isCurrent())return;
+  const element=$('#cf_runtime');
+  if(!$('#cfBuiltin').classList.contains('on')){ element.textContent=''; window.PerfumerConnection?.refresh(); return; }
+  element.textContent=ui('正在读取本地模型状态…','Reading local model status…');
+  try {
+    const runtime=await(await fetch('/api/runtime')).json();
+    if(!isCurrent()||!$('#cfBuiltin').classList.contains('on')) return;
+    const selected=runtime.models?.find(m=>m.model===currentConfig.model);
+    const allocated=Number.isInteger(selected?.context_length)?selected.context_length:null;
+    element.textContent=!runtime.available?ui('本地模型服务暂不可用。','The local model service is unavailable.'):allocated===currentConfig.context_length?ui(`实际容量：${allocated.toLocaleString()} 词元。`,`Loaded capacity: ${allocated.toLocaleString()} tokens.`):
+      ui(`已选 ${tokenLabel(currentConfig.context_length)}；下一轮核验容量。${allocated?`当前驻留 ${tokenLabel(allocated)}。`:''}`,
+        `Selected ${tokenLabel(currentConfig.context_length)}; verified on the next request.${allocated?` Currently loaded: ${tokenLabel(allocated)}.`:''}`);
+  }catch{ if(isCurrent())element.textContent=ui('暂时无法读取模型驻留状态。','Could not read the loaded model status.'); }
+}
+let configLoadRevision=0,settingsRequest=0,settingsLoading=false,settingsSaving=false,settingsReady=false;
+function syncSettingsState(){
+  const busy=settingsLoading||settingsSaving;
+  $('#settingsBody').inert=busy;$('#settingsBody').disabled=busy||!settingsReady;
+  $('#settingsCard').setAttribute('aria-busy',String(busy));
+  $('#settingsLoading').hidden=!settingsLoading;
+  $('#settingsLoading').textContent=settingsLoading?ui('正在读取设置…','Loading settings…'):'';
+  $('#cfSave').disabled=busy||!settingsReady;$('#cfCancel').disabled=settingsSaving;$('#cfClose').disabled=settingsSaving;
+  $('#cfSave').textContent=settingsSaving?ui('正在应用…','Applying…'):ui('保存','Save');
+}
+async function loadConfig(isCurrent=()=>true){
+  const revision=++configLoadRevision,response=await fetch('/api/config');
+  if(revision!==configLoadRevision||!isCurrent())return false;
+  if(!response.ok)throw Error('Configuration request failed: '+response.status);
+  const c=await response.json();
+  if(revision!==configLoadRevision||!isCurrent())return false;
+  const changed=currentConfig.context_length!==c.context_length;
+  currentConfig={...c,ui_language:c.ui_language==='zh'?'zh':'en',band_smoothing:c.band_smoothing!==false};
+  uiLanguage=currentConfig.ui_language;
+  $('#cf_ui_language').value=uiLanguage;$('#cf_band_smoothing').checked=currentConfig.band_smoothing;$('#bandSmoothing').checked=currentConfig.band_smoothing;
+  selectSaved('#cf_context',c.context_length); selectSaved('#cf_output',c.max_output_tokens); $('#cf_compact').checked=c.auto_compact!==false;
+  $('#cf_memory').checked=c.memory_enabled!==false; $('#cf_usage').checked=c.stream_usage!==false; $('#cf_token_field').value=c.max_tokens_field||'max_tokens';
+  updateContext(changed?null:lastContext);
+  $('#cf_steps').value=c.ai_steps??100; $('#cf_mode').value=c.ai_step_mode||'fixed';
+  $("#cf_base").value=c.custom_base_url||c.base_url||""; $("#cf_model").value=c.custom_model||c.model||""; $("#cf_key").value="";
+  $('#cf_provider').value=c.provider||'custom';
+  $('#cf_context_mode').value=c.context_mode||'manual';
+  window.PerfumerConnection?.load(c);
+  setBuiltin(!!c.builtin);
+  refreshUILanguage();settingsReady=true;syncSettingsState();return true; }
+function modelDisplayLabel(label){
+  const value=String(label||ui('本机模型','Local model'));
+  return uiLanguage==='zh'?value.replace(/\s*\(local\)\s*$/i,'（本地）'):value.replace(/\s*（本地）\s*$/,' (local)');
+}
+function refreshModelLabels(){
+  const c=currentConfig;
+  $('#cfBtMeta').textContent=modelDisplayLabel(c.builtin_label)+' · '+(c.builtin_available?ui('在线','online'):ui('离线','offline'));
+  const s=$("#llmStat");
+  const ok=c.builtin?c.builtin_available:!!(c.base_url&&c.model&&!String(c.model).startsWith('REPLACE_WITH_'));
+  s.classList.toggle("on",!!ok);
+  $('#llmStatHint').textContent=ok?ui('模型设置','Model settings'):ui('连接模型','Connect a model');
+  s.title=ui('打开模型接入设置','Open model connection settings');
+  $("#llmStatTxt").textContent=c.builtin?modelDisplayLabel(c.builtin_label):(ok?(c.model||ui("自定义模型","Custom model")):ui("尚未配置","Not configured"));
+}
+function setBuiltin(on){ $("#cfBuiltin").classList.toggle("on",on);
+  $('#cfEndpointToggle').textContent=on?ui('改用自定义接口','Use a custom endpoint'):ui('使用本地模型','Use the local model');
+  $("#cfCustom").classList.toggle("off",on); window.PerfumerConnection?.refresh(); }
+async function openSettings(section='connection',trigger=document.activeElement){
+  if(settingsSaving||$('#deleteModal').style.display==='flex')return;
+  if($('#memoryModal').style.display==='flex')$('#memoryClose').click();
+  const request=++settingsRequest,isCurrent=()=>request===settingsRequest&&$('#modal').style.display==='flex';
+  window.PerfumerDialogs?.remember('modal',trigger);window.PerfumerConnection?.cancelTest();
+  settingsLoading=true;settingsReady=false;$('#cf_error').textContent='';$('#modal').style.display='flex';syncSettingsState();
+  try{
+    if(!await loadConfig(isCurrent)||!isCurrent())return;
+    await refreshRuntime(isCurrent);
+  }catch{
+    if(!isCurrent())return;
+    settingsReady=false;$('#cf_error').textContent=ui('无法读取设置。请关闭后重新打开以重试。','Could not load settings. Close and reopen to retry.');
+  }finally{
+    if(isCurrent()){settingsLoading=false;syncSettingsState();}
+  }
+  if(!isCurrent())return;
+  if(!settingsReady){window.PerfumerDialogs?.revealWithin('modal',$('#cf_error'));return;}
+  if(section==='context')$('#settingsContext').open=true;
+  const target=section==='context'?$('#cf_context_mode'):$('#cf_provider');
+  window.PerfumerDialogs?.focusWithin('modal',target);return true;
+}
+$('#btnCfg').onclick=event=>openSettings('connection',event?.currentTarget||$('#btnCfg'));
+$('#btnModelSettings').onclick=()=>openSettings('connection',$('#btnModelSettings'));
+$('#contextStat').onclick=()=>openSettings('context',$('#contextStat'));
+$('#llmStat').onclick=()=>openSettings('connection',$('#llmStat'));
+$('#cfClose').onclick=()=>{if(!settingsSaving)$('#cfCancel').click();};
+$('#cfCancel').onclick=()=>{
+  if(settingsSaving)return;
+  settingsRequest++;configLoadRevision++;settingsLoading=false;settingsReady=false;
+  window.PerfumerConnection?.cancelTest();uiLanguage=currentConfig.ui_language;refreshUILanguage();$('#modal').style.display='none';syncSettingsState();
+};
+$("#cf_ui_language").onchange=()=>{uiLanguage=$("#cf_ui_language").value==='zh'?'zh':'en';refreshUILanguage();refreshRuntime();};
+$("#cfBuiltin").onclick=()=>{ setBuiltin(!$("#cfBuiltin").classList.contains("on")); refreshRuntime(); };
+$('#cfEndpointToggle').onclick=()=>$('#cfBuiltin').click();
+$("#cfSave").onclick=async()=>{ if(settingsLoading||settingsSaving||!settingsReady)return;const builtin=$("#cfBuiltin").classList.contains("on");
+  const body={builtin,ui_language:$('#cf_ui_language').value,band_smoothing:$('#cf_band_smoothing').checked,ai_steps:Number($('#cf_steps').value),ai_step_mode:$('#cf_mode').value,
+    context_length:Number($('#cf_context').value),context_mode:builtin?'manual':$('#cf_context_mode').value,max_output_tokens:Number($('#cf_output').value),auto_compact:$('#cf_compact').checked,
+    memory_enabled:$('#cf_memory').checked,stream_usage:$('#cf_usage').checked,max_tokens_field:$('#cf_token_field').value};
+  if(!Number.isInteger(body.ai_steps)||body.ai_steps<1||body.ai_steps>500){ $('#cf_error').textContent=ui('请输入 1–500 之间的整数。','Enter an integer from 1 to 500.'); return; }
+  if(body.context_mode==='manual'&&body.context_length-body.max_output_tokens<10240){ $('#cf_error').textContent=ui('当前输出上限占用过多空间。请增大上下文，或降低单次回答上限。','The output limit leaves too little input space. Increase context length or reduce the response limit.'); return; }
+  if(!builtin){ body.provider=$('#cf_provider').value; body.base_url=$("#cf_base").value; body.api_key=$("#cf_key").value; body.model=$("#cf_model").value; }
+  window.PerfumerConnection?.cancelTest();
+  settingsSaving=true;syncSettingsState();$('#cf_error').textContent='';
+  try {
+    const response=await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if(!response.ok) throw new Error((await response.json()).error);
+    await loadConfig(); $("#modal").style.display="none";
+  }catch(error){ $('#cf_error').textContent=uiError('设置未保存，请检查接口或本地模型服务。原始错误见结果数据。','Settings were not saved.',error); }
+  finally { settingsSaving=false;syncSettingsState(); }
+};
+
+/* ---------- boot: restore the workspace ---------- */
+let storedSession=null; try{storedSession=localStorage.getItem('perfumer.session');}catch{}
+(async()=>{
+  if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  await loadConfig().catch(()=>addStatus(ui('无法读取模型设置。','Unable to load model settings.')));
+  refreshChatlist();
+  newChat();
+  if(storedSession) await loadSession(storedSession);
+})();
+</script>
+<script src="/web/ui-language.js"></script>
+<script src="/web/band-display.js"></script>
+<script src="/web/relax-display.js"></script>
+<script src="/web/downloads-display.js"></script>
+<script src="/web/memory.js"></script>
+<script src="/web/motion.js"></script>
+<script src="/web/workspace-layout.js"></script>
+<script src="/web/workspace-ui.js"></script>
+<script src="/web/llm-connection.js"></script>
+</body>
+</html>

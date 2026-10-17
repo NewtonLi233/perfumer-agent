@@ -1,0 +1,92 @@
+/** Isolated source desktop UI check. No model downloads or external API calls. */
+import {_electron as electron} from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
+const desktop=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const output=path.join(desktop,'test-results','onboarding-'+Date.now());fs.mkdirSync(output,{recursive:true});
+const profile=path.join(output,'isolated-profile'),onboardingFile=path.join(profile,'desktop-onboarding.json');
+const env={...process.env,PERFUMER_DESKTOP_DATA_DIR:profile};delete env.ELECTRON_RUN_AS_NODE;
+const checks=[],errors=[];let app;
+async function until(fn,label,timeout=30000){const deadline=Date.now()+timeout;while(Date.now()<deadline){const value=await fn();if(value)return value;await delay(80);}throw Error('Timed out: '+label);}
+const pass=label=>{checks.push(label);console.log('PASS '+label);};
+async function launch(){
+  app=await electron.launch({args:[desktop],cwd:desktop,env,timeout:60000});
+  app.on('window',page=>page.on('pageerror',error=>errors.push(error.message)));
+  return until(()=>app.windows().find(page=>page.url().startsWith('http://127.0.0.1:')),'workspace');
+}
+async function setup(){const page=await until(()=>app.windows().find(page=>page.url().endsWith('/setup.html')),'setup');await page.locator('#model-cards .model-card').first().waitFor({state:'attached'});return page;}
+async function visibleWindows(){return app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().filter(win=>win.isVisible()).map(win=>win.webContents.getURL()));}
+async function stop(){if(app){await app.close();app=null;}}
+try{
+  let workspace=await launch();let guide=await setup();
+  assert.equal(await guide.locator('#onboarding').isVisible(),true);
+  assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(win=>win.webContents.getURL().endsWith('/setup.html')).isModal()),false);
+  assert.equal(await workspace.locator('#desktop-chrome [data-menu="file"]').innerText(),'File');
+  const initial=await guide.evaluate(()=>window.setup.status());
+  assert.ok(['included','missing'].includes(initial.runtimeState));assert.equal(initial.updates.enabled,false);
+  assert.equal(initial.chat.context,131072);assert.equal(initial.chat.mode,'auto');
+  pass('Fresh profile opens non-modal guide, leaves scientific imports idle and keeps 128K Auto');
+  await guide.locator('#language').selectOption('zh');
+  await guide.waitForFunction(()=>document.documentElement.lang==='zh');
+  await workspace.waitForFunction(()=>document.documentElement.lang==='zh');
+  assert.equal(await workspace.locator('#desktop-chrome [data-menu="file"]').innerText(),'文件');
+  assert.equal(await guide.locator('#page-title').innerText(),'首次配置');
+  assert.equal(await app.evaluate(({Menu})=>Menu.getApplicationMenu().items[0].label),'文件');
+  await workspace.evaluate(()=>window.perfumerDesktop.openAbout());
+  const about=await until(()=>app.windows().find(page=>page.url().endsWith('/about.html')),'about');
+  await about.waitForFunction(()=>document.documentElement.lang==='zh');
+  assert.equal(await about.locator('#desktop-chrome [data-menu]').count(),0);
+  const aboutInfo=await about.evaluate(()=>window.perfumerDesktop.aboutInfo());assert.equal(aboutInfo.language,'zh');
+  assert.equal(await workspace.evaluate(async()=>{try{await window.perfumerDesktop.aboutInfo();return false;}catch{return true;}}),true);
+  pass('Chinese synchronizes across web, desktop titlebar, native menus, setup and restricted About');
+  await about.screenshot({path:path.join(output,'about-zh.png')});await about.locator('#desktop-chrome [data-action="close"]').click();
+  await guide.locator('#language').selectOption('en');await workspace.waitForFunction(()=>document.documentElement.lang==='en');
+  await workspace.locator('#btnCfg').click();await workspace.locator('details').filter({has:workspace.locator('#cf_ui_language')}).locator('summary').click();await workspace.locator('#cf_ui_language').selectOption('zh');
+  await guide.waitForFunction(()=>document.documentElement.lang==='zh');
+  await workspace.locator('#cfCancel').click();await guide.waitForFunction(()=>document.documentElement.lang==='en');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(profile,'data','config.json'))).ui_language,'en');
+  assert.equal(await workspace.locator('#desktop-chrome [data-menu="file"]').innerText(),'File');
+  pass('Web language preview and Cancel synchronize without persisting the preview');
+  await guide.locator('#step-2').click();await guide.locator('#chat-api').click();
+  await workspace.locator('#modal').waitFor({state:'visible'});
+  assert.ok(!(await visibleWindows()).some(url=>url.endsWith('/setup.html')));
+  assert.equal(JSON.parse(fs.readFileSync(onboardingFile)).status,'deferred');
+  assert.equal(JSON.parse(fs.readFileSync(onboardingFile)).step,2);
+  pass('Connection action focuses workspace settings and persists deferred step without blocking');
+  await workspace.locator('#cfCancel').click();
+  await workspace.evaluate(()=>window.perfumerDesktop.openSetup({onboarding:true}));
+  await guide.locator('#context-open').click();await workspace.locator('#modal').waitFor({state:'visible'});
+  await workspace.locator('#cfCancel').click();
+  await workspace.evaluate(()=>window.perfumerDesktop.openSetup({onboarding:true}));
+  await guide.screenshot({path:path.join(output,'guide-en.png')});
+  await guide.locator('#guide-later').click();
+  await stop();workspace=await launch();await delay(600);
+  assert.ok(!app.windows().some(page=>page.url().endsWith('/setup.html')));
+  pass('Set up later survives restart and does not reopen the guide');
+  await workspace.evaluate(()=>window.perfumerDesktop.openSetup({onboarding:true}));guide=await setup();
+  await guide.locator('#step-3').click();await guide.locator('#guide-finish').click();
+  assert.equal(JSON.parse(fs.readFileSync(onboardingFile)).status,'completed');
+  await stop();workspace=await launch();await delay(600);
+  assert.ok(!app.windows().some(page=>page.url().endsWith('/setup.html')));
+  await workspace.evaluate(()=>window.perfumerDesktop.openSetup({onboarding:false}));guide=await setup();
+  assert.equal(await guide.locator('#onboarding').isVisible(),false);assert.equal(await guide.locator('#updates-section').isVisible(),true);
+  assert.equal(await guide.locator('#update-check').isDisabled(),true);
+  await guide.locator('#language').selectOption('zh');await guide.screenshot({path:path.join(output,'components-zh.png')});
+  await guide.locator('#desktop-chrome [data-action="close"]').click();assert.equal(await workspace.locator('#desktop-chrome').isVisible(),true);
+  pass('Completion persists, settings can reopen the guide, and top-right close preserves workspace');
+  await stop();
+  // An existing profile lacking an onboarding record is an upgrade, not first use.
+  const existingProfile=path.join(output,'existing-profile');fs.mkdirSync(path.join(existingProfile,'data'),{recursive:true});
+  const existingConfig={...JSON.parse(fs.readFileSync(path.join(profile,'data','config.json'))),context_length:65536,context_mode:'manual',ui_language:'en'};
+  fs.writeFileSync(path.join(existingProfile,'data','config.json'),JSON.stringify(existingConfig));
+  env.PERFUMER_DESKTOP_DATA_DIR=existingProfile;workspace=await launch();await delay(600);
+  assert.ok(!app.windows().some(page=>page.url().endsWith('/setup.html')));
+  const saved=JSON.parse(fs.readFileSync(path.join(existingProfile,'data','config.json')));assert.equal(saved.context_length,65536);assert.equal(saved.context_mode,'manual');
+  pass('Existing profile upgrade stays quiet and preserves manual context configuration');
+  assert.deepEqual(errors,[]);fs.writeFileSync(path.join(output,'report.json'),JSON.stringify({ok:true,checks,errors,profile,output},null,2));
+  console.log('Report: '+path.join(output,'report.json'));
+}catch(error){fs.writeFileSync(path.join(output,'report.json'),JSON.stringify({ok:false,checks,errors,error:error.stack,profile,output},null,2));throw error;}
+finally{await stop();}

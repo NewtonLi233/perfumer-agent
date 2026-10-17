@@ -1,0 +1,26 @@
+{
+  "version": "1.2.0",
+  "files": [
+    {
+      "path": "models/Perfumer-band-model.pt",
+      "size": 472277751,
+      "sha256": "46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101"
+    },
+    {
+      "path": "band_package/models/mace_model.model",
+      "size": 44431951,
+      "sha256": "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"
+    },
+    {
+      "path": "band_package/models/mace_norm.npz",
+      "size": 2360,
+      "sha256": "fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc"
+    },
+    {
+      "path": "relax_package/models/relax_model.model",
+      "size": 44431951,
+      "sha256": "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"
+    }
+  ],
+  "distribution": "Scientific assets are not included in Git. Authorized desktop installers bundle them at paths recorded in SCIENCE-BUNDLE.json; source installations supply them separately. See MODELS.md and DESKTOP-INSTALL.md."
+}

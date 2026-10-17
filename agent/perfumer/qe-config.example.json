@@ -1,0 +1,20 @@
+{
+  "wsl_distribution": "Ubuntu-24.04",
+  "pw_executable": "/usr/bin/pw.x",
+  "mpi_executable": "/usr/bin/mpirun",
+  "library_paths": [],
+  "pseudo_metadata": "C:/Perfumer/sssp/SSSP_1.3.0_PBE_efficiency.json",
+  "pseudo_directory": "C:/Perfumer/sssp/pseudos",
+  "mpi_ranks": 4,
+  "timeout_seconds": 1800,
+  "kspacing_inverse_A": 0.35,
+  "conv_thr_ry": 1e-08,
+  "etot_conv_thr_ry": 1e-05,
+  "nstep": 100,
+  "electron_maxstep": 200,
+  "mixing_beta": 0.3,
+  "occupations": "smearing",
+  "smearing": "mv",
+  "degauss_ry": 0.01,
+  "soc": false
+}

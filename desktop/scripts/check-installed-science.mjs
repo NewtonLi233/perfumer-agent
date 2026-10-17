@@ -1,0 +1,199 @@
+/** Real installed CPU model smoke test: no QE, LLM, network or child services. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {spawn} from 'node:child_process';
+
+const suppliedRoot = process.argv[2];
+assert(suppliedRoot && path.isAbsolute(suppliedRoot), 'Pass the absolute installed resources/perfumer directory.');
+const root = path.resolve(suppliedRoot);
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const output = path.resolve(process.argv[3] || path.join(desktop, 'test-results', 'installed-science-' + Date.now()));
+fs.mkdirSync(output, {recursive: true});
+for (const name of ['temporary', 'isolated-user']) fs.mkdirSync(path.join(output, name), {recursive: true});
+const bundle = JSON.parse(fs.readFileSync(path.join(root, 'SCIENCE-BUNDLE.json'), 'utf8'));
+const inside = relative => {
+  const resolved = path.resolve(root, relative);
+  const local = path.relative(root, resolved);
+  assert(local && !local.startsWith('..') && !path.isAbsolute(local), 'Asset must be inside installed bundle: ' + relative);
+  assert(fs.existsSync(resolved), 'Installed asset is missing: ' + resolved);
+  return resolved;
+};
+const python = inside(bundle.runtime);
+assert.equal(python, path.join(root, 'runtime', 'python', 'python.exe'));
+const selected = Object.fromEntries(bundle.files.map(file => [file.key, inside(file.path)]));
+selected.mace_model = inside(bundle.sharedFeatureModel);
+const systemRoot = process.env.SystemRoot || 'C:/Windows';
+const env = {
+  SystemRoot: systemRoot, WINDIR: systemRoot, PATH: path.join(systemRoot, 'System32'),
+  USERPROFILE: path.join(output, 'isolated-user'), TEMP: path.join(output, 'temporary'), TMP: path.join(output, 'temporary'),
+  PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1',
+  OMP_NUM_THREADS: '2', MKL_NUM_THREADS: '2', OPENBLAS_NUM_THREADS: '2',
+  MPLCONFIGDIR: path.join(output, 'matplotlib'), TORCH_HOME: path.join(output, 'torch'),
+  PERFUMER_BAND_CHECKPOINT: selected.band_checkpoint, PERFUMER_MACE_MODEL: selected.mace_model,
+  PERFUMER_MACE_NORM: selected.mace_norm, PERFUMER_RELAX_MODEL: selected.relax_model,
+  PERFUMER_BAND8_ROOT: inside('band8-prediction'), PERFUMER_BAND_PACKAGE_ROOT: inside('band_package'),
+  PERFUMER_MATERIAL_LIBRARY_DIR: path.join(output, 'no-material-library'),
+  PERFUMER_QE_CONFIG: path.join(output, 'no-qe-config.json'),
+};
+
+const probe = String.raw`
+import hashlib, importlib, importlib.metadata, json, math, os, pathlib, sys, time
+root, output = (pathlib.Path(value).resolve() for value in sys.argv[1:3])
+runtime = root / 'runtime' / 'python'
+started = time.monotonic()
+blocked = []
+def audit(event, args):
+    if event in {'socket.connect', 'socket.getaddrinfo', 'subprocess.Popen', 'os.system', 'os.exec', 'os.spawn'}:
+        blocked.append(event)
+        raise RuntimeError('Installed science check forbids networking and subprocesses: ' + event)
+sys.addaudithook(audit)
+assert pathlib.Path(sys.executable).resolve() == runtime / 'python.exe'
+assert pathlib.Path(sys.prefix).resolve() == runtime and sys.prefix == sys.base_prefix
+assert sys.version_info[:3] == (3, 12, 10) and sys.flags.isolated == 1
+assert not (runtime / 'pyvenv.cfg').exists()
+def digest(file):
+    value = hashlib.sha256()
+    with pathlib.Path(file).open('rb') as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b''):
+            value.update(chunk)
+    return value.hexdigest()
+expected = {
+ 'PERFUMER_BAND_CHECKPOINT': '46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101',
+ 'PERFUMER_MACE_MODEL': 'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95',
+ 'PERFUMER_RELAX_MODEL': 'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95',
+ 'PERFUMER_MACE_NORM': 'fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc',
+}
+assets = {}
+for key, checksum in expected.items():
+    file = pathlib.Path(os.environ[key]).resolve()
+    assert file.is_relative_to(root), (key, file)
+    actual = digest(file)
+    assert actual == checksum, (key, actual)
+    assets[key] = {'path':str(file), 'sha256':actual, 'bytes':file.stat().st_size}
+print('PASS Installed model hashes match the independently pinned scientific assets', flush=True)
+import numpy as np, torch
+torch.set_num_threads(2)
+torch.set_num_interop_threads(1)
+modules = {}
+for name in ['numpy','scipy','ase','spglib','h5py','torch','mace','e3nn']:
+    module = importlib.import_module(name)
+    file = pathlib.Path(module.__file__).resolve()
+    assert file.is_relative_to(runtime), (name, file)
+    modules[name] = str(file)
+import ctypes
+kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+kernel32.GetModuleHandleW.argtypes = [ctypes.c_wchar_p]
+kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+kernel32.GetModuleFileNameW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint]
+kernel32.GetModuleFileNameW.restype = ctypes.c_uint
+native_manifest = json.loads((runtime / 'licenses' / 'MICROSOFT-VC-RUNTIME.json').read_text(encoding='utf-8'))
+assert native_manifest['installer_sha256'] == '843068991daaa1f73ad9f6239bce4d0f6a07a51f18c37ea2a867e9beca71295c'
+native_hashes = {item['path']:item['sha256'] for item in native_manifest['files']}
+native_modules = {}
+for name in ('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'):
+    handle = kernel32.GetModuleHandleW(name)
+    assert handle, (name, ctypes.get_last_error())
+    buffer = ctypes.create_unicode_buffer(32768)
+    assert kernel32.GetModuleFileNameW(handle, buffer, len(buffer))
+    file = pathlib.Path(buffer.value).resolve()
+    assert file == runtime / name, (name, file, runtime)
+    checksum = digest(file)
+    assert checksum == native_hashes[name], (name, checksum)
+    native_modules[name] = {'path':str(file), 'sha256':checksum}
+print('PASS Microsoft C++ DLLs load from the installed bundle with verified payload hashes', flush=True)
+from structures import load_structure, to_atoms, fingerprint, inspect_structure
+structure = load_structure('Si')
+input_hash = fingerprint(structure)
+inspected = inspect_structure(structure)
+assert inspected['formula'] == 'Si2' and inspected['n_atoms'] == 2
+print('PASS Installed Si example and scientific packages load through isolated embedded Python', flush=True)
+import band_infer
+assert pathlib.Path(band_infer.__file__).resolve().is_relative_to(root)
+# A short explicit Gamma-X segment in the primitive fcc reciprocal basis; this
+# smoke test does not claim a full-path band gap or validate predictive accuracy.
+kpoints = np.linspace([0.,0.,0.], [.5,0.,.5], 10).tolist()
+band_started = time.monotonic()
+bands = band_infer.predict_bands(structure, convention='vb', n_kpoints=10,
+                                kpath_frac=kpoints, n_spin=1, device='cpu', smooth=False)
+eigenvalues = np.asarray(bands['eigenvalues_ev'])
+assert eigenvalues.shape == (1,10,12), eigenvalues.shape
+assert np.isfinite(eigenvalues).all()
+assert bands['structure_fingerprint'] == input_hash == fingerprint(structure)
+assert bands['model_version'] == 'Perfumer-band model v1.0'
+assert bands['model_provenance']['model_release_version'] == '1.0.0'
+assert bands['model_provenance']['model_compatibility'] == 'perfumer-band-split-point-v1'
+assert bands['model_provenance']['strict_load'] is True
+assert bands['model_provenance']['weight_branch'] == 'model'
+assert bands['model_provenance']['inference_device'] == 'cpu'
+assert bands['model_provenance']['checkpoint']['sha256'] == expected['PERFUMER_BAND_CHECKPOINT']
+assert bands['calculation_parameters']['kpath_source'] == 'explicit fractional k-points'
+assert bands['calculation_parameters']['explicit_SOC'] is False
+assert bands['smoothed'] is False and bands['band_axis_semantics'] == 'energy_rank_at_each_k'
+for name, module in list(sys.modules.items()):
+    if name == 'exp' or name.startswith('exp.'):
+        origins = [pathlib.Path(module.__file__)] if getattr(module, '__file__', None) else list(getattr(module, '__path__', []))
+        assert origins and all(pathlib.Path(item).resolve().is_relative_to(root / 'band8-prediction') for item in origins), name
+band_seconds = time.monotonic() - band_started
+(output / 'tiny-unrelaxed-band-result.json').write_text(json.dumps(bands, indent=2, allow_nan=False), encoding='utf-8')
+print('PASS Real unrelaxed Perfumer-band model v1.0 inference: finite 1 x 10 x 12 energy-rank samples', flush=True)
+from mace.calculators import MACECalculator
+from relax_infer import relax_model_provenance
+relax_model = relax_model_provenance()
+assert relax_model['checkpoint_sha256'] == expected['PERFUMER_RELAX_MODEL']
+relax_started = time.monotonic()
+atoms = to_atoms(structure)
+initial_positions = atoms.positions.copy()
+atoms.calc = MACECalculator(model_paths=os.environ['PERFUMER_RELAX_MODEL'], device='cpu', default_dtype='float64')
+assert 14 in {int(value) for value in atoms.calc.z_table.zs}
+energy = float(atoms.get_potential_energy())
+forces = np.asarray(atoms.get_forces(), dtype=float)
+assert math.isfinite(energy) and forces.shape == (2,3) and np.isfinite(forces).all()
+assert np.array_equal(atoms.positions, initial_positions)
+assert input_hash == fingerprint(structure)
+assert not blocked, blocked
+print('PASS Real relax-model energy and force evaluation on unchanged Si; no optimizer or QE', flush=True)
+versions = {name:importlib.metadata.version(name) for name in ['numpy','scipy','ase','spglib','h5py','torch','mace-torch','e3nn']}
+result = {
+ 'success':True, 'installed_root':str(root), 'python':sys.version, 'executable':sys.executable,
+ 'prefix':sys.prefix, 'isolated':sys.flags.isolated, 'versions':versions, 'module_paths':modules,
+ 'loaded_native_modules':native_modules, 'microsoft_runtime_version':native_manifest['version'],
+ 'model_assets':assets, 'structure':{'formula':inspected['formula'],'n_atoms':2,'fingerprint':input_hash},
+ 'band':{'shape':list(eigenvalues.shape),'n_kpoints':10,'path':'explicit primitive-fcc Gamma-X segment',
+         'unrelaxed':True,'convention':'vb','n_spin':1,'sample_min_ev':float(eigenvalues.min()),
+         'sample_max_ev':float(eigenvalues.max()),'elapsed_seconds':band_seconds,
+         'provenance':bands['model_provenance'], 'accuracy_claim':False, 'full_path_gap_claim':False},
+ 'relax_model_single_evaluation':{'energy_ev':energy,'forces_ev_per_A':forces.tolist(),
+         'fmax_ev_per_A':float(np.linalg.norm(forces,axis=1).max()),'positions_unchanged':True,
+         'optimization_steps':0,'elapsed_seconds':time.monotonic()-relax_started,'provenance':relax_model},
+ 'qe_run':False,'llm_run':False,'network_or_subprocess_attempts':blocked,
+ 'elapsed_seconds':time.monotonic()-started,
+}
+(output / 'installed-science-result.json').write_text(json.dumps(result, indent=2, allow_nan=False), encoding='utf-8')
+print('RESULT ' + str(output / 'installed-science-result.json'), flush=True)
+`;
+
+console.log('Installed runtime: ' + python);
+console.log('Evidence directory: ' + output);
+const probeFile = path.join(output, 'installed-science-probe.py');
+fs.writeFileSync(probeFile, probe);
+let stdout = '', stderr = '', timedOut = false;
+const code = await new Promise((resolve, reject) => {
+  const child = spawn(python, ['-B', '-X', 'utf8', '-u', probeFile, root, output], {
+    cwd: output, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const timer = setTimeout(() => { timedOut = true; child.kill(); }, 300000);
+  child.stdout.on('data', chunk => { stdout += chunk.toString(); process.stdout.write(chunk); });
+  child.stderr.on('data', chunk => { stderr += chunk.toString(); process.stderr.write(chunk); });
+  child.once('error', error => { clearTimeout(timer); reject(error); });
+  child.once('close', code => { clearTimeout(timer); resolve(code); });
+});
+fs.writeFileSync(path.join(output, 'python-stdout.log'), stdout);
+fs.writeFileSync(path.join(output, 'python-stderr.log'), stderr);
+fs.writeFileSync(path.join(output, 'process-result.json'), JSON.stringify({root, python, code, timedOut, output}, null, 2));
+assert.equal(timedOut, false, 'Installed scientific smoke test timed out.');
+assert.equal(code, 0, 'Installed scientific smoke test failed; see evidence logs.');
+const result = JSON.parse(fs.readFileSync(path.join(output, 'installed-science-result.json'), 'utf8'));
+assert.equal(result.success, true);
+console.log('PASS Installed scientific model checks completed without QE, LLM or network calls');

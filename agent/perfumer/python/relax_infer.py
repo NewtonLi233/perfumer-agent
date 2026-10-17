@@ -1,0 +1,136 @@
+"""MACE/FIRE pre-relaxation followed by actual Quantum ESPRESSO relax."""
+import json
+import os
+import hashlib
+from copy import deepcopy
+from pathlib import Path
+import numpy as np
+from ase.data import chemical_symbols
+from structures import to_atoms, to_structure, fingerprint
+from qe_infer import relax_qe, preflight_pseudopotentials
+from atomic_motion import capture_frame, attach_motion
+
+RELAX_MODEL = Path(os.environ.get('PERFUMER_RELAX_MODEL', Path(__file__).resolve().parents[3] / 'relax_package/models/relax_model.model')).resolve()
+RELAX_SHA256 = 'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95'
+
+
+def relax_model_provenance():
+    if not RELAX_MODEL.is_file():
+        raise FileNotFoundError(f'Required relax model is missing: {RELAX_MODEL}')
+    actual = hashlib.sha256(RELAX_MODEL.read_bytes()).hexdigest()
+    if actual != RELAX_SHA256:
+        raise ValueError(f'Relax model SHA256 mismatch: {RELAX_MODEL}')
+    return dict(checkpoint_path=str(RELAX_MODEL.resolve()), checkpoint_sha256=actual,
+                device='cpu', dtype='float64', engine='MACECalculator + ASE FIRE')
+
+def dump(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8')
+
+def relax_structure(structure, fmax=0.05, ai_steps=100, ai_step_mode='fixed', continue_relax=False, workspace=None, cancel_file=None):
+    def check_cancelled():
+        if cancel_file and Path(cancel_file).exists():
+            raise RuntimeError('AI relaxation cancelled; no new QE calculation will start.')
+    check_cancelled()
+    from ase.optimize import FIRE
+    from mace.calculators import MACECalculator
+    if workspace is None:
+        raise ValueError('A workspace is required for QE.')
+    if ai_step_mode not in {'fixed', 'budget'}:
+        raise ValueError('ai_step_mode must be fixed or budget.')
+    if not 0.001 <= float(fmax) <= 0.2 or not 1 <= int(ai_steps) <= 500:
+        raise ValueError('Use fmax in [0.001, 0.2] eV/A and ai_steps in [1, 500].')
+    ws = Path(workspace); ws.mkdir(parents=True, exist_ok=True)
+    source_hash = fingerprint(structure)
+    original = structure
+    if continue_relax:
+        state_file = ws / 'ai-state.json'
+        if not state_file.exists():
+            raise ValueError('No AI relaxation exists to resume.')
+        previous = json.loads(state_file.read_text(encoding='utf-8'))
+        if previous['input_hash'] != source_hash:
+            raise ValueError('Cannot resume: structure differs from the previous input.')
+        structure = previous['structure']
+    # A resumed call starts at its saved AI geometry, not the original request.
+    run_start = deepcopy(structure)
+    dump(ws / 'relaxation-state.json', dict(schema_version=2, input_hash=source_hash,
+        converged=False, refinement_run=False, engine='pending QE', fmax_target_ev_per_A=fmax))
+    preflight_pseudopotentials(structure)
+    model_info = relax_model_provenance()
+    print(json.dumps({'progress': 'Perfumer relax model pre-relaxation started.'}), flush=True)
+    atoms = to_atoms(structure)
+    atoms.calc = MACECalculator(model_paths=str(RELAX_MODEL), device='cpu', default_dtype='float64')
+    supported_numbers = getattr(getattr(atoms.calc, 'z_table', None), 'zs', None)
+    if supported_numbers is None:
+        raise ValueError('Cannot verify supported elements from the loaded relax model.')
+    supported = {int(z) for z in supported_numbers}
+    unsupported = sorted(set(atoms.numbers) - supported)
+    if unsupported:
+        raise ValueError('Relax model does not support: ' + ', '.join(chemical_symbols[z] for z in unsupported))
+    model_info['supported_elements'] = [chemical_symbols[z] for z in sorted(supported)]
+    check_cancelled()
+    trajectory = []
+    motion_frames = []
+    target = max(0.15, 3 * fmax)
+    optimizer = FIRE(atoms, logfile=None)
+    def snapshot():
+        if cancel_file and Path(cancel_file).exists():
+            raise RuntimeError('AI relaxation cancelled; QE has not run.')
+        energy = float(atoms.get_potential_energy())
+        force = float(np.linalg.norm(atoms.get_forces(), axis=1).max())
+        if not np.isfinite(energy) or not np.isfinite(force):
+            raise RuntimeError('AI returned non-finite energy/forces; QE has not run.')
+        step = optimizer.get_number_of_steps()
+        trajectory.append(dict(step=step, phase='ai', energy_ev=energy, fmax_ev_per_A=force))
+        motion_frames.append(capture_frame(atoms, 'ai', step))
+        if step % 10 == 0 or step == int(ai_steps):
+            print(json.dumps({'progress': f'Perfumer relax model: {step}/{int(ai_steps)} steps ({ai_step_mode}), max force {force:.5f} eV/A.'}), flush=True)
+    optimizer.attach(snapshot, interval=1)
+    # A negative threshold disables ASE's early stop. Each iteration still runs
+    # the real optimizer; no padding or duplicated synthetic trajectory points.
+    optimizer.run(fmax=-float('inf') if ai_step_mode == 'fixed' else target, steps=int(ai_steps))
+    ai_converged = trajectory[-1]['fmax_ev_per_A'] <= target
+    metadata = {'preparation': original['preparation']} if 'preparation' in original else None
+    ai_structure = to_structure(atoms, name=original.get('name', 'relaxed'), metadata=metadata)
+    dump(ws / 'ai-state.json', dict(input_hash=source_hash, structure=ai_structure, converged=ai_converged))
+    ai_delta = trajectory[-1]['energy_ev'] - trajectory[0]['energy_ev']
+    result = dict(converged=False, ai_converged=ai_converged, refinement_run=False,
+        input_structure=original, run_start_structure=run_start, run_start_hash=fingerprint(run_start),
+        continued_from_ai_state=bool(continue_relax), ai_structure=ai_structure,
+        relaxed_structure=ai_structure, input_hash=source_hash, trajectory=trajectory,
+        model=model_info, structure_fingerprint=fingerprint(ai_structure),
+        phases=[dict(name='Perfumer relax model', steps=optimizer.get_number_of_steps(), converged=ai_converged,
+                     fmax_target_ev_per_A=target, energy_change_ev=ai_delta)], ai_energy_change_ev=ai_delta,
+        energy_change_ev=None, energy_initial_ev=None, energy_final_ev=None,
+        fmax_initial_ev_per_A=trajectory[0]['fmax_ev_per_A'], fmax_final_ev_per_A=None,
+        fmax_target_ev_per_A=fmax, n_steps_run=optimizer.get_number_of_steps(),
+        ai_steps_requested=int(ai_steps), ai_step_mode=ai_step_mode,
+        engine='Perfumer relax model -> Quantum ESPRESSO/PBE relax', advice='')
+    if not ai_converged:
+        result['advice'] = 'The configured AI run finished without convergence. QE has not run; do not predict relaxed bands. Ask before adding steps beyond the requested run, then resume the SAME structure with continue_relax=true.'
+        return attach_motion(result, motion_frames)
+    print(json.dumps({'progress': 'AI converged. Preparing real QE DFT relaxation.'}), flush=True)
+    check_cancelled()
+    qe = relax_qe(ai_structure, ws, fmax=fmax, cancel_file=cancel_file)
+    motion_frames.extend(qe.pop('_internal_motion_frames', []))
+    offset = optimizer.get_number_of_steps() + 1
+    trajectory.extend({**point, 'step': offset + i} for i, point in enumerate(qe['trajectory']))
+    result.update(qe=qe, refinement_run=True, converged=qe['converged'], relaxed_structure=qe['structure'],
+        structure_fingerprint=fingerprint(qe['structure']),
+        fmax_final_ev_per_A=qe['fmax_final_ev_per_A'], qe_energy_change_ev=qe['energy_change_ev'],
+        artifacts=qe['artifacts'], energy_initial_ev=qe['energy_initial_ev'], energy_final_ev=qe['energy_final_ev'],
+        n_steps_run=optimizer.get_number_of_steps() + qe['steps'],
+        advice=qe.get('error', 'QE converged. Band prediction may use the verified final structure.'))
+    result['phases'].append(dict(name='QE / PBE / BFGS', steps=qe['steps'], converged=qe['converged'],
+                                fmax_target_ev_per_A=fmax, energy_change_ev=qe['energy_change_ev']))
+    runner = qe.get('runner') or {}
+    dump(ws / 'relaxation-state.json', dict(schema_version=2,
+        input_hash=source_hash, output_hash=fingerprint(qe['structure']),
+        converged=qe['converged'], refinement_run=True, engine='Quantum ESPRESSO pw.x',
+        qe_artifacts=qe['artifacts'], fmax_target_ev_per_A=fmax,
+        fmax_final_ev_per_A=qe['fmax_final_ev_per_A'],
+        qe_ionic_converged=qe.get('ionic_converged', False), qe_job_done=qe.get('job_done', False),
+        qe_returncode=qe.get('returncode'), qe_runner_returncode=runner.get('returncode'),
+        qe_cancelled=bool(runner.get('cancelled')), qe_timed_out=bool(runner.get('timed_out'))))
+    if qe['converged']:
+        dump(ws / 'relaxed_structure.json', qe['structure'])
+    return attach_motion(result, motion_frames)

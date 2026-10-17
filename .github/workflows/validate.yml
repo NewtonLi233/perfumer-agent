@@ -1,0 +1,35 @@
+name: Validate portable source
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  regressions:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: agent/perfumer/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies for mocked scientific workers
+        run: python -m pip install numpy scipy ase spglib
+      - name: Install locked application dependencies
+        working-directory: agent/perfumer
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Application, UI and isolated HTTP regressions
+        working-directory: agent/perfumer
+        shell: pwsh
+        run: |
+          $env:PERFUMER_PYTHON = (Get-Command python).Source
+          npm run test:release
+      - name: Scientific and input-library guards
+        run: python agent/perfumer/scripts/test-science.py
+      - name: Desktop settings, isolation and lifecycle
+        run: node --test desktop/tests/*.test.mjs

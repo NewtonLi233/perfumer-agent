@@ -1,0 +1,447 @@
+/* Perfumer lr1e4 — a white workspace with restrained Codex-style navigation. */
+:root {
+  --bg:#ffffff; --chat:#f6f6f6; --card:#ffffff; --line:#e8e8e8; --line2:#d3d3d3;
+  --ink:#252525; --ink2:#575757; --dim:#757575; --faint:#949494;
+  --acc:#222222; --acc-soft:#eeeeee; --blue:#424242; --ok:#525252; --warn:#696969; --err:#b14545;
+  --lavender:#b5b5b5; --navy:#252525; --cream:#ffffff;
+  --r-s:3px; --r-m:4px; --r-l:5px;
+  --sh-s:none; --sh-m:none; --sh-l:none; --sbw:252px;
+  --sans:'Segoe UI','Microsoft YaHei',system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+body{font-size:15px;letter-spacing:.01em}
+::selection{background:#dddddd;color:var(--ink)}
+button{border-radius:3px;font-size:14px;font-weight:550;transition:background .15s,color .15s,border-color .15s}
+button:hover{filter:none;background:#444444} button:active{transform:none}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+button.ghost:hover,.iconbtn:hover{background:#ededed}
+.iconbtn{border-radius:3px}
+input,select,textarea{accent-color:var(--acc)}
+button[hidden]{display:none!important}
+
+/* Persistent navigation: quiet, functional, and separate from the work surface. */
+#sidebar{background:#f6f6f6;color:var(--ink);border-right:1px solid #ebebeb}
+.sb-head{height:90px;padding:24px 20px 16px;gap:11px}
+.sb-head .mark{width:33px;height:33px;border-radius:0;background:none;box-shadow:none;color:#404040}
+.sb-head .mark svg{width:32px;height:32px}
+.sb-head .name{font-size:19px;font-weight:550;letter-spacing:.03em;line-height:1.25}
+.sb-head .edition{display:block;color:#999999;font:10px var(--mono);letter-spacing:.18em;margin-top:5px}
+#sidebar .iconbtn{color:#777777} #sidebar .iconbtn:hover{background:#e8e8e8;color:var(--ink)}
+#btnNew{width:calc(100% - 36px);margin:14px 18px 10px;padding:10px 14px;border:1px solid #d9d9d9;background:#ffffff;color:#333333;justify-content:flex-start;border-radius:3px}
+#btnNew:hover{background:#ededed}
+.sb-label{padding:23px 24px 10px;color:#929292;font-size:11px;letter-spacing:.1em}
+#chatlist{padding:0 12px 12px}
+#chatlist .empty{color:#888888;text-align:left;font-size:13px;padding:12px;line-height:1.8}
+#chatlist .srow{border-radius:8px;min-height:36px;padding:4px 10px;border:0;gap:6px}
+#chatlist .srow:hover{background:#eeeeee}
+#chatlist .srow.on,#chatlist .srow.on:hover,#chatlist .srow.on.menu-open{background:#e5e5e5}
+#chatlist .stt{color:#3f3f3f;font-size:14px;line-height:20px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chatlist .srow.on .stt{color:#222;font-weight:550}
+#chatlist .st{border-radius:4px}
+#chatlist .st:focus-visible{outline-offset:3px}
+#chatlist .smore{width:28px;height:28px;flex:0 0 28px;padding:5px;display:flex;align-items:center;justify-content:center;background:transparent;color:#777;border:0;border-radius:7px;opacity:0;transition:opacity .12s,background .12s}
+#chatlist .smore svg{width:18px;height:18px;fill:currentColor}
+#chatlist .srow:hover .smore,#chatlist .srow:focus-within .smore,#chatlist .srow.on .smore,#chatlist .srow.menu-open .smore{opacity:1}
+#chatlist .smore:hover,#chatlist .smore[aria-expanded=true]{background:#dedede;color:#252525}
+#chatlist .srow.menu-open{background:#eeeeee}
+#sessionMenu{position:fixed;z-index:60;width:212px;max-width:calc(100vw - 16px);padding:5px;display:flex;flex-direction:column;gap:2px;border:1px solid #dedede;border-radius:12px;background:#fff;box-shadow:0 5px 20px rgba(0,0,0,.12);outline:none}
+#sessionMenu[hidden]{display:none}
+#sessionMenu button{display:flex;align-items:center;gap:11px;width:100%;min-height:37px;border:0;border-radius:7px;background:transparent;color:#292929;text-align:left;font-size:13px;font-weight:450;padding:8px 10px}
+#sessionMenu button svg{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#sessionMenu button:hover:not(:disabled),#sessionMenu button:focus-visible{background:#f0f0f0;outline:none}
+#sessionMenu button:disabled{opacity:.4;cursor:not-allowed}
+.session-menu-separator{height:1px;background:#ededed;margin:3px 6px}
+@media(hover:none),(max-width:760px){#chatlist .smore{opacity:1;width:34px;height:34px;flex-basis:34px}#sessionMenu button{min-height:42px}}
+.sb-foot{padding:14px 14px 18px;border-color:#e3e3e3;gap:1px}
+.sb-foot button{color:#666666;font-size:13px;padding:7px 11px;border-radius:3px;gap:9px}
+.sb-foot button:hover{background:#e8e8e8;color:var(--ink)}
+#btnCfg{margin-top:7px;border-top:1px solid #e3e3e3;padding-top:13px;border-radius:0;color:#404040}
+.llmstat{font-size:11px;line-height:1.5;padding:12px 11px 0;color:#858585;align-items:flex-start}
+.llmstat .dot{margin-top:4px;width:6px;height:6px;background:#999999}
+.llmstat.on .dot{background:#525252;box-shadow:none}
+
+#hdr{min-height:64px;padding:12px 28px;border-bottom:1px solid var(--line);gap:12px;background:var(--card)}
+#hdr .hdr-title{font-size:13px;color:var(--dim);font-weight:500;flex-basis:150px;max-height:56px}
+#contextStat{font:11px var(--mono);color:var(--dim);padding:7px}
+#btnModelSettings{padding:6px 9px;color:var(--ink2);font-size:12px;white-space:nowrap;border:1px solid var(--line)}
+#panelReopen{display:flex;align-items:center;gap:6px}
+#msgs{padding:36px 40px 28px;gap:25px;scrollbar-gutter:stable}
+#msgs>*{max-width:900px;animation:none}
+body.artifacts-on #chatcol{width:42%;background:var(--bg)}
+body.artifacts-on #msgs{padding:24px 26px}
+.msg.user .body{background:#f0f0f0;border:0;border-radius:16px;padding:12px 16px;font-size:15px}
+.msg.agent .body{background:transparent;border:0;padding:0;font-size:15px;line-height:1.8;overflow-wrap:anywhere}
+.md h1{font-size:19px}.md h2{font-size:18px}.md h3{font-size:16px}.md h4{font-size:15px}
+.md table{font-size:14.5px}.md pre code{font-size:13.5px}
+.md strong{color:#292929;font-weight:650}
+.md a{color:var(--blue);border-color:#c7c7c7}
+.md code{background:#f0f0f0;border-radius:2px;color:#545454}
+.md pre{background:var(--navy);color:#f0f0f0;border-radius:3px;line-height:1.7}
+.md th{background:#f7f7f7}.md th,.md td{padding:8px 11px}
+.stepline{border:0;border-left:2px solid #cecece;border-radius:0;background:#f7f7f7;padding:11px 13px;box-shadow:none}
+.stepline .tick{background:#f0f0f0;color:#666666;width:18px;height:18px}
+.stepline.working .tick{background:#ededed}.stepline.working .tick::after{border-color:#d3d3d3;border-top-color:var(--acc)}
+.stepline .tname{font-size:13px;font-weight:600}.stepline .tsum{font-size:13px}
+.tool-detail{border:0;border-left:2px solid #cecece;border-radius:0;background:var(--card)}
+.stepline .targs{border-radius:2px}
+.status{font-size:13px}
+
+/* Welcome surface: an editorial heading and a useful, three-step workflow. */
+#msgs>.welcome{margin:auto;max-width:920px;text-align:left;padding:14px 0 20px;flex:none}
+.welcome-head{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:30px}
+.welcome-copy{min-width:0;flex:1}
+.eyebrow{display:flex;align-items:center;gap:10px;color:var(--acc);font:11px var(--mono);letter-spacing:.14em;text-transform:uppercase;margin-bottom:22px}
+.eyebrow::before{content:'';width:26px;height:1px;background:var(--acc)}
+.welcome h1{font-size:clamp(30px,3.4vw,47px);font-weight:400;line-height:1.45;letter-spacing:-.045em;margin:0 0 20px;color:var(--navy)}
+.welcome h1 em{font-style:normal;color:#777777}
+.welcome .ep{font-size:14px;color:var(--ink2);line-height:1.9;margin:0;max-width:480px}
+.botanical-diagram{display:none}
+.workflow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);margin-bottom:26px}
+.workflow-step{padding:17px 18px 17px 0;position:relative}
+.workflow-step+.workflow-step{border-left:1px solid var(--line);padding-left:22px}
+.workflow-step .num{font:11px var(--mono);color:#909090;display:block;margin-bottom:9px}
+.workflow-step strong{display:block;font-weight:550;font-size:14px;color:var(--ink)}
+.workflow-step small{display:block;font-size:11px;color:var(--dim);margin-top:5px;line-height:1.7}
+.welcome-upload{display:flex;align-items:center;gap:15px;margin-bottom:31px}
+.welcome-upload button{display:flex;align-items:center;gap:9px;padding:11px 18px;font-size:13px;flex:none}
+.welcome-upload span{font-size:11px;color:var(--dim);line-height:1.8}
+.example-label{font:11px var(--mono);letter-spacing:.08em;color:var(--dim);margin-bottom:10px}
+.echips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid var(--line)}
+.echip{margin:0;display:flex;align-items:flex-start;gap:12px;background:transparent;border:0;border-radius:0;padding:16px 14px;box-shadow:none;color:var(--ink2);font-size:12px;font-weight:400;line-height:1.65;animation:none}
+.echip+.echip{border-left:1px solid var(--line)}
+.echip:hover{border-color:var(--line);background:#f6f6f6;box-shadow:none;color:var(--ink)}
+.element-symbol{display:flex;align-items:center;justify-content:center;width:31px;height:34px;flex:none;font:18px Georgia,serif;color:var(--acc);border-bottom:2px solid #d5d5d5}
+.echip strong{display:block;color:var(--ink);font-size:12px;font-weight:550;margin-bottom:4px}
+.echip .example-arrow{margin-left:auto;color:var(--acc)}
+.welcome-note{font-size:11px;color:var(--dim);margin:16px 0 0;line-height:1.8}
+
+/* Composer stays attached to the workspace and remains available on small screens. */
+#inputrow{padding:17px 38px 20px;gap:0;border-top:1px solid var(--line);background:var(--card)}
+body.artifacts-on #inputrow{padding:15px 20px 18px}
+.attach{height:48px;width:46px;border-radius:3px 0 0 3px;background:var(--bg);border:1px solid var(--line2);border-right:0;box-shadow:none}
+.attach:hover{background:#f0f0f0;border-color:var(--line2)}
+#inp{height:48px;min-height:48px;border-radius:0;border-left:0;background:var(--bg);padding:13px 9px;box-shadow:none;font-size:14px;line-height:20px}
+#inp:focus{border-color:var(--line2);box-shadow:none;outline:0;background:#ffffff}
+#inputrow:focus-within .attach,#inputrow:focus-within #inp{border-color:var(--acc)}
+#inp::placeholder{color:#8b8b8b}
+#btnSend{border-radius:0 3px 3px 0;height:48px;font-size:13px;padding:0 19px}
+#contextNote{padding:9px 38px 0;background:var(--card);font-size:12px}
+#runBar{background:transparent;padding:9px 28px;color:var(--dim);border:0;font-size:12px}
+
+/* Results use underlined tabs and unboxed scientific charts. */
+#rescol{background:var(--card)}
+#artabs{padding:0 18px;gap:15px;border-bottom:1px solid var(--line);min-height:54px}
+.atab{padding:16px 1px 14px;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--dim);font-size:12px;gap:6px;white-space:nowrap}
+.atab:hover{color:var(--acc);background:transparent}
+.atab.on{background:transparent;border:0;border-bottom:2px solid var(--acc);box-shadow:none;color:var(--acc);font-weight:600}
+.pane{padding:18px 24px 24px}.pane.on{animation:none}
+.subtitle{font-size:12px;line-height:1.8;color:var(--dim);margin:0 0 14px}
+.band-controls{font-size:12px;margin:6px 0 9px}.band-controls label{display:flex;align-items:center;gap:6px}
+#band-display-note{font-size:11px;line-height:1.7}
+#bandswrap{height:calc(100vh - 305px);min-height:300px}
+#struct3d{background:#fff;border-radius:3px;height:calc(100vh - 280px);min-height:270px}
+#struct3d .vtools button{border-radius:3px;background:var(--card);font-size:11px;box-shadow:none}
+#struct3d .tip{font-size:11px}#structtable{font-size:12px;line-height:1.8}
+#relaxwrap{height:calc(100vh - 290px);min-height:300px}
+#relaxinfo{font-size:11px;line-height:1.8}
+.pane-empty{font-size:13px;color:var(--dim);line-height:1.8;min-height:260px}
+#jsonview{border-radius:3px;font-size:12px;background:var(--bg);max-height:calc(100vh - 190px);box-shadow:none}
+.motion-controls{font-size:12px;gap:10px}.motion-controls label{font-size:12px}
+.motion-controls select{border-radius:3px;font-size:12px}
+#motion-status,#motion-summary span,#motion-view,#motion-table-wrap{border-radius:3px}
+#motion-status{font-size:12px;border-left:2px solid #bbbbbb;background:#f4f4f4;color:var(--ink2)}
+#motion-summary{gap:0;border:1px solid var(--line)}
+#motion-summary span{border:0;border-right:1px solid var(--line);border-radius:0;flex:1;padding:11px;font-size:12px}
+#motion-table{font-size:12px}
+
+/* Settings: the LLM connector is the first section, advanced options are folded. */
+#modal,#memoryModal,#deleteModal{background:rgba(0,0,0,.34);backdrop-filter:none}
+#modal .card{width:min(630px,94vw);padding:26px 30px;border:0;border-radius:4px;box-shadow:none}
+#modal h3{font-weight:550;font-size:21px;margin-bottom:8px;color:var(--navy)}
+#modal .sub{font-size:12px;line-height:1.8;color:var(--dim)}
+.settings-section{font:11px var(--mono);letter-spacing:.1em;color:var(--acc);padding-top:20px;margin:22px 0 12px;border-top:1px solid var(--line)}
+#modal label{font:12px/1.6 var(--sans);color:var(--ink2);margin:14px 0 6px}
+#modal input,#modal select{padding:10px 11px;border-radius:3px;font-size:13px;background:var(--bg);border-color:var(--line2)}
+#modal input:focus{box-shadow:none;outline:1px solid var(--acc)}
+#modal input[type=checkbox]{margin:0 8px 0 0;vertical-align:middle}
+#cfBuiltin{border-radius:3px;background:var(--bg);padding:14px}
+#cfBuiltin.on{border-color:var(--acc);background:#f2f2f2;box-shadow:none}
+#cfBuiltin .bt-name{font-size:14px}#cfBuiltin .bt-meta{font-size:12px;margin-top:3px}
+#cfEndpointToggle{padding:7px 0;color:var(--acc)}#cfEndpointToggle:hover{background:transparent;text-decoration:underline}
+#cfCustom{padding:0 0 8px}
+#cf_runtime{padding:9px 11px;background:#f7f7f7;line-height:1.8;font-size:11px;margin:12px 0}
+.settings-advanced{border-top:1px solid var(--line);margin-top:19px;padding-top:15px}
+.settings-advanced summary{cursor:pointer;color:var(--ink2);font-size:13px}
+#modal .row{border-top:1px solid var(--line);padding-top:19px;margin-top:24px;position:sticky;bottom:-26px;background:var(--card);padding-bottom:8px;gap:9px}
+#cf_error{font-size:13px;margin-top:12px}
+#memoryModal .card,#deleteModal .card{border:0;border-radius:4px;box-shadow:none}
+#memoryModal textarea,#memoryModal input[type=text]{border-radius:3px;font-size:14px}
+#memoryModal .sub,#memoryResults,#deleteError{font-size:14px}
+#memoryModal pre{font-size:13px}
+#deleteWarning{font-size:15px}
+::-webkit-scrollbar-thumb{background:#c5c5c5;border-radius:0;border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:#9b9b9b;border:3px solid transparent;background-clip:content-box}
+
+@media(min-width:1450px){#msgs>.welcome{max-width:940px}.welcome h1{font-size:49px}.botanical-diagram{width:235px;height:235px}body.artifacts-on #chatcol{width:40%}}
+@media(max-width:1150px){:root{--sbw:226px}#msgs{padding:30px}.botanical-diagram{width:150px;height:180px}.welcome h1{font-size:35px}#hdr{padding:12px 18px}.header-edition{display:none}#artabs{gap:10px}.atab{font-size:11px}.atab svg{display:none}#msgs>.welcome{padding-top:6px}}
+@media(max-width:900px){.botanical-diagram{display:none}.welcome-head{margin-bottom:24px}.welcome h1{font-size:36px}.welcome .ep{max-width:100%}.workflow-step small{font-size:10px}.echip{gap:8px;padding:14px 10px}.element-symbol{width:26px;font-size:16px}body.artifacts-on #chatcol{width:43%}#artabs{gap:9px;padding:0 12px}.pane{padding:15px}}
+@media(max-width:760px){body{height:100dvh}#sidebar{position:fixed;inset:0 auto 0 0;z-index:30;width:min(278px,85vw);box-shadow:0 0 0 100vmax rgba(0,0,0,.22)}body.sb-closed #sidebar{box-shadow:none;pointer-events:none}#hdr{min-height:59px;padding:10px 13px;gap:7px}#hdr .hdr-title{flex-basis:80px;font-size:12px}#btnModelSettings{font-size:11px;padding:5px 7px}#contextStat{font-size:10px;padding:5px}#msgs{padding:28px 23px}#msgs>.welcome{margin:auto;padding:10px 0 20px}.welcome h1{font-size:35px}.eyebrow{font-size:10px;margin-bottom:18px}.welcome .ep{font-size:13px}.workflow-step{padding:14px 8px 14px 0}.workflow-step+.workflow-step{padding-left:12px}.workflow-step strong{font-size:12px}.workflow-step small{font-size:10px}.welcome-upload{gap:12px}.welcome-upload button{font-size:12px;padding:10px 13px}.welcome-upload span{font-size:10px}.echips{grid-template-columns:1fr}.echip{padding:11px 12px;align-items:center;gap:13px}.echip+.echip{border-left:0;border-top:1px solid var(--line)}.echip strong{margin:0;display:inline;margin-right:9px}.element-symbol{height:29px;width:32px}.welcome-note{font-size:10px}#inputrow,body.artifacts-on #inputrow{padding:13px 16px 17px}#btnSend{padding:0 13px}.attach,#inp,#btnSend{height:46px;min-height:46px}#inp{font-size:13px}body.artifacts-on #chatcol{width:100%;min-height:48vh;flex:none;border-right:0}body.artifacts-on #rescol{min-height:75vh;flex:none;border-top:1px solid var(--line2)}body.artifacts-on #stage{overflow:auto}#artabs{min-height:50px;padding:0 16px;gap:14px}.atab{font-size:12px;padding:14px 0 12px}.pane{padding:17px}#bandswrap,#relaxwrap{height:55vh;min-height:290px}#modal .card{padding:23px 21px}#modal .row{bottom:-23px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* User preference: aligned navigation labels and softer dialogue surfaces. */
+:root{--r-s:8px;--r-m:12px;--r-l:16px}
+button,.iconbtn{border-radius:8px}
+.sb-foot button{display:flex;align-items:center;gap:10px;text-align:left;line-height:20px;border-radius:8px}
+.sb-foot button>.nav-icon{width:18px;height:20px;flex:0 0 18px;display:inline-flex;align-items:center;justify-content:center}
+.nav-icon svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.sb-foot button>.nav-icon+span{flex:1;min-width:0;text-align:left}
+#btnCfg{border-top:0;border-radius:8px;margin-top:8px;padding-top:7px;position:relative}
+#btnCfg::before{content:'';position:absolute;left:11px;right:11px;top:-5px;border-top:1px solid #e3e3e3}
+.llmstat{gap:10px}.llmstat .dot{margin-left:6px;margin-right:6px}
+#btnNew,#chatlist .srow{border-radius:8px}
+.msg.user .body{border-radius:16px}
+.stepline{border-radius:10px}.tool-detail{border-radius:0 0 10px 10px}
+.attach{border-radius:14px 0 0 14px}
+#inp{border-radius:0}
+#btnSend{border-radius:0 14px 14px 0}
+.echips{border-radius:12px;overflow:hidden}
+.echip{border-radius:0}
+.welcome-upload button{border-radius:9px}
+#btnModelSettings{border-radius:8px}
+#modal .card,#memoryModal .card,#deleteModal .card{border-radius:16px}
+#modal input,#modal select,#cfBuiltin,#memoryModal textarea,#memoryModal input[type=text]{border-radius:9px}
+#cf_runtime{border-radius:8px}
+#modal .row button,#memoryModal .actions button,#deleteModal .actions button{border-radius:9px}
+#struct3d,#jsonview,#motion-view,#motion-table-wrap{border-radius:12px}
+#struct3d .vtools button,.motion-controls select,#motion-status{border-radius:8px}
+#motion-summary{border-radius:10px;overflow:hidden}
+.md pre{border-radius:10px}
+.result-provenance{font-size:11px;color:var(--dim);margin:10px 0 12px;border-top:1px solid var(--line);padding-top:9px}
+.result-provenance summary{cursor:pointer;color:var(--ink2)}
+.result-provenance dl{display:grid;grid-template-columns:125px minmax(0,1fr);gap:7px 12px;line-height:1.7;margin:12px 0}
+.result-provenance dt{color:var(--dim)}.result-provenance dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere;color:var(--ink2)}
+@media(max-width:760px){.result-provenance dl{grid-template-columns:1fr;gap:3px}.result-provenance dd{margin-bottom:7px}}
+
+/* Conversation surface: plain responses, compact tool rows and an enclosed composer. */
+.sb-head{height:76px;padding:20px 22px 16px}
+.sb-head .name{font-size:19px;letter-spacing:-.025em;white-space:nowrap;flex:none}
+.sb-head{gap:8px;flex-wrap:nowrap}
+.sb-head .iconbtn{flex:none;margin-left:auto}
+.stepline{min-height:28px;padding:3px 0;background:transparent;border:0;border-radius:0;box-shadow:none;gap:8px}
+.tool-log>summary{flex-wrap:nowrap}
+.tool-log>summary::before{order:3;flex:none;font-size:11px;color:#8a8a8a;margin-left:2px}
+.stepline .tick{width:16px;height:16px;background:transparent;color:#777;border-radius:0}
+.stepline.working .tick{background:transparent}
+.stepline.working .tick::after{inset:2px;border-width:1.5px;border-color:#ddd;border-top-color:#555}
+.stepline .tname{min-width:0;flex:0 1 auto;color:#525252;font-size:13px;font-weight:450;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tool-log .tsum{min-width:0;flex:1 1 0;padding-left:0;color:#8a8a8a;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tool-detail{margin:4px 0 5px 7px;padding:9px 13px;border:0;border-left:1px solid #dedede;border-radius:0;background:transparent}
+.tool-detail .input-label{font-size:11px;color:#8a8a8a}
+.tool-detail .status{font-size:13px}
+.tool-detail .targs{font-size:12px;line-height:1.7;max-height:220px;overflow:auto;background:#fafafa;border-radius:8px;padding:9px 11px}
+.msg.tool+.msg.tool{margin-top:-13px!important}
+#inputrow,body.artifacts-on #inputrow{display:grid;grid-template-columns:1fr auto;grid-template-areas:'input input' 'attach send';align-items:end;gap:7px 10px;width:calc(100% - 56px);max-width:900px;flex:none;align-self:center;margin:12px auto 22px;padding:12px;border:1px solid #d9d9d9;border-radius:20px;background:#fff;box-shadow:none}
+#inputrow:focus-within{border-color:#b6b6b6}
+#inp{grid-area:input;display:block;field-sizing:content;width:100%;height:auto;min-height:29px;max-height:180px;resize:none;overflow-y:auto;border:0;border-radius:8px;background:transparent;padding:3px 5px;font:14px/1.7 var(--sans);box-shadow:none}
+#inp:focus{border:0;outline:0;background:transparent;box-shadow:none}
+#btnAttach{grid-area:attach;width:32px;height:32px;min-height:32px;border:0;border-radius:9px;background:transparent;color:#555;box-shadow:none}
+#btnAttach:hover{background:#f0f0f0;color:#252525}
+#btnSend{grid-area:send;position:relative;width:33px;height:33px;min-height:33px;padding:0;justify-content:center;gap:0;border-radius:50%;background:#222;color:#fff}
+#btnSend:hover:not(:disabled){background:#424242}
+#btnSend>span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#btnSend svg{width:17px;height:17px;transform:none}
+#btnSend .stop-icon,#btnSend[data-action="stop"] .send-icon{display:none}
+#btnSend[data-action="stop"] .stop-icon{display:block}
+#btnSend.stopping{opacity:.65;cursor:wait}
+#btnSend:focus-visible{outline:2px solid #777;outline-offset:3px}
+@media(max-width:760px){#inputrow,body.artifacts-on #inputrow{width:calc(100% - 28px);margin:10px auto 15px;padding:10px;border-radius:18px}#inp{font-size:14px;min-height:28px;max-height:160px}.tool-log .tsum{font-size:11px}}
+
+/* Keep result navigation on one line even beside an open conversation drawer. */
+#artabs{position:relative;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scroll-padding-right:54px}
+#artabs .atab{flex:0 0 auto}
+#artabs .spacer{flex:1 0 0;min-width:0}
+#artabs #panelClose{position:sticky;right:0;z-index:2;flex:0 0 34px;background:var(--card);box-shadow:-8px 0 0 var(--card)}
+#artabs #panelClose:hover{background:#ededed}
+#artabs::-webkit-scrollbar{height:4px}
+
+/* White molecular viewports with quiet, flat controls; retain existing typography. */
+#struct3d,#motion-view{background:#fff;border:1px solid #e5e5e5;box-shadow:none}
+#struct3d .vtools button,.motion-controls select,#motion-reset{background:#fff;color:#555555;border:1px solid #dedede;box-shadow:none}
+#struct3d .vtools button:hover,#motion-reset:hover{background:#f5f5f5;color:#252525;filter:none}
+#struct3d .tip{color:#777777;background:rgba(255,255,255,.92);padding:3px 6px;border-radius:4px;pointer-events:none}
+#struct3d .vtools button:focus-visible,.motion-controls select:focus-visible,#motion-reset:focus-visible{outline:2px solid #8b8b8b;outline-offset:2px}
+
+/* Readable results and settings at both desktop and narrow panel widths. */
+#rescol{font-size:15px}
+#artabs .atab{font-size:15px;line-height:1.5;padding-top:15px;padding-bottom:13px}
+#rescol .subtitle,#rescol #band-display-note,#rescol #band-spin-note,#rescol #relaxinfo,#rescol .result-provenance{font-size:14px;line-height:1.7}
+#rescol .band-controls,#rescol .band-controls label,#rescol .motion-controls,#rescol .motion-controls label,#rescol #relaxcontrols label{font-size:15px}
+#rescol select,#rescol .motion-controls button{font:15px/1.5 var(--sans);padding:8px 10px}
+#rescol #motion-status,#rescol #structtable,#rescol .pane-empty,#rescol #motion-empty{font-size:15px;line-height:1.7}
+#rescol #motion-summary span{font-size:16px;min-width:120px;line-height:1.6}
+#rescol #motion-table{font-size:14px}
+#rescol #motion-table th,#rescol #motion-table td{padding:10px 12px}
+#rescol #motion-chart{min-width:0}
+#rescol #relaxsummary strong{font-size:17px}
+#rescol #relaxsummary span{font-size:15px}
+#rescol #jsonview{font-size:14px;line-height:1.65}
+#rescol #struct3d .vtools button,#rescol #struct3d .tip{font-size:14px}
+#modal .card{width:min(680px,94vw);font-size:15px}
+#modal h3{font-size:23px;line-height:1.4}
+#modal .settings-section{font:600 16px/1.5 var(--sans);letter-spacing:0;margin-top:20px;padding-top:18px}
+#modal label{font:15px/1.6 var(--sans)}
+#modal input,#modal select{font-size:16px;line-height:1.5;padding:10px 12px}
+#modal button,#modal .settings-advanced summary{font-size:15px}
+#modal .sub,#modal #cf_runtime,#modal #cf_error{font-size:14px;line-height:1.65}
+#modal #cfBuiltin .bt-name{font-size:17px}
+#modal #cfBuiltin .bt-meta{font-size:14px}
+#modal #cfEndpointToggle{font-size:15px}
+#modal .settings-advanced{margin-top:17px;padding-top:14px}
+#modal #cf_runtime:empty{display:none}
+
+#inputrow:has(#composerAttachments:not([hidden])){grid-template-areas:'attachments attachments' 'input input' 'attach send'}
+#composerAttachments{grid-area:attachments;display:flex;flex-wrap:wrap;gap:8px;min-width:0;padding:2px 3px 5px}
+#composerAttachments[hidden]{display:none}
+.attachment-chip{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;padding:8px 10px;border:1px solid #e0e0e0;border-radius:11px;background:#f8f8f8}
+.attachment-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:#3f3f3f}
+.attachment-remove{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:#777;font-size:18px;font-weight:400}
+.attachment-remove:hover:not(:disabled){background:#e9e9e9;color:#252525}
+
+/* Flat homepage examples: quiet fills and simple typographic material marks. */
+.welcome .echips{gap:12px;border:0;border-radius:0;background:transparent;box-shadow:none}
+.welcome .echip{align-items:center;gap:10px;min-height:66px;padding:16px;background:#f7f7f7;border:0;border-radius:9px;box-shadow:none;transform:none}
+.welcome .echip+.echip{border:0}
+.welcome .echip:hover{background:#eeeeee;box-shadow:none;transform:none}
+.welcome .echip:focus-visible{outline:2px solid #8b8b8b;outline-offset:3px}
+.welcome .element-symbol{width:auto;min-width:32px;height:auto;border:0;font:600 15px/1.4 var(--sans);color:#444}
+.welcome .echip strong{margin:0;font:400 14px/1.5 var(--sans);color:#626262}
+.welcome .example-arrow{font:400 18px/1 var(--sans);color:#808080}
+.welcome-upload button{background:#222;border:0;color:#fff;box-shadow:none}
+.welcome-upload button:hover{background:#424242;color:#fff;box-shadow:none}
+
+/* Consistent, larger type and roomy scientific views. Chart colours retain their data meaning. */
+body{font-size:16px;line-height:1.65}
+button{font-size:15px}
+#btnNew,.sb-foot button,#chatlist .stt{font-size:14px}
+.sb-label,#chatlist .empty{font-size:13px}
+#sessionMenu button{font-size:14px}
+.attachment-name{font-size:15px}
+.sb-head .name{font-size:20px}
+#hdr .hdr-title{font-size:16px}
+#btnModelSettings,#contextStat{font-size:14px}
+.msg.user .body,.msg.agent .body,#inp{font-size:16px;line-height:1.75}
+.md h1{font-size:23px}.md h2{font-size:21px}.md h3{font-size:19px}.md h4{font-size:17px}
+.md table{font-size:15px}.md pre code{font-size:14px}
+.welcome .ep{font-size:17px}.eyebrow,.welcome-note{font-size:13px}
+.workflow-step strong{font-size:16px}.workflow-step small{font-size:13px}
+.welcome .echip strong,.welcome .element-symbol{font-size:16px}
+.welcome-upload button{font-size:15px}.welcome-upload span{font-size:13px}
+.status,#runBar,#contextNote{font-size:14px;line-height:1.65}
+.stepline .tname{font-size:14px}.tool-log .tsum{font-size:13px}
+.tool-detail .input-label{font-size:13px}.tool-detail .status{font-size:14px}.tool-detail .targs{font-size:13px}
+.tool-symbol{display:inline-flex;align-items:center;justify-content:center;flex:0 0 19px;color:#626262}
+.tool-symbol svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.stepline .tick{order:2;flex:0 0 14px}.stepline .tsum{order:1}.stepline .tname{flex-shrink:0;max-width:60%}
+#llmStat{display:grid;grid-template-columns:8px minmax(0,1fr) 18px;align-items:center;gap:12px;width:100%;padding:12px;margin-top:4px;text-align:left;line-height:1.4;border-top:1px solid #e6e6e6;border-radius:0}
+#llmStat .dot{width:7px;height:7px;margin:0;background:#b0b0b0;box-shadow:none}
+#llmStat.on .dot{background:#525252;box-shadow:none}
+#llmStat .model-caption{display:flex;flex-direction:column;gap:3px;min-width:0;text-align:left}
+#llmStatTxt{font-size:14px;font-weight:550;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+#llmStatHint{font-size:12px;font-weight:400;color:#747474}
+.model-chevron{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+body.artifacts-on #chatcol{width:38%;min-width:340px}
+#chatcol{container-type:inline-size}
+.welcome .echips{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.welcome .echip>span:nth-child(2){flex:1;min-width:0;text-align:left}
+.welcome .echip strong{white-space:normal;overflow-wrap:normal}
+@container(max-width:600px){.welcome h1{font-size:32px;line-height:1.4}.welcome-head{margin-bottom:20px}.welcome .echip{min-height:56px;padding:12px 15px}}
+#rescol{font-size:16px;min-width:0}
+#artabs{gap:18px;padding-left:22px;padding-right:12px;min-height:59px}
+#artabs .atab{font-size:16px;gap:8px;line-height:1.5}
+#artabs .atab svg{display:block;width:17px;height:17px;flex:none}
+#artabs #panelClose{width:36px;height:36px;flex-basis:36px}
+.pane{padding:22px 26px 28px}
+#rescol .subtitle,#rescol #band-display-note,#rescol #band-spin-note,#rescol #relaxinfo,#rescol .result-provenance{font-size:15px;line-height:1.7}
+#rescol .band-controls,#rescol .band-controls label,#rescol .motion-controls,#rescol .motion-controls label,#rescol #relaxcontrols label{font-size:16px}
+#rescol select,#rescol .motion-controls button{font:16px/1.5 var(--sans);padding:9px 12px;min-height:42px}
+.band-controls{gap:14px 24px;align-items:center;flex-wrap:wrap}
+#bandswrap{position:relative;height:clamp(380px,57vh,760px);min-height:380px;margin:12px 0 0}
+#bandchart{height:100%;width:100%}
+.high-symmetry-labels{position:absolute;left:0;right:0;bottom:26px;height:24px;font:600 18px/24px var(--sans);color:#252525;pointer-events:none}
+#struct3d{height:clamp(410px,65vh,900px);min-height:410px;width:100%;margin-top:14px}
+#rescol #struct3d .vtools button,#rescol #struct3d .tip{font-size:15px}
+#rescol #structtable,#rescol .pane-empty,#rescol #motion-empty,#rescol #motion-status{font-size:16px;line-height:1.7}
+#structtable{margin-top:16px;overflow-wrap:anywhere}
+#motion-view{height:clamp(380px,57vh,750px);min-height:380px}
+#rescol #motion-summary span{font-size:17px}#rescol #motion-table{font-size:15px}
+#rescol #relaxsummary strong{font-size:18px}#rescol #relaxsummary span{font-size:16px}
+#rescol #jsonview{font-size:15px}
+#modal .card,#memoryModal .card,#deleteModal .card{padding:28px;font-size:16px}
+#modal .card{width:min(720px,94vw)}
+.dialog-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;position:sticky;top:-28px;z-index:3;background:#fff;padding:22px 0 15px;margin-top:-22px;border-bottom:1px solid #ededed;margin-bottom:18px}
+#modal h3,#memoryModal h3,#deleteModal h3{font-size:24px;line-height:1.4;margin:0}
+.dialog-close{width:36px;height:36px;flex:0 0 36px;color:#555;border-radius:8px;margin-top:-1px}
+.dialog-close svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#modal .settings-section{font-size:17px}
+#modal #settingsConnection{margin-top:0;border-top:0;padding-top:0}
+#modal .local-service-button{border:1px solid #dedede;margin-bottom:8px}
+#modal label,#modal button,#modal .settings-advanced summary,#memoryModal label,#memoryModal button{font-size:16px}
+#modal input,#modal select,#memoryModal textarea,#memoryModal input[type=text]{font-size:17px;line-height:1.5}
+#modal .sub,#modal #cf_runtime,#modal #cf_error,#memoryModal .sub,#memoryResults,#deleteWarning,#deleteError{font-size:15px;line-height:1.7}
+#memoryModal pre{font-size:14px;line-height:1.7}
+#memoryFiles{font-size:15px;line-height:1.7;overflow-wrap:anywhere}
+#modal #cfBuiltin .bt-name{font-size:18px}#modal #cfBuiltin .bt-meta{font-size:15px}
+#modal .row{bottom:-28px;padding-bottom:10px}
+.desktop-settings{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding-top:18px;margin-top:18px;border-top:1px solid #ededed}
+.desktop-settings[hidden],.desktop-settings button[hidden]{display:none}
+:is(button,input,select,textarea,summary,[role=tab]):focus-visible{outline:2px solid #737373;outline-offset:3px}
+@media(max-width:1100px){body.artifacts-on #chatcol{width:38%;min-width:300px}.pane{padding:20px}#artabs{gap:15px;padding-left:18px}#artabs .atab{font-size:15px}}
+@media(max-width:760px){body.artifacts-on #chatcol{width:100%;min-width:0;min-height:48vh}body.artifacts-on #rescol{width:100%;min-height:78vh}#hdr .hdr-title{font-size:15px}#btnModelSettings,#contextStat{font-size:13px}.welcome h1{font-size:36px}.welcome .ep{font-size:16px}.workflow-step strong{font-size:14px}.workflow-step small{font-size:12px}.welcome .echip strong{font-size:15px}#artabs .atab{font-size:15px}#bandswrap{height:56vh;min-height:360px}#struct3d{height:62vh;min-height:390px}.pane{padding:18px}#modal .card,#memoryModal .card,#deleteModal .card{padding:22px}.dialog-heading{top:-22px}#modal .row{bottom:-22px}.stepline .tname{max-width:70%}.tool-log .tsum{font-size:13px}}
+
+/* 1.3.1: bounded, accessible workspace and dialog resizing. */
+html,body{overscroll-behavior:none}
+body.artifacts-on:not(.results-stacked) #stage{flex-direction:row;overflow:hidden}
+body.artifacts-on:not(.results-stacked) #chatcol{width:var(--chat-width,38%);min-width:0;flex:none;border-right:0;transition:none}
+#resultsDivider{display:none;flex:0 0 8px;position:relative;cursor:col-resize;touch-action:none;background:#f7f7f7;-webkit-app-region:no-drag}
+body.artifacts-on #resultsDivider{display:block}
+#resultsDivider::after{content:'';position:absolute;left:3px;top:calc(50% - 22px);width:2px;height:44px;border-radius:2px;background:#c5c5c5}
+#resultsDivider:hover,#resultsDivider:focus-visible{background:#e9e9e9;outline:2px solid #8a8a8a;outline-offset:-2px}
+body.artifacts-on.results-stacked #stage{flex-direction:column;overflow:auto}
+body.artifacts-on.results-stacked #chatcol{width:100%;height:var(--chat-height,46vh);min-height:200px;min-width:0;flex:none;border-right:0}
+body.artifacts-on.results-stacked #rescol{width:100%;min-height:78vh;flex:none}
+body.results-stacked #resultsDivider{cursor:row-resize;min-height:8px;max-height:8px;width:100%}
+body.results-stacked #resultsDivider::after{left:calc(50% - 22px);top:3px;width:44px;height:2px}
+.resizing-panels,.resizing-panels *,.adjusting,.adjusting *{user-select:none!important}
+#rescol{border-radius:10px 0 0 10px}
+#bandswrap{height:calc(clamp(380px,57vh,760px) + var(--hs-extra-height,0px));transition:none}
+.high-symmetry-labels{height:24px;bottom:16px;z-index:2;font:600 18px/24px var(--sans)}
+.high-symmetry-label{position:absolute;text-align:center;white-space:pre;background:#fff;color:#252525}
+.high-symmetry-label::before{content:'';position:absolute;left:var(--hs-anchor);top:calc(-1 * var(--hs-leader));height:var(--hs-leader);border-left:1px solid #c8c8c8;z-index:-1}
+#band-display-note:empty,#band-spin-note:empty{display:none}
+#inputrow,body.artifacts-on #inputrow,#modal .card,#memoryModal .card,#deleteModal .card,#struct3d,#jsonview,.result-provenance{border-radius:10px}
+#modal .card{position:fixed;margin:0;max-width:none;max-height:none;padding:0;overflow:hidden;display:flex;flex-direction:column;border:1px solid #d8d8d8;box-shadow:0 14px 50px #0002;animation:none;transform:none;-webkit-app-region:no-drag}
+#modal .dialog-heading{position:relative;top:auto;margin:0;padding:16px 22px;align-items:center;flex:none;cursor:grab;touch-action:none;border-bottom:1px solid #e7e7e7;-webkit-app-region:no-drag}
+#modal .adjusting .dialog-heading{cursor:grabbing}
+#modal #settingsTitle{font-size:22px;line-height:1.4;outline-offset:4px}
+#modal .dialog-close{margin:0}
+#settingsBody{padding:22px;overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;scrollbar-gutter:stable}
+#modal .row{position:relative;bottom:auto;margin:0;padding:14px 48px 14px 22px;border-top:1px solid #e7e7e7;flex:none}
+#modal label,#modal button,#modal input,#modal select,#modal .settings-advanced summary{font:400 16px/1.5 var(--sans)}
+#modal .settings-section{font:600 17px/1.5 var(--sans)}
+#modal .sub,#modal #cf_runtime,#modal #cf_error{font:400 14px/1.65 var(--sans)}
+#modal input,#modal select,#modal button{border-radius:8px}
+#modal .secondary-button{background:#ededed;color:#242424;border:1px solid #dedede;padding:9px 15px;box-shadow:none}
+#modal .secondary-button:hover{background:#e2e2e2;border-color:#c9c9c9}
+#modal .secondary-button:disabled{opacity:.55;cursor:not-allowed}
+#cfTest{margin:14px 0 10px;min-height:42px;font-weight:550!important}
+.dialog-resize{position:absolute;right:3px;bottom:3px;width:29px;height:29px;padding:4px!important;background:transparent!important;border:0;color:#666;cursor:nwse-resize;touch-action:none;-webkit-app-region:no-drag}
+.dialog-resize svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+.settings-data-folder[hidden]{display:none}
+#cfDataPath{display:block;overflow-wrap:anywhere;user-select:text;padding:10px 12px;margin:8px 0 10px;border:1px solid #e2e2e2;border-radius:8px;background:#fafafa;font:14px/1.6 var(--sans)}
+.folder-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+@media(max-width:760px){#bandswrap{height:calc(56vh + var(--hs-extra-height,0px))}#modal .dialog-heading{padding:13px 16px}#settingsBody{padding:16px}#modal .row{padding:12px 42px 12px 16px}}
+
+/* Keep loading cancellable while the complete form is disabled as one unit. */
+#settingsBody{border:0;margin:0;min-inline-size:0;width:100%}
+.settings-loading{padding:12px 22px 0;color:#666;font:14px/1.5 var(--sans)}
+.settings-loading[hidden]{display:none}
