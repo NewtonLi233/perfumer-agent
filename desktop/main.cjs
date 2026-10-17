@@ -119,6 +119,10 @@ function secure(win,allowed) {
     try{
       const parsed=new URL(url);
       if(parsed.origin===origin&&parsed.pathname.startsWith('/artifacts/')){win.webContents.downloadURL(url);return true;}
+      const resultsZip=parsed.origin===origin&&!parsed.username&&!parsed.password&&!parsed.hash&&
+        /^\/api\/sessions\/[a-zA-Z0-9_-]{1,120}\/results\.zip$/.test(parsed.pathname)&&
+        ['', '?scope=all', '?scope=latest'].includes(parsed.search)&&url===origin+parsed.pathname+parsed.search;
+      if(resultsZip){win.webContents.downloadURL(url);return true;}
       if(parsed.origin!==origin&&['https:','http:'].includes(parsed.protocol)&&!parsed.username&&!parsed.password){void shell.openExternal(url);return true;}
     }catch{}
     return false;

@@ -914,8 +914,8 @@
     },
     {
       "path": "desktop/main.cjs",
-      "size": 27075,
-      "sha256": "7f47048333e1c7e69bb4677f2784b7d2f589eea12f16433746135d9e61172631"
+      "size": 27446,
+      "sha256": "fcd3f7302799195af7e4dfa95b13fa68a3c0c464254d1cd8eb20c0baebff2427"
     },
     {
       "path": "desktop/model-updates.cjs",
@@ -1121,6 +1121,11 @@
       "path": "desktop/tests/model-updates.test.mjs",
       "size": 9824,
       "sha256": "386773da6b2a8ff69adb9a8f6cb074f3d1f0611bc11432f5bbbec68235892d28"
+    },
+    {
+      "path": "desktop/tests/navigation.test.mjs",
+      "size": 4206,
+      "sha256": "5ffafcbb5610570018daf0e7f2deef3a41e9f3c382096668e1446963d38c03f8"
     },
     {
       "path": "desktop/tests/onboarding.test.mjs",
