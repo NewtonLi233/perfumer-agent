@@ -39,7 +39,7 @@ const sourceSession = {id: sourceId, title: 'WSe2 迁移测试', language: 'zh',
       qe: {engine: 'Quantum ESPRESSO pw.x', converged: true, job_done: true, returncode: 0,
         fmax_final_ev_per_A: 0.015, runner: {returncode: 0, timed_out: false, cancelled: false}},
       downloads: [{path: relative, url: sourceUrl, filename, label: '原始结构', bytes: cifBytes.length}],
-    }},{type:'assistant',text:`[全部结果](${sourceZip})\n[最新结果](http://127.0.0.1:8261${sourceZip}?scope=latest)`}]};
+    }},{type:'llm_delta',text:`[全部结果](${sourceZip})\n[最新结果](http://127.0.0.1:8261${sourceZip}?scope=latest)`}]};
 const sourceSessionPath = path.join(sessions, sourceId + '.json');
 const savedSessionBytes = Buffer.from(JSON.stringify(sourceSession));
 fs.writeFileSync(sourceSessionPath, savedSessionBytes);

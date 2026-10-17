@@ -360,12 +360,12 @@
     {
       "path": "agent/perfumer/scripts/test-portable-http.mjs",
       "size": 12404,
-      "sha256": "3735ceec1df3045193b07e41ac3e9b8818de60e3e8efb1fbd48b4c64c6e7fc8e"
+      "sha256": "05f2d21f8ec57465eafaff8d2e3eb3d059c9e622c1ba6597899f6e30c8804748"
     },
     {
       "path": "agent/perfumer/scripts/test-portable.mjs",
-      "size": 16313,
-      "sha256": "62732b47749e3ef73a95d1d07943d4055894f881d2991fe99ce31cb218cb23f4"
+      "size": 20563,
+      "sha256": "c750be6fbd8f0295512c303717440c47bc532aeaef2516594bc499e07933a9ca"
     },
     {
       "path": "agent/perfumer/scripts/test-presentation-settings.mjs",
@@ -604,8 +604,8 @@
     },
     {
       "path": "agent/perfumer/src/portable.mjs",
-      "size": 18962,
-      "sha256": "122e53f1e28824ccc81f7b8608fcd73fe36d51bf6f283e95319e6f36a9908996"
+      "size": 20224,
+      "sha256": "ee2b0a1ab02a52290fefff30a2f0a233b3149423f6db44f1cea73889c281201d"
     },
     {
       "path": "agent/perfumer/src/recovery.mjs",

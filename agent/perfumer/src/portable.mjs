@@ -256,6 +256,30 @@ function rebaseData(value, oldRoot, newRoot, oldId, newId, resultsLinks=null) {
   return value;
 }
 
+function rebaseStreamEvents(source, imported, oldRoot, newRoot, oldId, newId) {
+  let chunks=[];
+  const flush=()=>{
+    if(!chunks.length)return;
+    // A URL (including its query) can span arbitrary streaming chunks. Validate
+    // the rendered text together, then preserve the event count and metadata.
+    const text=chunks.map(index=>source[index].text).join('');
+    const rebased=rebaseString(text,oldRoot,newRoot,oldId,newId,true);
+    let offset=0;
+    for(let part=0;part<chunks.length;part++){
+      const index=chunks[part],end=part===chunks.length-1?rebased.length:Math.min(offset+source[index].text.length,rebased.length);
+      imported[index].text=rebased.slice(offset,end);offset=end;
+    }
+    chunks=[];
+  };
+  for(let index=0;index<source.length;index++){
+    const event=source[index],first=source[chunks[0]];
+    if(first?.run_id&&event.run_id&&first.run_id!==event.run_id)flush();
+    if(['user','tool_call','tool_result','done','error','upload','llm_replace'].includes(event.type))flush();
+    if(['llm_delta','llm_replace'].includes(event.type)&&typeof event.text==='string')chunks.push(index);
+  }
+  flush();
+}
+
 function safeRemoveCreated(root, destination) {
   // This helper is used only for the freshly created, random import directory.
   const rel = path.relative(path.resolve(root), path.resolve(destination));
@@ -280,6 +304,7 @@ export function importSessionBundle(buffer, {sessionsRoot, workspacesRoot}) {
     warnings.push({code: 'EXCLUDED_FILES', message: 'Configuration, credential or model files were excluded from the export.', count: bundle.omitted.length});
   const importedAt = Date.now();
   const imported = rebaseData(session, bundle.source.workspace, destination, bundle.source.session_id, id);
+  rebaseStreamEvents(session.events, imported.events, bundle.source.workspace, destination, bundle.source.session_id, id);
   imported.id = id; imported.updated = importedAt;
   imported.imported_from = {session_id: bundle.source.session_id, exported_at: bundle.exported_at,
     imported_at: importedAt, requires_local_verification: true, original_event_count: session.events.length};
