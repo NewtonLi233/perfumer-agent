@@ -68,7 +68,7 @@ async function runAdmittedTool(session,tool,params={},onProgress,signal,memoryLi
     env:{...materialEnvironment(),PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,
       TEMP:process.env.TEMP,TMP:process.env.TMP,USERPROFILE:process.env.USERPROFILE,
       PERFUMER_QE_CONFIG:process.env.PERFUMER_QE_CONFIG,PYTHONDONTWRITEBYTECODE:process.env.PYTHONDONTWRITEBYTECODE,
-      PERFUMER_WORKER_MEMORY_BYTES:String(memoryLimitBytes),PERFUMER_MODEL_KEYRING:process.env.PERFUMER_MODEL_KEYRING,
+      PERFUMER_WORKER_MEMORY_BYTES:String(memoryLimitBytes),
       PYTHONUTF8:'1',MPLCONFIGDIR:path.join(ws,'.matplotlib'),TORCH_HOME:path.join(ws,'.torch'),
       OMP_NUM_THREADS:'4',MKL_NUM_THREADS:'4',OPENBLAS_NUM_THREADS:'4',PYTHONWARNINGS:'ignore'},
     onStop:()=>writeWorkspaceFile(ws,relative(cancelPath),'cancel',{internalAccess:true}),

@@ -50,8 +50,8 @@ def plan_structure(structure, n_kpoints=60, *, relaxation=False, budget=None):
     _, _, shifts, _, pair_work = geometry_plan(lattice, frac)
     edges = count_neighbors(lattice, frac)
     budget = budget_bytes() if budget is None else int(budget)
-    # Includes interpreter/torch, model+checkpoint tensors, authenticated in-memory
-    # decryption, descriptor weights and allocator overhead. No disk plaintext.
+    # Includes interpreter/torch, model+checkpoint tensors, descriptor weights
+    # and allocator overhead. Keep the conservative budget unchanged.
     base = int((1.5 if relaxation else 2.5)*GIB)
     # MACE uses the full cutoff graph, unlike the band encoder's degree cap.
     descriptor = edges*(98304 if relaxation else 65536) + n*256*8*8

@@ -5,7 +5,7 @@ const {fork,spawn} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {randomBytes} = require('node:crypto');
 const S = require('./settings.cjs');
-const modelVault = require('./model-vault.cjs');
+const modelAssets = require('./model-assets.cjs');
 const {createRuntimeStatus} = require('./runtime-status.cjs');
 const starterMaterials = require('./starter-materials.cjs');
 const {createInstaller: createQEInstaller} = require('./qe-installer.cjs');
@@ -118,8 +118,10 @@ function hardStop(child) {
 function secure(win,allowed) {
   win.webContents.on('dom-ready',()=>{void win.webContents.insertCSS(fs.readFileSync(path.join(__dirname,'chrome.css'),'utf8'));});
   win.webContents.on('context-menu',(_event,params)=>{
-    if(!params.selectionText||params.inputFieldType==='password')return;
-    Menu.buildFromTemplate([{id:'copy-selection',label:t('copy'),role:'copy',enabled:params.editFlags?.canCopy!==false}]).popup({window:win});
+    const items=[];
+    if(params.selectionText&&params.inputFieldType!=='password')items.push({id:'copy-selection',label:t('copy'),role:'copy',enabled:params.editFlags?.canCopy!==false});
+    if(params.isEditable)items.push({id:'paste-text',label:t('paste'),role:'paste',enabled:params.editFlags?.canPaste!==false});
+    if(items.length)Menu.buildFromTemplate(items).popup({window:win});
   });
   const follow=url=>{
     try{
@@ -184,17 +186,11 @@ async function status(){
   for(const key of Object.keys(S.optionalFields))checks[key]=!config[key]?'notConfigured':fs.existsSync(config[key])?'selected':'fileMissing';
   const included=S.bundled(root);
   const runtime=runtimeStatus.snapshot();
-  const protectedModels=modelVault.manifest(root);
-  const models=S.scienceFiles.filter(file=>file.key!=='mace_norm').map(file=>({name:file.name,status:included&&fs.existsSync(included[file.key])&&fs.statSync(included[file.key]).size===(protectedModels.find(item=>item.key===file.key)?.size||file.size)?'included':'missing'}));
+  const models=S.scienceFiles.filter(file=>file.key!=='mace_norm').map(file=>({name:file.name,status:included&&fs.existsSync(included[file.key])&&fs.statSync(included[file.key]).size===file.size?'included':'missing'}));
   let chat={configured:false,context:131072,mode:'auto'};try{const c=JSON.parse(fs.readFileSync(configFile,'utf8'));chat={configured:!!c.builtin||!!(c.base_url&&c.model&&!c.model.startsWith('REPLACE_WITH_')),context:c.context_length,mode:c.context_mode};}catch{}
-  return {language,onboarding:{...onboarding.read(),visible:setupGuide},chat,config,checks,fields:S.optionalFields,profile,data,storage:storage.info(),runtime:runtime.message,runtimeState:runtime.state,models,modelProtection:await modelVault.status(root,managedDataDir,{python:included?.python,run:dependencyRun}),qe:qeStatus(),materials:starterMaterials.status(),updates:updates().status(),relaxUpdates:relaxUpdates().status()};
+  return {language,onboarding:{...onboarding.read(),visible:setupGuide},chat,config,checks,fields:S.optionalFields,profile,data,storage:storage.info(),runtime:runtime.message,runtimeState:runtime.state,models,qe:qeStatus(),materials:starterMaterials.status(),updates:updates().status(),relaxUpdates:relaxUpdates().status()};
 }
 setupHandler('status',status);
-setupHandler('import-model-key',async()=>{
-  const selection=await dialog.showOpenDialog(setupWindow,{properties:['openFile'],filters:[{name:'Offline model key',extensions:['json']}]});
-  if(selection.canceled||!selection.filePaths?.[0])return {cancelled:true};
-  return modelVault.importKey({root,data:managedDataDir,input:selection.filePaths[0],python:S.bundled(root)?.python,run:dependencyRun});
-});
 setupHandler('runtime-check',()=>runtimeStatus.check());
 setupHandler('materials-download',()=>shell.openExternal(starterMaterials.downloadURL()));
 setupHandler('qe-status',()=>qeStatus());
@@ -220,7 +216,7 @@ setupHandler('save',async config=>{
 setupHandler('verify',async()=>{
   const included=S.bundled(root);
   if(!included)throw Error('The scientific bundle is missing. Reinstall the complete desktop package.');
-  return modelVault.verifyAssets({root,data:managedDataDir,python:included.python,run:dependencyRun,files:S.scienceFiles,included});
+  return modelAssets.verifyAssets({files:S.scienceFiles,included});
 });
 const helpLinks={git:'https://git-scm.com/download/win',qe:'https://learn.microsoft.com/en-us/windows/wsl/install'};
 setupHandler('link',key=>{if(!Object.hasOwn(helpLinks,key))throw Error('Unknown link');return shell.openExternal(helpLinks[key]);});

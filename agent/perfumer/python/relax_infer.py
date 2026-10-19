@@ -10,7 +10,7 @@ from structures import to_atoms, to_structure, fingerprint
 from qe_infer import relax_qe, preflight_pseudopotentials
 from atomic_motion import capture_frame, attach_motion
 from relax_identity import release_identity
-from model_crypto import verified_asset, mace_calculator
+from model_assets import verified_asset, mace_calculator
 from resource_budget import plan_structure
 
 RELAX_MODEL = Path(os.environ.get('PERFUMER_RELAX_MODEL', Path(__file__).resolve().parents[3] / 'relax_package/models/relax_model.model')).resolve()

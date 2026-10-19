@@ -10,7 +10,6 @@ contextBridge.exposeInMainWorld('perfumerDesktop',{
 });
 if(location.protocol==='file:'&&location.pathname.endsWith('/setup.html'))contextBridge.exposeInMainWorld('setup',{
   status:()=>ipcRenderer.invoke('setup:status'), browse:key=>ipcRenderer.invoke('setup:browse',key),
-  importModelKey:()=>ipcRenderer.invoke('setup:import-model-key'),
   save:config=>ipcRenderer.invoke('setup:save',config),verify:()=>ipcRenderer.invoke('setup:verify'),
   link:key=>ipcRenderer.invoke('setup:link',key),
   folder:()=>ipcRenderer.invoke('setup:folder'),continue:()=>ipcRenderer.invoke('setup:continue'),
@@ -39,6 +38,14 @@ window.addEventListener('perfumer:language',event=>{const value=event.detail?.la
 // Window chrome is created in the isolated preload; no general IPC or Node API
 // is exposed to chat content. Window controls and menu choices use allowlists.
 window.addEventListener('DOMContentLoaded',()=>{
+  if(location.protocol==='file:'){
+    const root=document.documentElement;root.dataset.desktopFocus='true';root.dataset.focusInput='pointer';
+    document.addEventListener('pointerdown',()=>{root.dataset.focusInput='pointer';},true);
+    document.addEventListener('keydown',event=>{
+      const target=event.target,editing=target?.isContentEditable||target?.tagName==='TEXTAREA'||(target?.tagName==='INPUT'&&!['checkbox','radio','button','submit','reset','range','color','file'].includes(target.type));
+      if(event.key==='Tab'||(!editing&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','Enter',' '].includes(event.key)))root.dataset.focusInput='keyboard';
+    },true);
+  }
   const bar=document.createElement('div');bar.id='desktop-chrome';bar.setAttribute('aria-label','Window controls');
   const brand=document.createElement('div');brand.className='chrome-brand';
   brand.innerHTML='<svg viewBox="0 0 256 256" aria-hidden="true"><path d="M109.000 95.091 C75.419 29.110 180.581 29.110 147.000 95.091 C187.351 33.019 239.932 124.091 166.000 128.000 C239.932 131.909 187.351 222.981 147.000 160.909 C180.581 226.890 75.419 226.890 109.000 160.909 C68.649 222.981 16.068 131.909 90.000 128.000 C16.068 124.091 68.649 33.019 109.000 95.091 Z"/><circle cx="128" cy="128" r="18"/></svg><span>Perfumer</span>';

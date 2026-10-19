@@ -71,7 +71,7 @@ MACE_MODEL = Path(os.environ.get("PERFUMER_BAND_FEATURE_MODEL",
     os.environ.get("PERFUMER_MACE_MODEL", _BP / "models" / "mace_model.model"))).resolve()
 MACE_NORM = Path(os.environ.get("PERFUMER_MACE_NORM", _BP / "models" / "mace_norm.npz")).resolve()
 from band_identity import release_identity
-from model_crypto import verified_asset, torch_load_asset
+from model_assets import verified_asset, torch_load_asset
 from band_analysis import analyse_bands
 from resource_budget import plan_structure, check_cancelled
 MODEL_RELEASE = release_identity()

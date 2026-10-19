@@ -1,30 +1,23 @@
-Perfumer 1.4.2 — Offline model key import
+Perfumer 1.4.3 — Included offline scientific models
 
 Windows users
-1. Install Perfumer and open File > Dependencies and models.
-2. On the Models and runtime tab, choose Import offline model key.
-3. Select the independent JSON key file supplied by the distributor.
-4. Wait until the key is ready, then choose Verify included models.
+The bundled Perfumer-band and Perfumer relax models are ready to use after
+installation. No model key, import, activation, or network access is required.
+File > Dependencies and models > Verify included models checks their sizes
+and SHA256 identities against the release manifest. Inference also verifies
+the selected model identity before loading it.
 
-Import is offline. The key file is not part of the installer or source archive.
-Imported keys are protected with Windows DPAPI for the current Windows user.
-A different Windows account or a new profile requires another import.
-Chat model/API and optional search settings are configured separately.
+Existing user data is preserved. Model keys saved by older releases are no
+longer read, written, or required. Chat model/API and optional Google Search
+credentials are separate settings and remain available.
 
 Build inputs
 Set PERFUMER_BUILD_PYTHON_DIR, PERFUMER_BUILD_BAND_CHECKPOINT,
-PERFUMER_BUILD_MACE_MODEL, PERFUMER_BUILD_MACE_NORM, and
-PERFUMER_BUILD_MODEL_KEY_FILE before running npm run stage in desktop/.
-All source files must be tracked by Git; the staging allowlist uses git ls-files.
-The key file schema is {"version":1,"keys":{"<32 hex ID>":"<32 byte base64 key>"}}.
-Generate keys with a cryptographically secure random generator and keep them
-outside application resources, source archives, logs, and distribution folders.
+PERFUMER_BUILD_MACE_MODEL, and PERFUMER_BUILD_MACE_NORM before running
+npm run stage in desktop/. All source files must be tracked by Git;
+the staging allowlist uses git ls-files.
 
-The Band and Relax bundled weights use authenticated AES-256-GCM chunks.
-The normalization asset remains hash-verified plaintext. Protected weights are
-authenticated and loaded through a bounded memory stream; decrypted model files
-are not written to disk. Existing publisher-signed model updates retain their
-legacy file format and are verified independently.
-
-This mechanism protects distribution files and stored keys. An authorized local
-process necessarily holds usable tensors, so it is not absolute anti-extraction.
+The build checks the unchanged model weights and normalization asset against
+their published SHA256 identities, then copies them into standard .pt,
+.model, and .npz files. No additional key file is used or distributed.
+Publisher-signed model updates keep their existing validation requirements.

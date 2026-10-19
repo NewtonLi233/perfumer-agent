@@ -118,7 +118,7 @@ def build_record(xin, bi, state):
     species, frac, site_u, _ = bi.bp_predict.canonical_periodic_geometry(z['species'], frac, z['u_by_site'])
     src, dst, shift, vec = F.periodic_graph(lattice, frac, cutoff=float(state['args']['cutoff']), max_neigh=32)
     descriptor = bi.bp_predict._mace_descriptors(species, frac, lattice, bi.MACE_MODEL)
-    from model_crypto import open_verified_asset
+    from model_assets import open_verified_asset
     with open_verified_asset(bi.MACE_NORM, bi.EXPECTED_MACE_NORM_SHA256) as stream, np.load(stream, allow_pickle=False) as norm:
         mace = ((descriptor - norm['mu']) / norm['sd']).astype(np.float32)
     sg, orders = bi.bp_predict._symmetry(lattice, frac, species, z['kfrac'].astype(np.float64))

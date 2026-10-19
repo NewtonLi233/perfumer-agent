@@ -21,7 +21,7 @@ def validate_relax_model(path, expected_sha256):
     if not isinstance(expected_sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', expected_sha256):
         raise ValueError('A valid expected SHA256 is required')
     path = Path(path).resolve(strict=True)
-    from model_crypto import verified_asset, mace_calculator
+    from model_assets import verified_asset, mace_calculator
     actual = verified_asset(path, expected_sha256, 'Relax model')['sha256']
     from ase import Atoms
     from mace.calculators import MACECalculator

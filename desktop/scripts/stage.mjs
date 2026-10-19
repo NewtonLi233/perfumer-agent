@@ -6,14 +6,12 @@ import {createHash} from 'node:crypto';
 import settings from '../settings.cjs';
 import modelUpdates from '../model-updates.cjs';
 import relaxUpdates from '../relax-model-updates.cjs';
-import {loadKeys,protectModel} from './protect-models.mjs';
 const requireRelaxSource=channel=>relaxUpdates._test.source('',channel);
 const desktop=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),root=path.dirname(desktop),stage=path.join(desktop,'stage');
 const {version}=JSON.parse(fs.readFileSync(path.join(desktop,'package.json'),'utf8'));
 const runtime=process.env.PERFUMER_BUILD_PYTHON_DIR;
 if(!runtime||!path.isAbsolute(runtime)||!fs.existsSync(path.join(runtime,'python.exe'))||!fs.existsSync(path.join(runtime,'runtime.json')))throw Error('Set PERFUMER_BUILD_PYTHON_DIR to the prepared portable scientific runtime.');
 const inputs={band_checkpoint:process.env.PERFUMER_BUILD_BAND_CHECKPOINT,relax_model:process.env.PERFUMER_BUILD_MACE_MODEL,mace_norm:process.env.PERFUMER_BUILD_MACE_NORM};
-const buildKeys=loadKeys(process.env.PERFUMER_BUILD_MODEL_KEY_FILE),keyId=Object.keys(buildKeys.keys)[0];
 async function sha256(file){const hash=createHash('sha256');for await(const chunk of fs.createReadStream(file))hash.update(chunk);return hash.digest('hex');}
 for(const file of settings.scienceFiles){
   const input=inputs[file.key];
@@ -47,17 +45,14 @@ if(fs.existsSync(path.join(root,'RELAX-MODEL-UPDATE-SOURCE.json'))){
   requireRelaxSource(channel);copy('RELAX-MODEL-UPDATE-SOURCE.json');
 }
 if(fs.existsSync(path.join(root,'docs','MODEL-UPDATES.md')))copy('docs/MODEL-UPDATES.md');
-const protectedFiles=[];
 for(const file of settings.scienceFiles){
-  if(file.key==='mace_norm'){const out=path.join(stage,file.path);fs.mkdirSync(path.dirname(out),{recursive:true});fs.copyFileSync(inputs[file.key],out);continue;}
-  const relative=file.path+'.pmodel',key=Buffer.from(buildKeys.keys[keyId],'base64');
-  try{protectedFiles.push({...await protectModel(inputs[file.key],path.join(stage,relative),{keyId,key,sha256:file.sha256,size:file.size}),key:file.key,path:relative});}finally{key.fill(0);}
+  const out=path.join(stage,file.path);fs.mkdirSync(path.dirname(out),{recursive:true});fs.copyFileSync(inputs[file.key],out);
 }
 fs.cpSync(runtime,path.join(stage,'runtime','python'),{recursive:true,filter:source=>{
   if(fs.lstatSync(source).isSymbolicLink())throw Error('Portable runtime must not contain symlinks.');
   return !/(^|[\\/])__pycache__([\\/]|$)|\.pyc$/i.test(source);
 }});
-fs.writeFileSync(path.join(stage,'SCIENCE-BUNDLE.json'),JSON.stringify({version,runtime:'runtime/python/python.exe',models:['Perfumer relax model v1.0','Perfumer-band model v1.0'],files:settings.scienceFiles,protectedFiles,sharedFeatureModel:protectedFiles.find(item=>item.key==='relax_model').path},null,2)+'\n');
+fs.writeFileSync(path.join(stage,'SCIENCE-BUNDLE.json'),JSON.stringify({version,runtime:'runtime/python/python.exe',models:['Perfumer relax model v1.0','Perfumer-band model v1.0'],files:settings.scienceFiles,sharedFeatureModel:settings.scienceFiles.find(item=>item.key==='relax_model').path},null,2)+'\n');
 const npm=process.env.npm_execpath;if(!npm)throw Error('Run staging through npm run stage.');
 execFileSync(process.execPath,[npm,'ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{cwd:path.join(stage,'agent','perfumer'),stdio:'inherit',windowsHide:true});
 const dependencies=[];

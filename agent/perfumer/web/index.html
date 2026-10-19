@@ -297,6 +297,8 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
 <link rel="stylesheet" href="/web/settings-refinement.css">
 <link rel="stylesheet" href="/web/results-refinement.css">
 <link rel="stylesheet" href="/web/research-sources.css">
+<link rel="stylesheet" href="/web/focus-refinement.css">
+<link rel="stylesheet" href="/web/conversation-timing.css">
 </head>
 <body>
 <aside id="sidebar">
@@ -542,6 +544,8 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
 <script src="/web/result-store.js"></script>
 <script src="/web/selection-state.js"></script>
 <script src="/web/research-sources.js"></script>
+<script src="/web/focus-refinement.js"></script>
+<script src="/web/conversation-timing.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const msgs=$("#msgs");
@@ -635,9 +639,9 @@ window.addEventListener("resize",scheduleRelayout);
 /* ---------- message DOM ---------- */
 function nearLatest(){ return msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight<80; }
 function followLatest(follow){ if(follow) msgs.scrollTop=msgs.scrollHeight; }
-function addUser(text,attachments=[]){ const d=document.createElement("div"); d.className="msg user";
+function addUser(text,attachments=[],event){ const d=document.createElement("div"); d.className="msg user";
   const b=document.createElement("div"); b.className="body"; b.textContent=[text,...attachments.map(path=>'📎 '+path)].filter(Boolean).join('\n');
-  d.appendChild(b); msgs.appendChild(d); msgs.scrollTop=msgs.scrollHeight; return d; }
+  d.appendChild(b); msgs.appendChild(d);window.PerfumerConversation?.add(msgs,d,event,uiLanguage); msgs.scrollTop=msgs.scrollHeight; return d; }
 function addAgent(language=replyLanguage){ const follow=nearLatest(); const d=document.createElement("div"); d.className="msg agent";
   if(['zh','en'].includes(language))d.dataset.replyLanguage=language;
   d.innerHTML=`<div class="col"><div class="body md"></div></div>`;
@@ -1066,6 +1070,7 @@ function handleEvent(ev){
     if(ev.seq<=lastEventSeq) return;
     lastEventSeq=ev.seq;
   }
+  window.PerfumerConversation?.observe(msgs,ev,uiLanguage);
   if(ev.type==='session_title'){
     setChatTitle(ev.title||ui('新对话','New conversation'));void refreshChatlist();
   } else if(ev.type==='user'){
@@ -1116,13 +1121,10 @@ function closePendingTools(status){
   for(const row of Object.values(openTools)){finishToolStep(row.dataset.tool,resultStatus(status),['failed','interrupted'].includes(status),row.dataset.callId,status);}
 }
 function paintRunTime(){
-  const run=currentRun;if(!run){$('#runBar').hidden=true;return;}
-  const start=Number(run.started_at),end=Number(run.ended_at)||Date.now();
-  const milliseconds=Number.isFinite(run.elapsed_ms)?run.elapsed_ms:Number.isFinite(start)?Math.max(0,end-start):null;
-  const seconds=milliseconds===null?null:Math.floor(milliseconds/1000),duration=seconds===null?'':`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
-  const status=runActive(run)?(run.status==='cancelling'?ui('正在停止','Stopping'):run.status==='queued'?ui('等待执行','Queued'):ui('正在执行','Running')):resultStatus(run.status);
-  const ended=Number(run.ended_at),finished=!runActive(run)&&Number.isFinite(ended)&&ended>0?new Date(ended).toLocaleString(uiLanguage==='zh'?'zh-CN':'en-US'):null;
-  $('#runBar').hidden=false;$('#runText').textContent=(runActive(run)&&!$('#btnReconnect').hidden?ui('连接已断开；请重新连接查看任务状态。','Connection lost; reconnect to check the task.'):status)+(duration?' · '+ui('耗时 ','Elapsed ')+duration:'')+(finished?' · '+(run.status==='completed'?ui('完成于 ','Completed at '):ui('结束于 ','Ended at '))+finished:'');
+  window.PerfumerConversation?.update(msgs,currentRun,uiLanguage);
+  const disconnected=runActive(currentRun)&&!$('#btnReconnect').hidden;
+  $('#runBar').hidden=!disconnected;
+  $('#runText').textContent=disconnected?ui('连接已断开；请重新连接查看任务状态。','Connection lost; reconnect to check the task.'):'';
 }
 function runActive(run=currentRun){ return !!run&&['queued','running','cancelling'].includes(run.status); }
 function syncComposerAction(){
@@ -1440,7 +1442,8 @@ $('#sessionMenuRename').onclick=()=>{
   const selected=sessionMenuState;if(!selected||sessionActionBlocked(selected.session))return;
   renamingSession={...selected.session};closeSessionMenu();sessionAction=true;syncInteractionState();
   refreshRenameDialogLanguage();$('#renameError').textContent='';$('#renameInput').value=renamingSession.title||'';
-  $('#renameDialog').showModal();$('#renameInput').focus();$('#renameInput').select();
+  $('#renameDialog').showModal();
+  const input=$('#renameInput');input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);
 };
 $('#renameCancel').onclick=closeRename;$('#renameDialog').addEventListener('cancel',event=>{event.preventDefault();closeRename();});
 $('#renameForm').onsubmit=async event=>{
@@ -1635,7 +1638,7 @@ async function loadSession(id){
     addStatus(uiLanguage==='zh'?'此会话包含历史机器学习弛豫结果，未通过 QE 验证，也可能尚未完成请求的单层转换。':'Historical ML-only relaxation present. These earlier results are not verified QE calculations; requested monolayer conversion may also be missing.');
   if(s.imported_from) addStatus(uiLanguage==='zh'?'此会话由迁移包导入。历史计算结果保留，但尚未在本机重新验证。':'This conversation was imported. Historical calculation results are preserved and have not been revalidated on this host.');
   for(const ev of (s.events||[])){
-    if(ev.type==="user"){ if(['zh','en'].includes(ev.language))replyLanguage=ev.language;addUser(ev.text,Array.isArray(ev.attachments)?ev.attachments:[]); lastEventSeq=Math.max(lastEventSeq,ev.seq||0); }
+    if(ev.type==="user"){ if(['zh','en'].includes(ev.language))replyLanguage=ev.language;addUser(ev.text,Array.isArray(ev.attachments)?ev.attachments:[],ev); lastEventSeq=Math.max(lastEventSeq,ev.seq||0); }
     else { try{ handleEvent(ev); }catch(e){ console.warn("replay:",e); } }
   }
   const restoreResult=savedResult&&resultStore.records.some(record=>record.id===savedResult)?savedResult:selectedResult?.id;

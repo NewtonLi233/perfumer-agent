@@ -42,7 +42,7 @@ if str(PKG_ROOT) not in sys.path:
 AGENT_PYTHON = PKG_ROOT.parent / 'agent' / 'perfumer' / 'python'
 if str(AGENT_PYTHON) not in sys.path:
     sys.path.append(str(AGENT_PYTHON))
-from model_crypto import torch_load_asset, mace_calculator, open_verified_asset
+from model_assets import torch_load_asset, mace_calculator, open_verified_asset
 from bounded_geometry import check_cancelled
 
 DESCRIPTOR_SHA256 = 'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95'

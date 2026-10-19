@@ -10,3 +10,8 @@ body{padding-top:44px!important;box-sizing:border-box!important}
     #desktop-chrome button:hover{background:#f1f1f1}#desktop-chrome button:focus-visible{outline:2px solid #777;outline-offset:-4px}
     #desktop-chrome button[data-action=close]:hover{background:#e9e9e9;color:#111}
     #desktop-chrome.chrome-child{border-radius:8px 8px 0 0}
+
+/* Setup fields use the same quiet pointer focus as workspace dialogs. */
+html[data-desktop-focus] :is(input,select,textarea):focus{border-color:#8b8b8b;box-shadow:none}
+html[data-desktop-focus][data-focus-input="pointer"] :focus{outline:none}
+html[data-desktop-focus][data-focus-input="keyboard"] :is(button,input,select,textarea,summary,a[href],[tabindex]):focus-visible{outline:2px solid #737373;outline-offset:3px}

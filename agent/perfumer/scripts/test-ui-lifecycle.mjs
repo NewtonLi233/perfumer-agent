@@ -1,4 +1,4 @@
-/** Browserless UI integration: the real inline application plus memory.js. */
+/** Browserless UI integration: the real inline application, turn timing and memory. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -11,7 +11,8 @@ assert(app,'Application inline script found alongside external scripts');
 const bootAt=app.indexOf('/* ---------- boot:');
 assert(bootAt>0);
 const memoryScript=fs.readFileSync(new URL('../web/memory.js',import.meta.url),'utf8');
-new vm.Script(app); new vm.Script(memoryScript);
+const timingScript=fs.readFileSync(new URL('../web/conversation-timing.js',import.meta.url),'utf8');
+new vm.Script(app); new vm.Script(memoryScript);new vm.Script(timingScript);
 
 function controlledStream(){
   const chunks=[], waiting=[]; let ended=false;
@@ -43,11 +44,13 @@ function harness({storedSession=null}={}){
       addEventListener(type,callback){listeners[type]=callback;},fire(type,event={}){return listeners[type]?.(event);},
       click(){if(!this.disabled)return this.onclick?.({stopPropagation(){}});},
       setAttribute(key,value){this.attributes[key]=String(value);},getAttribute(key){return this.attributes[key]??null;},removeAttribute(key){delete this.attributes[key];},
-      appendChild(child){this.children.push(child);this.scrollHeight+=50;return child;},
+      appendChild(child){child.parentElement=this;this.children.push(child);this.scrollHeight+=50;return child;},
+      append(...children){children.forEach(child=>this.appendChild(child));},
+      after(sibling){const parent=this.parentElement;sibling.parentElement=parent;parent.children.splice(parent.children.indexOf(this)+1,0,sibling);},
       replaceChildren(...children){this.children=children;text='';html='';},remove(){},
-      querySelector(selector){if(!queries.has(selector))queries.set(selector,element());return queries.get(selector);},
-      querySelectorAll(){return [];},add(option){this.options.push(option);}};
-    Object.defineProperties(node,{textContent:{get:()=>text,set:value=>{text=String(value);node.children=[];}},
+      querySelector(selector){if(selector.startsWith('.conversation-'))return this.children.find(child=>child.className===selector.slice(1))||null;if(!queries.has(selector))queries.set(selector,element());return queries.get(selector);},
+      querySelectorAll(selector){return selector==='.conversation-divider'?this.children.filter(child=>child.className==='conversation-divider'):[];},add(option){this.options.push(option);}};
+    Object.defineProperties(node,{textContent:{get:()=>text+node.children.map(child=>child.textContent).join(''),set:value=>{text=String(value);node.children=[];}},
       innerHTML:{get:()=>html,set:value=>{html=String(value);node.children=[];queries.clear();}}});
     return node;
   }
@@ -68,6 +71,7 @@ function harness({storedSession=null}={}){
     fetch:async(url,options)=>{requests.push({url,options});let routeURL=url;if(url.includes('/memory?')){const parsed=new URL(url,'http://localhost');parsed.searchParams.delete('ui_language');routeURL=parsed.pathname+parsed.search;}return route(routeURL,options);},
   });
   vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;
+  vm.runInContext(timingScript,context);
   vm.runInContext(app.slice(0,bootAt),context);
   vm.runInContext("uiLanguage='zh'",context);
   vm.runInContext(memoryScript,context);
@@ -90,7 +94,7 @@ test('sequence deduplication and replacement never render repeated streamed text
   assert.equal(h.run('lastEventSeq'),4);
   h.run("handleEvent({type:'done',seq:5,run:{status:'completed'}})");
   assert.equal(h.run('runActive()'),false);
-  assert.equal(h.$('#btnSend').dataset.action,'send');assert.equal(h.$('#runBar').hidden,false);
+  assert.equal(h.$('#btnSend').dataset.action,'send');assert.equal(h.$('#runBar').hidden,true);
 });
 
 test('refresh replays saved partial text then reconnects after its cursor into the same bubble',async()=>{
@@ -110,7 +114,9 @@ test('refresh replays saved partial text then reconnects after its cursor into t
   assert.equal(h.run('lastEventSeq'),6);
   assert.equal(h.run('busy'),false);
   assert.equal(h.storage.get('perfumer.session'),'saved');
-  assert.equal(h.$('#btnSend').dataset.action,'send');assert.equal(h.$('#runBar').hidden,false);
+  assert.equal(h.$('#btnSend').dataset.action,'send');assert.equal(h.$('#runBar').hidden,true);
+  assert.equal(h.$('#msgs').querySelectorAll('.conversation-divider').length,1);
+  assert.equal(h.$('#msgs').querySelector('.conversation-divider').textContent,'用时 0:00');
   assert.deepEqual(h.errors,[]);
 });
 
@@ -162,7 +168,7 @@ test('composer stops the active run, waits in cancelling, and returns to send on
   const connected=h.run('reconnectRun()');
   await settleUntil(()=>h.requests.some(request=>request.url.includes('/events?')),'Event connection should open.');
   assert.equal(h.$('#btnSend').dataset.action,'stop');assert.equal(h.$('#btnSend').disabled,false);
-  assert.equal(h.$('#runBar').hidden,false);
+  assert.equal(h.$('#runBar').hidden,true);
   await h.$('#btnSend').click();
   assert(h.requests.some(request=>request.url==='/api/sessions/current/cancel'&&request.options.method==='POST'));
   const cancelPost=h.requests.find(request=>request.url==='/api/sessions/current/cancel');
@@ -177,7 +183,7 @@ test('composer stops the active run, waits in cancelling, and returns to send on
   progress.end();await connected;
   assert.equal(h.run('currentRun.status'),'cancelled');
   assert.equal(h.run('busy'),false);
-  assert.equal(h.$('#btnSend').dataset.action,'send');assert.equal(h.$('#runBar').hidden,false);
+  assert.equal(h.$('#btnSend').dataset.action,'send');assert.equal(h.$('#runBar').hidden,true);
   assert.equal(h.$('#btnSend').disabled,false);
 });
 
@@ -197,15 +203,18 @@ test('failed reconnection exposes retry and never requests cancellation',async()
   await h.$('#btnReconnect').click();
   assert.equal(h.run('busy'),false);
   assert.equal(h.$('#btnReconnect').hidden,true);
-  assert.equal(h.$('#runBar').hidden,false);
+  assert.equal(h.$('#runBar').hidden,true);
 });
 
-test('there is one composer control and ordinary terminal states preserve the final elapsed status',()=>{
+test('one composer control and per-turn divider preserve final elapsed status without a duplicate footer',()=>{
   assert(!html.includes('id="btnStop"'),'The independent stop button must be removed');
-  const h=harness();h.run("curSession='controls'");
+  const h=harness();h.run("curSession='controls';addUser('Calculate this structure')");
   for(const status of ['completed','failed','cancelled','interrupted']){
-    h.context.finished=runState(status,9);h.run('updateRun(finished);busy=false;syncInteractionState()');
-    assert.equal(h.$('#runBar').hidden,false,status);assert.equal(h.$('#btnSend').dataset.action,'send',status);
+    h.context.finished={...runState(status,9),started_at:1000,ended_at:66000,elapsed_ms:65000};h.run('updateRun(finished);busy=false;syncInteractionState()');
+    assert.equal(h.$('#runBar').hidden,true,status);assert.equal(h.$('#btnSend').dataset.action,'send',status);
+    const divider=h.$('#msgs').querySelector('.conversation-divider');
+    assert.equal(divider.dataset.status,status);assert.match(divider.textContent,/1:05$/);assert.match(divider.title,/结束于/);
+    assert.equal(h.$('#runText').textContent,'');assert.equal(h.$('#msgs').querySelectorAll('.conversation-divider').length,1);
     assert.equal(h.$('#btnSend').disabled,false,status);
   }
   for(const lock of ['uploading','sessionAction']){
@@ -268,7 +277,7 @@ test('HTTP 409 cancellation reads the actual terminal state rather than treating
   await h.run('cancelCurrentRun()');
   assert(h.requests.some(item=>item.url==='/api/sessions/ended'));
   assert.equal(h.run('currentRun.status'),'completed');assert.equal(h.run('busy'),false);
-  assert.equal(h.$('#btnSend').dataset.action,'send');assert.equal(h.$('#runBar').hidden,false);
+  assert.equal(h.$('#btnSend').dataset.action,'send');assert.equal(h.$('#runBar').hidden,true);
 });
 
 test('stopping a disconnected run reconnects to cleanup events without starting another calculation',async()=>{
@@ -279,8 +288,8 @@ test('stopping a disconnected run reconnects to cleanup events without starting 
   h.run("curSession='disconnected';busy=true;streamActive=false;updateRun({id:'test-run',status:'running',seq:1});syncInteractionState()");
   h.$('#btnReconnect').hidden=false;h.$('#runBar').hidden=false;
   const pending=h.run('cancelCurrentRun()');
-  await settleUntil(()=>h.requests.some(item=>item.url.includes('/events?'))&&!h.$('#runBar').hidden,'Disconnected cancellation reconnects to its existing event stream');
-  assert.equal(h.$('#btnSend').disabled,true);assert.equal(h.$('#runBar').hidden,false);
+  await settleUntil(()=>h.requests.some(item=>item.url.includes('/events?'))&&h.$('#btnReconnect').hidden,'Disconnected cancellation reconnects to its existing event stream');
+  assert.equal(h.$('#btnSend').disabled,true);assert.equal(h.$('#runBar').hidden,true);
   progress.push({type:'run_status',seq:3,run:runState('cancelled',3)},{type:'done',seq:4,run:runState('cancelled',4)});
   progress.end();await pending;
   assert.equal(h.run('currentRun.status'),'cancelled');assert.equal(h.run('busy'),false);
@@ -314,7 +323,7 @@ test('send/stop/stopping labels and accessible names follow UI language',()=>{
     assert.equal(h.$('#btnSend').dataset.action,status==='completed'?'send':'stop');
     assert.equal(h.$('#btnSend').disabled,status==='cancelling');
     assert.match(label,status==='completed'?(language==='zh'?/发送/:/Send/i):status==='cancelling'?(language==='zh'?/正在停止/:/Stopping/i):(language==='zh'?/停止任务/:/Stop/i));
-    assert.equal(h.$('#runBar').hidden,false);
+    assert.equal(h.$('#runBar').hidden,true);
   }
 });
 

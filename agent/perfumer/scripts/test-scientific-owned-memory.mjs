@@ -8,7 +8,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..')
 const task=path.resolve(process.env.PERFUMER_SCIENCE_TEST_DIR||'D:/PerfumerRepair20261019/science');
 const python=process.env.PERFUMER_PYTHON;
 const assets=process.env.PERFUMER_TEST_MODEL_DIR;
-const asset=name=>fs.existsSync(path.join(assets,name))?path.join(assets,name):path.join(assets,name+'.pmodel');
+const asset=name=>path.join(assets,name);
 assert(python&&path.isAbsolute(python)&&assets,'Explicit test Python and model directory required');
 fs.mkdirSync(task,{recursive:true});
 const env={...process.env,PYTHONDONTWRITEBYTECODE:'1',PYTHONUTF8:'1',OMP_NUM_THREADS:'4',MKL_NUM_THREADS:'4',OPENBLAS_NUM_THREADS:'4',

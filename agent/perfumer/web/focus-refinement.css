@@ -1,0 +1,16 @@
+/* Dialog fields keep their ordinary border when focused with a pointer. */
+html[data-focus-input] :is(#modal,#memoryModal,#deleteModal,#renameDialog) :is(input,textarea,select){
+  transition-property:border-color,background-color,color;
+}
+html[data-focus-input] :is(#modal,#memoryModal,#deleteModal,#renameDialog) :is(input,textarea,select):focus{
+  border-color:#8b8b8b;
+  box-shadow:none;
+}
+html[data-focus-input="pointer"] :is(#modal,#memoryModal,#deleteModal,#renameDialog) :focus{
+  outline:none;
+}
+/* Keyboard navigation still has an unmistakable, consistent focus indicator. */
+html[data-focus-input="keyboard"] :is(#modal,#memoryModal,#deleteModal,#renameDialog) :is(button,input,textarea,select,summary,a[href],[tabindex]):focus-visible{
+  outline:2px solid #737373;
+  outline-offset:3px;
+}
