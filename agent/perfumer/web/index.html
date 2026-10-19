@@ -553,6 +553,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
 </div>
 <script src="/web/result-store.js"></script>
 <script src="/web/selection-state.js"></script>
+<script src="/web/history-replay.js"></script>
 <script src="/web/research-sources.js"></script>
 <script src="/web/focus-refinement.js"></script>
 <script src="/web/conversation-timing.js"></script>
@@ -1693,20 +1694,26 @@ async function loadSession(id){
   if((s.events||[]).some(e=>e.type==='tool_result'&&e.name==='relax_structure'&&!e.result?.qe&&(PerfumerResultStore.structureOf(e.result||{})||PerfumerResultStore.hasRelaxation(e.result||{}))))
     addStatus(uiLanguage==='zh'?'此会话包含历史机器学习弛豫结果，未通过 QE 验证，也可能尚未完成请求的单层转换。':'Historical ML-only relaxation present. These earlier results are not verified QE calculations; requested monolayer conversion may also be missing.');
   if(s.imported_from) addStatus(uiLanguage==='zh'?'此会话由迁移包导入。历史计算结果保留，但尚未在本机重新验证。':'This conversation was imported. Historical calculation results are preserved and have not been revalidated on this host.');
-  for(const ev of (s.events||[])){
-    if(ev.type==="user"){ if(['zh','en'].includes(ev.language))replyLanguage=ev.language;addUser(ev.text,Array.isArray(ev.attachments)?ev.attachments:[],ev); lastEventSeq=Math.max(lastEventSeq,ev.seq||0); }
-    else { try{ handleEvent(ev); }catch(e){ console.warn("replay:",e); } }
-  }
-  const restoreResult=savedResult&&resultStore.records.some(record=>record.id===savedResult)?savedResult:selectedResult?.id;
-  if(savedView&&PerfumerResultStore.panes.includes(savedView.pane)){
-    for(const [pane,resultId] of Object.entries(savedView.selections||{}))if(resultStore.records.some(record=>record.id===resultId&&PerfumerResultStore.matchesPane(record,pane)))resultPaneSelections[pane]=resultId;
-    // Old single selections seed only compatible views; stale IDs cannot bind another material.
-    showPane(savedView.pane);
-  }else if(restoreResult)selectResult(restoreResult);
-  if(!s.run)closePendingTools('interrupted');
-  if(!runActive(s.run)){ stopStream(agentEl); agentEl=null; agentAcc=""; }
-  window.PerfumerActivity?.replayed(msgs,s.run,uiLanguage);
-  msgs.classList.remove("replay");
+  let replayErrors=0;
+  try{
+    for(const ev of PerfumerHistoryReplay.compact(s.events||[])){
+      try{
+        if(ev.type==="user"){ stopStream(agentEl);agentEl=null;agentAcc='';if(['zh','en'].includes(ev.language))replyLanguage=ev.language;addUser(ev.text,Array.isArray(ev.attachments)?ev.attachments:[],ev); lastEventSeq=Math.max(lastEventSeq,ev.seq||0); }
+        else handleEvent(ev);
+      }catch(error){replayErrors++;console.warn('replay:',error);}
+    }
+    const restoreResult=savedResult&&resultStore.records.some(record=>record.id===savedResult)?savedResult:selectedResult?.id;
+    if(savedView&&PerfumerResultStore.panes.includes(savedView.pane)){
+      for(const [pane,resultId] of Object.entries(savedView.selections||{}))if(resultStore.records.some(record=>record.id===resultId&&PerfumerResultStore.matchesPane(record,pane)))resultPaneSelections[pane]=resultId;
+      // Old single selections seed only compatible views; stale IDs cannot bind another material.
+      showPane(savedView.pane);
+    }else if(restoreResult)selectResult(restoreResult);
+    if(!s.run)closePendingTools('interrupted');
+    if(!runActive(s.run)){ stopStream(agentEl); agentEl=null; agentAcc=""; }
+    window.PerfumerActivity?.replayed(msgs,s.run,uiLanguage);
+  }catch(error){replayErrors++;console.warn('replay:',error);}
+  finally{msgs.classList.remove('replay');}
+  if(replayErrors)addStatus(ui('部分历史内容未能显示。会话记录仍保留，可重新打开会话重试。','Some history could not be displayed. The saved conversation is preserved; reopen it to retry.'));
   syncSelectedSession();
   msgs.scrollTop=msgs.scrollHeight;
   updateArchiveLabels();

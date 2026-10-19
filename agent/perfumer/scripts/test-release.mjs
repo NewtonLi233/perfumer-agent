@@ -11,6 +11,7 @@ const tests=[
   "test-material-identity.mjs",
   "test-result-lifecycle.mjs",
   "test-result-panes.mjs",
+  "test-history-replay.mjs",
   "test-ui-selection-state.mjs",
   "test-symmetry-label-layout.mjs",
   "test-context.mjs",
