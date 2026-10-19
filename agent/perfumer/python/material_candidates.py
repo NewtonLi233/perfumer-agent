@@ -138,19 +138,26 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
             except (ValueError,RuntimeError,FileNotFoundError) as error:
                 item.update(screen_status='failed',screen_error=str(error))
         analysis=item['analysis'] or {}
-        item['target_gap_error_ev']=abs(analysis['band_gap_ev']-gap) if gap is not None and 'band_gap_ev' in analysis else None
+        gap_eligible = analysis.get('eligible_for_gap_target') is True and isinstance(analysis.get('band_gap_ev'), (int, float))
+        metallicity_eligible = analysis.get('eligible_for_metallicity_target') is True and type(analysis.get('is_metallic_by_prediction')) is bool
+        item['target_gap_error_ev']=abs(analysis['band_gap_ev']-gap) if gap is not None and gap_eligible else None
         item['target_metallicity_match']=(analysis['is_metallic_by_prediction']==metallic
-            if metallic is not None and 'is_metallic_by_prediction' in analysis else None)
+            if metallic is not None and metallicity_eligible else None)
+        item['target_eligible'] = (gap is None or gap_eligible) and (metallic is None or metallicity_eligible)
+        item['screen_interpretation'] = analysis.get('classification', 'unavailable')
         candidates.append(item)
     def sort_key(item):
-        return (item['screen_status']!='predicted',item['target_metallicity_match'] is False,
-            item['target_gap_error_ev'] if item['target_gap_error_ev'] is not None else 0.,item['candidate_id'])
+        return (not item['target_eligible'], item['screen_status']!='predicted',item['target_metallicity_match'] is False,
+            item['target_gap_error_ev'] if item['target_gap_error_ev'] is not None else float('inf'),item['candidate_id'])
     ranking=sorted(candidates,key=sort_key) if screen and (gap is not None or metallic is not None) else candidates
     table=[]
     for rank,item in enumerate(ranking,1):
         analysis=item['analysis'] or {}
         table.append(dict(rank=rank,candidate_id=item['candidate_id'],formula=item['formula'],
-            screen_status=item['screen_status'],band_gap_ev=analysis.get('band_gap_ev'),
+            screen_status=item['screen_status'],target_eligible=item['target_eligible'],
+            analysis_status=analysis.get('validity', {}).get('status'),
+            classification=analysis.get('classification'), nominal_indirect_gap_ev=analysis.get('nominal_indirect_gap_ev'),
+            band_gap_ev=analysis.get('band_gap_ev'),
             is_metallic_by_prediction=analysis.get('is_metallic_by_prediction'),
             target_gap_error_ev=item['target_gap_error_ev'],target_metallicity_match=item['target_metallicity_match'],
             geometry_status='unrelaxed hypothesis',screen_error=item.get('screen_error')))
@@ -164,7 +171,8 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
         generation_protocol='parent + indexed substitutions + isotropic strains; deterministic enumeration capped at max_candidates',
         selection_order='parent, unstrained substitutions, requested nonzero strains with parent/substitutions',
         candidate_cap=count,enumeration_truncated=len(seen)>count,
-        ranking_rule='successful predictions, requested metallicity match, absolute requested band-gap error, candidate ID',
+        ranking_rule='eligible conditional metrics first, successful prediction, requested metallicity match, absolute requested gap error, candidate ID; unavailable/inconsistent outputs have no target score',
+        resource_policy='one candidate at a time; per-candidate geometry/descriptor/k-chunk budget; per-job model cache released on worker exit',
         limitations=['Virtual unrelaxed hypotheses; no stability or synthesis claim.',
             'JSON is authoritative for periodicity, lattice frame and parent site order; CIF/POSCAR may imply full periodicity and CIF readers may rotate the Cartesian frame.',
             'No magnetic ground-state search, SOC, structural relaxation or heterostructure construction.',

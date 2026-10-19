@@ -15,6 +15,8 @@ const tests=[
   "test-delete-sessions.mjs",
   "test-ui-delete.mjs",
   "test-ui-presentation.mjs",
+  "test-ui-state.mjs",
+  "test-backend-repair-20261019.mjs",
   "test-motion-summary.mjs",
   "test-presentation-settings.mjs",
   "test-model-runtime.mjs",

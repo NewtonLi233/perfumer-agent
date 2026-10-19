@@ -77,7 +77,7 @@ try{
   assert.match(failure.find(event=>event.type==='error')?.raw_message||'',/No smaller context was substituted/);
   assert.equal(calls.filter(call=>call.url==='/v1/chat/completions').length,1,'Allocation mismatch must stop before inference');
   assert(!calls.some(call=>call.url==='/api/pull'));
-  const out=path.join(app,'validation/context-252k');fs.mkdirSync(out,{recursive:true});
+  const out=path.join(process.env.PERFUMER_REPAIR_TEST_ROOT||path.join(os.tmpdir(),'perfumer-validation'),'context-252k');fs.mkdirSync(out,{recursive:true});
   fs.writeFileSync(path.join(out,'http-report.json'),JSON.stringify({passed:true,scope:'isolated fake Ollama',
     saved_capacities:[258048,262144],runtime_event:events.find(event=>event.type==='runtime'),
     failure:failure.find(event=>event.type==='error'),config_unchanged_on_failure:true,no_pull:true},null,2));

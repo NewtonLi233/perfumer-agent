@@ -10,8 +10,9 @@ CURRENT training architecture exactly as band_overfit/train.py does:
 Differences vs the old band_model.pt loader:
   * head comes from ckpt args["head_name"] (split_point / split)
   * no MaterialCode table -- the deployable model
-  * both band conventions were trained (conv-balance), so the caller picks the
-    band_convention token (vb=1 semiconductor / fermi=2 metal)
+  * the caller supplies the band_convention reference/label token (vb=1 or
+    fermi=2). This conditioning token does not establish occupations or a
+    metallic/semiconducting ground state for the requested structure.
 """
 from __future__ import annotations
 
@@ -70,6 +71,9 @@ MACE_MODEL = Path(os.environ.get("PERFUMER_BAND_FEATURE_MODEL",
     os.environ.get("PERFUMER_MACE_MODEL", _BP / "models" / "mace_model.model"))).resolve()
 MACE_NORM = Path(os.environ.get("PERFUMER_MACE_NORM", _BP / "models" / "mace_norm.npz")).resolve()
 from band_identity import release_identity
+from model_crypto import verified_asset, torch_load_asset
+from band_analysis import analyse_bands
+from resource_budget import plan_structure, check_cancelled
 MODEL_RELEASE = release_identity()
 EXPECTED_CHECKPOINT_SHA256 = MODEL_RELEASE['checkpoint_sha256']
 EXPECTED_MACE_SHA256 = "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"
@@ -92,16 +96,6 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def verified_asset(path, expected_sha256, name):
-    path = Path(path).resolve()
-    if not path.is_file():
-        raise FileNotFoundError(f"{name} is missing: {path}; no fallback model is allowed")
-    digest = sha256_file(path)
-    if digest != expected_sha256:
-        raise ValueError(f"{name} SHA256 mismatch at {path}: expected {expected_sha256}, got {digest}")
-    return {"path": str(path), "sha256": digest, "size_bytes": path.stat().st_size}
-
-
 def load_model(device="cpu"):
     """Strictly load the selected, verified release; never substitute other weights."""
     global _MODEL_CACHE, _MODEL_CACHE_KEY
@@ -110,6 +104,7 @@ def load_model(device="cpu"):
     mace_norm = verified_asset(MACE_NORM, EXPECTED_MACE_NORM_SHA256, "Perfumer Band descriptor normalisation")
     device = torch.device(device)
     source_paths = {"feature_builder": _BP / "predict.py", "periodic_geometry": _BP / "periodic_geometry.py",
+        "bounded_geometry": _BP / "bounded_geometry.py",
         **{name: BAND8 / name for name in ("exp/band2/features.py", "exp/band3/models.py",
            "exp/band3/data.py", "exp/band3/evaluate.py", "exp/band3/features.py", "exp/band3/preprocess.py")}}
     source_hashes = {name: sha256_file(path) for name, path in source_paths.items()}
@@ -118,7 +113,7 @@ def load_model(device="cpu"):
                  mace["path"], mace["sha256"], mace_norm["path"], mace_norm["sha256"])
     if _MODEL_CACHE is not None and _MODEL_CACHE_KEY == cache_key:
         return _MODEL_CACHE
-    state = torch.load(CKPT, map_location="cpu", weights_only=True)
+    state = torch_load_asset(CKPT, EXPECTED_CHECKPOINT_SHA256, map_location="cpu", weights_only=True)
     a = state["args"]
     head = a["head_name"]
     w = state["model"].get("encoder.mace_proj.0.weight")
@@ -138,8 +133,10 @@ def load_model(device="cpu"):
     norm = Normaliser(**state["norm"])
     if not np.isfinite([norm.mu, norm.sigma]).all() or norm.sigma <= 0:
         raise ValueError("Checkpoint energy normalisation must be finite with positive sigma")
-    # Return metadata without retaining a second full set of checkpoint tensors.
-    metadata = {key: value for key, value in state.items() if key != "model"}
+    # This checkpoint also contains a 236 MB model_ema branch. Returning every
+    # key except model kept those unused weights resident throughout each job.
+    # Only inference metadata belongs in the cache; neither weight branch does.
+    metadata = {key: state[key] for key in ('args', 'norm', 'step', 'epoch', 'n_train_materials') if key in state}
     metadata.update(mace_dim=mace_dim, use_symm=use_symm)
     metadata["provenance"] = {"model_version": MODEL_VERSION, "checkpoint": checkpoint,
         "model_release_version": MODEL_RELEASE['version'], "model_compatibility": MODEL_RELEASE['compatibility'],
@@ -180,7 +177,6 @@ def predict_bands(structure: dict, convention: str = "vb", n_kpoints: int = 60,
         from library_band_input import parse_input, build_record as build_library_record
         archived = parse_input(library_input)
         structure, convention, n_spin = archived['structure'], archived['convention'], archived['n_spin']
-    model, norm, state = load_model(device)
     lattice = np.asarray(structure["lattice"], np.float64)
     species = [s["element"] for s in structure["sites"]]
     frac = np.asarray([s["frac"] for s in structure["sites"]], np.float64)
@@ -200,6 +196,11 @@ def predict_bands(structure: dict, convention: str = "vb", n_kpoints: int = 60,
     if karr.ndim != 2 or karr.shape[1] != 3 or not len(karr) or not np.isfinite(karr).all():
         raise ValueError("kpath_frac must contain finite fractional reciprocal coordinates with shape (K, 3)")
 
+    resource_plan = plan_structure(structure, len(karr))
+    check_cancelled()
+    model, norm, state = load_model(device)
+    model.encoder.k_chunk = resource_plan['encoder_k_chunk']
+
     if library_input is not None:
         rec, archived = build_library_record(library_input, sys.modules[__name__], state)
     else:
@@ -211,7 +212,14 @@ def predict_bands(structure: dict, convention: str = "vb", n_kpoints: int = 60,
     # set the band_convention token for this query
     rec.set_tokens[CATEGORICAL_ORDER.index("band_convention")] = convention_token(convention)
 
-    pred = predict_material(model, rec, norm, torch.device(device))  # (S, K, 12) eV
+    check_cancelled()
+    try:
+        pred = predict_material(model, rec, norm, torch.device(device))  # (S, K, 12) eV
+    finally:
+        # Encoder caches this for optional eigen heads; split_point does not need
+        # the previous candidate's atom tensors after its forward pass.
+        model.encoder.last_atom_h = None
+    check_cancelled()
     if pred.shape != (n_spin, len(karr), 12) or not np.isfinite(pred).all():
         raise ValueError("Band model returned invalid shape or non-finite predictions")
 
@@ -227,9 +235,11 @@ def predict_bands(structure: dict, convention: str = "vb", n_kpoints: int = 60,
     from structures import fingerprint
     result = {
         "model_version": state.get("provenance", {}).get("model_version"),
-        "model_provenance": state.get("provenance", {}),
+        "model_provenance": {**state.get("provenance", {}), "encoder_k_chunk": resource_plan['encoder_k_chunk']},
         "structure_fingerprint": fingerprint(structure),
-        "band_axis_semantics": "energy_rank_at_each_k",
+        "band_axis_semantics": "predicted_nominal_energy_rank_columns",
+        "intended_band_axis_semantics": "energy_rank_at_each_k",
+        "resource_usage_plan": resource_plan,
         "calculation_parameters": {"convention": convention, "n_spin": n_spin,
             "n_kpoints_requested": n_kpoints, "n_kpoints_actual": len(karr),
             "kpath_source": "ASE automatic" if path_axis is not None else "explicit fractional k-points",
@@ -268,9 +278,10 @@ def predict_bands(structure: dict, convention: str = "vb", n_kpoints: int = 60,
         "analysis": analysis,
         **({'analysis_by_spin': analysis['spin_channels'], 'channel_ids': ['up', 'down']} if n_spin == 2 else {}),
         "analysis_source": "raw model predictions at the original sampled k-points",
-        "note": "12 bands are energy RANKS at each k (VB0 rank 5 / CB0 rank 6 under the "
-                "vb convention; E_F-centred ranks under fermi). Energies in eV on the "
-                "model's own reference scale.",
+        "note": "12 unmodified predicted columns have nominal energy-rank targets. "
+                "The model can violate their order; see analysis.rank_order. Nominal band-group "
+                "separation and model-zero crossings do not independently establish occupations "
+                "or metallicity. Energies are in eV on the model reference scale.",
     }
     if library_input is not None:
         from exp.band3.features import NUMERIC_FIELDS
@@ -338,47 +349,3 @@ def auto_kpath_labelled(lattice: np.ndarray, npoints: int = 60, pbc=(True, True,
     x_axis, _, _ = bp.get_linear_kpoint_axis()
     breaks = (np.where(np.diff(x_axis) < 1e-10)[0] + 1).tolist()
     return kpts, labels, x_axis.tolist(), breaks
-
-
-def analyse_bands(pred: np.ndarray, convention: str) -> dict:
-    """Derived numbers the agent (or the demo mode) can quote directly."""
-    out: dict = {}
-    if pred.shape[0] > 1:
-        channels = [analyse_bands(pred[i:i+1], convention) for i in range(len(pred))]
-        # Retain per-channel results and aggregate both channels on the shared reference.
-        most = max(range(len(channels)), key=lambda i: max(channels[i]['band_dispersion_ev']))
-        out = dict(channels[most])
-        out.update(spin_channels=channels, analysis_scope='all collinear channels on the shared energy reference',
-            most_dispersive_spin=most, mean_abs_energy_ev=round(float(np.abs(pred).mean()), 3))
-        if convention == 'vb':
-            vbmax, cbmin = float(pred[:, :, 5].max()), float(pred[:, :, 6].min())
-            out.update(vbm_ev=round(vbmax, 4), cbm_ev=round(cbmin, 4),
-                band_gap_ev=round(max(0., cbmin-vbmax), 4), is_metallic_by_prediction=bool(cbmin <= vbmax+1e-3))
-        else:
-            crossing = [{'spin': i, 'rank': rank} for i, channel in enumerate(channels) for rank in channel['bands_crossing_fermi']]
-            out.update(spin_rank_channels_crossing_fermi=crossing,
-                bands_crossing_fermi=sorted({item['rank'] for item in crossing}),
-                n_bands_crossing_fermi=len(crossing), is_metallic_by_prediction=bool(crossing))
-        return out
-    e = pred[0]                                                # (K, 12)
-    if convention == "vb":
-        vbmax = float(e[:, 5].max())
-        cbmin = float(e[:, 6].min())
-        out["band_gap_ev"] = round(max(0.0, cbmin - vbmax), 4)
-        out["vbm_ev"] = round(vbmax, 4)
-        out["cbm_ev"] = round(cbmin, 4)
-        out["is_metallic_by_prediction"] = bool(cbmin <= vbmax + 1e-3)
-        out["energy_reference"] = "model scale (VB0/CB0 from rank 5/6)"
-    else:
-        e_f = 0.0
-        out["energy_reference"] = "model-predicted Fermi zero (0 eV); no post-hoc alignment"
-        crossing = [int(b) for b in range(12)
-                    if (e[:, b].min() <= e_f <= e[:, b].max())]
-        out["bands_crossing_fermi"] = crossing
-        out["n_bands_crossing_fermi"] = len(crossing)
-        out["is_metallic_by_prediction"] = len(crossing) > 0
-    disp = e.max(axis=0) - e.min(axis=0)
-    out["band_dispersion_ev"] = [round(float(v), 3) for v in disp]
-    out["most_dispersive_band"] = int(disp.argmax())
-    out["mean_abs_energy_ev"] = round(float(np.abs(e).mean()), 3)
-    return out

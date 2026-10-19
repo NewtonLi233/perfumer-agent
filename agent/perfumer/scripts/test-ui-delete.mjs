@@ -57,9 +57,10 @@ function harness({language='en'}={}){
     localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},
     ResizeObserver:class{observe(){}},Option:class{constructor(text,value){this.text=text;this.value=String(value);this.dataset={};}},
     marked:{setOptions(){},parse:value=>value},DOMPurify:{sanitize:value=>value},TextDecoder,TextEncoder,
-    setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},
+    setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},setInterval(){return 1;},clearInterval(){},URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},
     fetch:async(url,options)=>{requests.push({url,options});return route(url,options);},
   });
+  vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;
   vm.runInContext(app.slice(0,boot),context);vm.runInContext(`uiLanguage=${JSON.stringify(language)}`,context);
   modules.forEach(code=>vm.runInContext(code,context));
   return {$,context,document,window,requests,storage,rows,route:handler=>{route=handler;},run:code=>vm.runInContext(code,context),

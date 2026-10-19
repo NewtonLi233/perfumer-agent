@@ -348,7 +348,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
           <svg class="stop-icon" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
         </button>
       </div>
-      <input type="file" id="fileInput" hidden accept=".json,.cif,.xyz,.vasp,.poscar,.xsf,.txt">
+      <input type="file" id="fileInput" hidden multiple accept=".json,.cif,.xyz,.vasp,.poscar,.xsf,.txt,.zip,.tar,.gz,.tgz">
     </div>
     <div id="resultsDivider" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="chatcol rescol" aria-label="Resize Results"></div>
     <div id="rescol">
@@ -371,6 +371,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
+      <div id="resultPicker" hidden><label for="resultSelect" id="resultSelectLabel">计算结果</label><select id="resultSelect"></select><div id="resultIdentity"></div><div id="resultDownloads"></div></div>
       <div class="pane on" id="p-band">
         <div class="band-controls"><label><input type="checkbox" id="bandSmoothing" checked> <span data-ui="smoothing">Smooth curve connections</span></label><label id="bandSpinControl" hidden><span data-ui="bandSpin">Spin channel</span><select id="bandSpin" aria-label="Spin channel"></select></label></div>
         <div class="subtitle" id="band-spin-note" aria-live="polite" hidden></div>
@@ -465,8 +466,8 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <label for="cf_output" data-ui="output">单次回答上限</label>
   <select id="cf_output">
     <option value="512">512</option><option value="1024">1,024</option>
-    <option value="2048" data-ui="defaultOutput">2,048（默认）</option><option value="4096">4,096</option>
-    <option value="6144">6,144</option><option value="8192" data-ui="largeOutput">8,192（需更大上下文）</option>
+    <option value="2048">2,048</option><option value="4096">4,096</option>
+    <option value="6144">6,144</option><option value="8192" data-ui="defaultOutput">8,192（默认）</option><option value="16384">16,384</option><option value="32768">32,768</option><option value="65536">65,536</option>
   </select>
   <label><input id="cf_compact" type="checkbox" checked><span data-ui="compact">自动整理较早对话</span></label>
   <label><input id="cf_memory" type="checkbox" checked><span data-ui="persistentMemory">使用会话记忆</span></label>
@@ -529,15 +530,21 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <p id="deleteError" role="alert" aria-live="polite"></p>
   <div class="actions"><button id="deleteCancel" class="ghost" data-ui="cancel" type="button">Cancel</button><button id="deleteConfirm" data-ui="permanentDelete" type="button">Permanently delete</button></div>
 </div></div>
+<dialog id="renameDialog" aria-labelledby="renameTitle"><form id="renameForm"><h3 id="renameTitle">重命名会话</h3><label id="renameLabel" for="renameInput">会话名称</label><input id="renameInput" maxlength="120" required autocomplete="off"><p id="renameError" role="alert"></p><div class="row"><button id="renameCancel" type="button">取消</button><button id="renameSave" type="submit">保存</button></div></form></dialog>
 <div id="sessionMenu" role="menu" aria-label="会话操作" tabindex="-1" hidden>
+  <button id="sessionMenuRename" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg><span></span></button>
   <button id="sessionMenuArchive" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zM6 8v12h12V8M10 12h4"/></svg><span></span></button>
   <div class="session-menu-separator" role="separator"></div>
   <button id="sessionMenuDelete" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg><span></span></button>
 </div>
+<script src="/web/result-store.js"></script>
+<script src="/web/selection-state.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const msgs=$("#msgs");
 let lastBand=null,lastRelax=null,lastStruct=null;
+let resultStore=PerfumerResultStore.create(null),selectedResult=null;
+let navigationRevision=0;const persistedSessions=new Set();
 let lastMotion=undefined;
 let _bandChart=null,_relaxChart=null,_mol=null;
 let busy=false, uploading=false, sessionAction=false;
@@ -545,7 +552,7 @@ let replyLanguage=null;
 let uiLanguage='zh';
 const chineseText=value=>String(value);
 const ui=(zh,en)=>uiLanguage==='zh'?chineseText(zh):en;
-function setChatTitle(value){ $('#chatTitle').textContent=value; $('#chatTitle').title=value; }
+function setChatTitle(value){ $('#chatTitle').textContent=value; $('#chatTitle').title=value;document.title=String(value||ui('材料计算工作台','Materials workspace'))+' — Perfumer'; }
 function interactionLocked(){ return busy||uploading||sessionAction; }
 function syncInteractionState(){
   const locked=interactionLocked();
@@ -565,7 +572,7 @@ marked.setOptions({gfm:true,breaks:true});
 function md(t){ return DOMPurify.sanitize(marked.parse(t||"")); }
 
 /* ---------- stage / layout: chat-only -> chat+artifacts ---------- */
-function hasArtifactsNow(){ return !!(lastBand||lastRelax||lastStruct); }
+function hasArtifactsNow(){ return resultStore.records.length>0||!!(lastBand||lastRelax||lastStruct); }
 function openArtifacts(){
   document.body.classList.add("artifacts-on");
   $("#panelReopen").hidden=true;
@@ -644,39 +651,42 @@ function addStatus(text){ const follow=nearLatest(); const d=document.createElem
   msgs.appendChild(d); followLatest(follow); return d; }
 
 const openTools={};let looseLog=null;
-function addToolStep(name,summary,args){
+function addToolStep(name,summary,args,callId){
   if(name!=='runtime'&&looseLog){looseLog.querySelector('.stepline').classList.remove('working');looseLog.logState='recorded';looseLog.querySelector('.tsum').textContent=ui('已保存运行详情','Recorded run details');looseLog=null;}
   const follow=nearLatest();
   const d=document.createElement("div"); d.className="msg tool";
   d.dataset.tool=name;
+  d.dataset.callId=callId||name;
   d.innerHTML=`<details class="tool-log"><summary class="stepline working"><span class="tool-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h10v3H7zM7 5H5v16h14V5h-2M8 11h8M8 15h8"/></svg></span><span class="tick"></span><span class="tname"></span>
     <span class="tsum"></span></summary><div class="tool-detail"><div class="input-label">${ui('输入','Input')}</div><pre class="targs"></pre><div class="log-lines"></div></div></details>`;
   d.querySelector('.tname').textContent=prettyName(name);
   d.querySelector('.tsum').textContent=summary||'';
   d.querySelector('.targs').textContent=(args||'').slice(0,1000);
   msgs.appendChild(d); followLatest(follow);
-  openTools[name]=d; return d; }
+  openTools[callId||name]=d; return d; }
 function addProgress(value){
   let row=Object.values(openTools).at(-1);
   if(!row){
     if(!looseLog){looseLog=addToolStep('runtime','','');delete openTools.runtime;looseLog.querySelector('.input-label').hidden=true;looseLog.querySelector('.targs').hidden=true;}
     row=looseLog;
   }
-  const follow=nearLatest(),line=document.createElement('div');line.className='status';
-  line.dataset.progress=String(value||'');line.textContent=window.PerfumerUI?.progress(value)||value;
-  row.querySelector('.log-lines').appendChild(line);
+  const follow=nearLatest(),line=row.querySelector('.log-lines .status')||document.createElement('div');line.className='status';
+  line.dataset.progress=String(value||'');line.textContent=window.PerfumerUI?.progress(value)||ui('任务正在执行。','Task in progress.');
+  row.querySelector('.log-lines').replaceChildren(line);
   row.querySelector('.tsum').textContent=line.textContent;row.querySelector('.tsum').title=line.textContent;
   followLatest(follow);
 }
-function finishToolStep(name,summary,isError=false){
-  const row=openTools[name]; if(!row) return;
+function toolRowFor(name,callId){return callId?openTools[callId]:Object.values(openTools).find(row=>row.dataset.tool===name);}
+function finishToolStep(name,summary,isError=false,callId,status){
+  const row=toolRowFor(name,callId); if(!row) return;
+  row.dataset.outcome=status||(isError?'failed':'completed');
   const line=row.querySelector(".stepline");
   if(line){ line.classList.remove("working");
     const t=line.querySelector(".tick");
-    if(t) t.innerHTML=isError?'✕':`<svg width="11" height="11" viewBox="0 0 12 12"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    if(t) t.textContent=isError?'×':status==='unconverged'?'!':status==='cancelled'?'−':'✓';
     if(isError) line.style.color='#b42318'; }
   const s=row.querySelector(".tsum"); if(s&&summary){ s.textContent=summary; s.title=summary; }
-  delete openTools[name]; }
+  delete openTools[row.dataset.callId]; }
 function prettyName(n){
   const research={generate_material_candidates:['生成并比较假设候选晶体','Generate and compare hypothetical crystals'],screen_material_candidates:['比较候选材料能带','Compare candidate bands'],search_material_library:['检索材料库','Search material library'],load_material_library_structure:['载入材料库结构','Load library structure'],web_search:['Google Search','Google Search'],fetch_web_page:['读取网页','Read web page']};
   if(research[n])return ui(...research[n]);
@@ -714,7 +724,7 @@ function renderBandProvenance(res){
   const source=String(res.geometry_source||'');
   const geometry=res.material_library?.reused?ui('材料库原始输入（MP/VASP）','Original material-library input (MP/VASP)'):source.toLowerCase()==='qe-relaxed'?ui('已通过 QE 验证的弛豫结构','QE-verified relaxed geometry'):
     source.includes('unrelaxed')?ui('未经弛豫的输入结构','Unrelaxed input geometry'):ui('历史或未经验证的结构','Historical or unverified geometry');
-  const convention=res.convention==='fermi'?ui('费米能级','Fermi level'):['vb','vbm'].includes(res.convention)?ui('价带顶','Valence-band maximum'):res.convention;
+  const convention=ui('模型参考零点（非独立计算的费米能级）','Model reference zero (not an independently calculated Fermi level)');
   const entries=[
     [ui('模型版本','Model version'),resultModelLabel(res)],
     [ui('几何来源','Geometry source'),geometry],
@@ -753,7 +763,7 @@ function drawBand(res){
   const spinAnalysis=Array.isArray(res.analysis_by_spin)?res.analysis_by_spin[bandView.spin]:res.analysis_by_spin?.[res.channel_ids?.[bandView.spin]||(bandView.spin===0?'up':'down')];
   let spinSummary='';
   if(Number.isFinite(spinAnalysis?.band_gap_ev))spinSummary=ui(` 本通道预测带隙：${Number(spinAnalysis.band_gap_ev.toPrecision(6))} eV。`,` Predicted gap in this channel: ${Number(spinAnalysis.band_gap_ev.toPrecision(6))} eV.`);
-  else if(Number.isFinite(spinAnalysis?.n_bands_crossing_fermi))spinSummary=ui(` 本通道有 ${spinAnalysis.n_bands_crossing_fermi} 条能带穿过费米能级。`,` ${spinAnalysis.n_bands_crossing_fermi} bands in this channel cross the Fermi level.`);
+  else if(Number.isFinite(spinAnalysis?.n_channels_crossing_model_zero))spinSummary=ui(` 本通道有 ${spinAnalysis.n_channels_crossing_model_zero} 条曲线穿过模型参考零点。`,` ${spinAnalysis.n_channels_crossing_model_zero} channels cross the model reference zero.`);
   spinNote.textContent=spinCount>1?ui(`当前显示：${spinLabel}。完整下载包含全部 ${spinCount} 个自旋通道的原始预测。`,`Showing ${spinLabel}. Complete downloads include raw predictions for all ${spinCount} spin channels.`)+spinSummary:'';
   const display=window.PerfumerBandDisplay?.compute(res,currentConfig.band_smoothing!==false,bandView.spin)||{values:res.eigenvalues_ev?.[bandView.spin],smoothed:false,reason:'display_module_unavailable'};
   const S=display.values;
@@ -768,6 +778,11 @@ function drawBand(res){
   $('#bandSmoothing').disabled=legacy;
   $('#band-display-note').textContent=legacy?ui('此历史结果已平滑且未保存原始值，无法恢复原始曲线。','This historical result is already smoothed and has no saved raw values; its raw curve cannot be restored.'):
     '';
+  const assessment=window.PerfumerBandDisplay?.assess(res),notes=[];
+  if(assessment?.status==='rank_inconsistent')notes.push(ui('预测带序存在冲突；保留原始曲线，带隙与金属性无法确定。','Predicted band ordering is inconsistent. Raw curves are preserved; gap and metallicity are indeterminate.'));
+  if(['vb','vbm'].includes(res.convention)&&Number.isFinite(assessment?.nominalGap))notes.push(ui(`全部名义价带/导带组间隔：${Number(assessment.nominalGap.toPrecision(6))} eV。负值表示名义带组重叠，不能单凭此判为金属。`,`All nominal valence/conduction group separation: ${Number(assessment.nominalGap.toPrecision(6))} eV. Negative values indicate nominal overlap and do not establish metallicity.`));
+  notes.push(ui('0 eV 为模型参考零点；未独立验证费米能级或电子占据。','0 eV is the model reference zero; Fermi level and occupations are not independently verified.'));
+  $('#band-display-note').textContent=[$('#band-display-note').textContent,...notes].filter(Boolean).join(' ');
   const X=res.kpath_x, xmax=Math.max(...X)||1;
   const plotX=display.curveX?.length?display.curveX:X;
   const plotValues=display.curveValues?.length?display.curveValues:S;
@@ -846,19 +861,31 @@ function addStructureCell(viewer,lattice){
 function drawStruct3D(st){
   const host=$("#struct3d");
   if(!st||!window.$3Dmol){ return; }
-  host.innerHTML='<div class="vtools"><button id="btnResetView">reset view</button></div>'+
+  if(!_mol)host.innerHTML='<div class="vtools"><button id="btnResetView">reset view</button></div>'+
                  '<div class="tip">drag to rotate · scroll to zoom</div>';
+  host.querySelector('.structure-empty')?.remove();
   host.querySelector('#btnResetView').textContent=ui('重置视角','Reset view');
   host.querySelector('.tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
   host.querySelector("#btnResetView").onclick=()=>drawStruct3D(lastStruct);
   // 3Dmol ignores the alpha in an rgba colour string; pass it separately.
-  const viewer=$3Dmol.createViewer(host,{backgroundColor:'#ffffff',backgroundAlpha:1,antialias:true,disableFog:true});
+  // Reuse the viewer: 3Dmol binds resize observers for its lifetime. Replacing
+  // canvases on every result leaves observers attached to lost WebGL contexts.
+  const viewer=_mol||$3Dmol.createViewer(host,{backgroundColor:'#ffffff',backgroundAlpha:1,antialias:true,disableFog:true});
+  if(_mol)viewer.clear();
+  if(host.perfumerWheel)host.removeEventListener('wheel',host.perfumerWheel,true);
+  host.perfumerWheel=event=>{event.preventDefault();event.stopImmediatePropagation();const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?host.clientHeight:1);viewer.zoom(Math.exp(-Math.max(-300,Math.min(300,delta))*.0015));viewer.render();};
+  host.addEventListener('wheel',host.perfumerWheel,{capture:true,passive:false});
   viewer.setViewStyle({style:''}); // Use native diffuse shading without extra AO or outlines.
   viewer.addModel(xyzString(st),"xyz");
   const colorscheme={prop:'elem',map:$3Dmol.elementColors.Jmol};
   viewer.setStyle({},{sphere:{scale:.32,colorscheme},stick:{radius:.14,colorscheme}});
   viewer.zoomTo();addStructureCell(viewer,st.lattice);viewer.zoom(1.4);viewer.render();
   _mol=viewer;
+}
+function clearStructureView(){
+  const host=$('#struct3d');if(_mol)_mol.clear();
+  host.querySelector('.structure-empty')?.remove();
+  const empty=document.createElement('div');empty.className='pane-empty structure-empty';empty.textContent=ui('此结果没有晶体结构数据。','This result has no crystal structure data.');host.appendChild(empty);
 }
 function updateStructTable(st){
   $("#structtable").textContent=`${st.formula||st.name||""} — ${st.sites.length} `+ui('个原子 · 晶格 ','atoms · lattice ')+
@@ -925,58 +952,92 @@ $('#relaxPhase').onchange=()=>{relaxView.phase=$('#relaxPhase').value;if(lastRel
 $('#relaxMetric').onchange=()=>{relaxView.metric=$('#relaxMetric').value;if(lastRelax)drawRelax(lastRelax);};
 
 /* ---------- tool results -> artifacts panel ---------- */
+function resultStatus(status){return ({completed:ui('已完成','Completed'),failed:ui('失败','Failed'),cancelled:ui('已取消','Cancelled'),interrupted:ui('已中断','Interrupted'),unconverged:ui('未收敛','Not converged')})[status]||status;}
+function resultLabel(record){return `${record.sequence}. ${record.name||record.formula||ui('结构','Structure')} · ${prettyName(record.tool)} · ${resultStatus(record.status)}`;}
+function refreshResultPicker(){
+  $('#resultPicker').hidden=!resultStore.records.length;
+  $('#resultSelectLabel').textContent=ui('选择计算结果','Select calculation result');
+  $('#resultSelect').replaceChildren(...resultStore.records.map(record=>new Option(resultLabel(record),record.id)));
+  $('#resultSelect').value=selectedResult?.id||'';
+}
+function resetResultViews(){
+  lastBand=null;lastRelax=null;lastStruct=null;lastMotion=undefined;clearStructureView();
+  if(_bandChart){_bandChart.dispose();_bandChart=null;}if(_relaxChart){_relaxChart.dispose();_relaxChart=null;}
+  for(const id of ['bandchart','relaxchart']){const empty=document.createElement('div');empty.className='pane-empty';empty.textContent=ui('此结果没有该项数据。','This result has no data for this view.');$('#'+id).replaceChildren(empty);}
+  $('#bandswrap #hslabels')?.remove();$('#bandProvenance').hidden=true;$('#bandSpinControl').hidden=true;$('#band-spin-note').hidden=true;$('#band-display-note').textContent='';
+  $('#structtable').textContent='';$('#relaxinfo').textContent='';$('#relaxsummary').hidden=true;$('#relaxcontrols').hidden=true;window.perfumerMotionClear?.();
+}
+function selectResult(id,changePane=true){
+  const record=resultStore.records.find(item=>item.id===id);if(!record)return;
+  resetResultViews();selectedResult=record;
+  lastBand=record.band;lastRelax=record.relax;lastStruct=record.structure;lastMotion=record.motion;
+  $('#jsonview').textContent=JSON.stringify(record.result,null,2).slice(0,400000);
+  $('#resultIdentity').textContent=[record.formula||record.name,record.source?ui('来源：','Source: ')+record.source:'',ui('调用：','Call: ')+record.callId,record.fingerprint?ui('结构：','Geometry: ')+record.fingerprint:''].filter(Boolean).join(' · ');
+  $('#resultDownloads').replaceChildren();
+  for(const [label,url] of Object.entries(record.artifacts)){
+    if(typeof url!=='string'||!/^\/artifacts\/(?!\/)/.test(url)||/[\\\x00-\x20]/.test(url))continue;
+    const link=document.createElement('a');link.href=url;link.textContent=/\.[a-z0-9]+$/i.test(label)?label:downloadLabel(label);link.target='_blank';link.rel='noopener noreferrer';$('#resultDownloads').append(link);
+  }
+  if(lastBand)drawBand(lastBand);if(lastRelax)drawRelax(lastRelax);
+  if(lastStruct){drawStruct3D(lastStruct);updateStructTable(lastStruct);}window.perfumerMotionResult?.(lastMotion);
+  if(changePane)showPane(lastBand||record.bandUrl?'p-band':lastRelax?'p-relax':'p-struct');
+  refreshResultPicker();openArtifacts();
+  try{localStorage.setItem('perfumer.result.'+curSession,record.id);}catch{}
+  window.PerfumerSelection?.setResult(curSession,record.id,persistedSessions.has(curSession));
+  if(record.bandUrl&&!record.band){
+    $('#bandchart').textContent=record.bandLoadError?ui('能带文件未能读取；可重新选择此结果以重试，原始下载保留。','The band file could not be read. Select this result again to retry; original downloads are preserved.'):ui('正在读取此候选的已保存能带…','Loading this candidate’s saved bands…');
+    if(!record.bandLoading)void loadCandidateBand(record);
+  }
+}
+async function loadCandidateBand(record){
+  if(typeof record.bandUrl!=='string'||!/^\/artifacts\/(?!\/)/.test(record.bandUrl)||/[\\\x00-\x20]/.test(record.bandUrl))return;
+  record.bandLoading=true;record.bandLoadError=false;
+  try{const response=await fetch(record.bandUrl,{signal:AbortSignal.timeout(15000)});if(!response.ok)throw new Error('Band file unavailable');const band=await response.json();if(!Array.isArray(band.eigenvalues_ev))throw new Error('Missing band arrays');
+    const shape=st=>JSON.stringify([st?.lattice,st?.sites]);if(band.input_structure&&shape(band.input_structure)!==shape(record.structure))throw new Error('Candidate geometry does not match its saved bands');
+    record.band=band;record.result={...record.result,prediction:band};if(selectedResult===record){lastBand=band;drawBand(band);$('#jsonview').textContent=JSON.stringify(record.result,null,2).slice(0,400000);}
+  }catch{record.bandLoadError=true;if(selectedResult===record)$('#bandchart').textContent=ui('能带文件未能读取或结构不匹配；重新选择可重试。原始下载保留。','The band file is unavailable or its geometry does not match. Select again to retry; original downloads are preserved.');}
+  finally{record.bandLoading=false;}
+}
+$('#resultSelect').onchange=()=>selectResult($('#resultSelect').value);
+function safeResearchURL(value){try{const url=new URL(value);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password?url:null;}catch{return null;}}
+function showResearchSources(row,details){
+  if(!row)return;
+  const sources=(details.results||details.sources||[]).filter(source=>safeResearchURL(source.url)).slice(0,12);
+  const cards=document.createElement('div');cards.className='research-cards';
+  for(const source of sources){
+    const url=safeResearchURL(source.url),card=document.createElement('article');card.className='research-card';
+    const link=document.createElement('a');link.className='research-source';link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=String(source.title||url.hostname);
+    const domain=document.createElement('span');domain.className='research-domain';domain.textContent=url.hostname;
+    const snippet=document.createElement('p');snippet.textContent=String(source.snippet||source.description||source.excerpt||'').slice(0,420);
+    card.append(link,domain);if(snippet.textContent)card.append(snippet);
+    // Preview is inert text supplied by search. Remote pages are never embedded.
+    if(source.content||source.text){const preview=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('p');summary.textContent=ui('预览摘要','Preview excerpt');body.textContent=String(source.content||source.text).slice(0,2000);preview.append(summary,body);card.append(preview);}
+    cards.append(card);
+  }
+  if(cards.childElementCount)row.append(cards);
+  for(const html of (details.search_suggestions||[]).filter(value=>typeof value==='string').slice(0,2)){
+    const frame=document.createElement('iframe');frame.title=ui('Google Search 建议','Google Search suggestions');frame.className='search-suggestions';frame.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');frame.referrerPolicy='no-referrer';
+    frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><base target="_blank">'+DOMPurify.sanitize(html,{FORBID_TAGS:['script','iframe','form','input','style','img'],FORBID_ATTR:['style','src','srcset']});row.append(frame);
+  }
+}
 function handleToolResult(ev){
   const r=ev.result||{};
   $("#jsonview").textContent=JSON.stringify(r,null,2).slice(0,400000);
-  if(ev.name==='inspect_structure'||ev.name==='prepare_structure'){
-    lastMotion=undefined; window.perfumerMotionClear?.();
-  }
-  if(ev.name==='relax_structure'){
-    lastMotion=r.atomic_motion??null; window.perfumerMotionResult?.(lastMotion);
-  }
-  if(ev.isError) return;
-  const toolRow=[...msgs.querySelectorAll('.msg.tool')].filter(row=>row.dataset.tool===ev.name).at(-1);
+  const toolRow=[...msgs.querySelectorAll('.msg.tool')].filter(row=>ev.call_id?row.dataset.callId===ev.call_id:row.dataset.tool===ev.name).at(-1);
   const toolDetail=toolRow?.querySelector('.tool-detail');
-  if(toolDetail&&ev.name==='web_search'){
+  if(toolDetail&&!ev.isError&&ev.name==='web_search'){
     const details=r.details||r;
-    for(const html of (details.search_suggestions||[]).filter(value=>typeof value==='string').slice(0,5)){
-      const frame=document.createElement('iframe');frame.title=ui('Google Search 建议','Google Search suggestions');frame.className='search-suggestions';
-      frame.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');frame.referrerPolicy='no-referrer';
-      frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src https: data:; base-uri \'none\'; form-action \'none\'"><base target="_blank">'+html;
-      // Search attribution stays visible even while diagnostic tool details are collapsed.
-      toolRow.append(frame);
-    }
-    for(const source of (details.results||[]).slice(0,30)){
-      let url;try{url=new URL(source.url);if(!['https:','http:'].includes(url.protocol)||url.username||url.password)continue;}catch{continue;}
-      const link=document.createElement('a');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=source.title||url.hostname;link.className='research-source';toolDetail.append(link);
-    }
+    showResearchSources(toolRow,details);
   }
   if(toolDetail) for(const [label,url] of Object.entries(r.artifact_urls||{})){
-    if(!url.startsWith('/artifacts/')) continue;
+    if(typeof url!=='string'||!/^\/artifacts\/(?!\/)/.test(url)||/[\\\x00-\x20]/.test(url)) continue;
     const link=document.createElement('a'); link.href=url;
     link.dataset.downloadLabel=label;link.textContent=downloadLabel(label);
     link.target='_blank'; link.rel='noopener'; link.style.cssText='display:inline-block;margin:6px 12px 4px 0';
     toolDetail.appendChild(link);
   }
-  if(ev.name==='inspect_structure'||ev.name==='prepare_structure'){
-    const st=r.structure||r.input_structure;
-    if(st){ lastStruct=st; drawStruct3D(st); updateStructTable(st); showPane('p-struct'); openArtifacts(); }
-    const info=r.inspection||r;
-    if(Number.isInteger(info.layer_count)) $("#structtable").textContent+=` · ${info.layer_count} `+ui('个完整原子层','bonded layers');
-  }
-  if(ev.name==="relax_structure"&&r.trajectory){
-    lastRelax=r; drawRelax(r);
-    if(r.relaxed_structure){ lastStruct=r.relaxed_structure; drawStruct3D(r.relaxed_structure); updateStructTable(r.relaxed_structure); }
-    showPane("p-relax"); openArtifacts();
-  }
-  if(ev.name==='relax_structure'&&r.atomic_motion?.available&&!r.trajectory){
-    lastRelax=r; showPane('p-motion'); openArtifacts();
-  }
-  if(ev.name==="predict_band_structure"&&r.eigenvalues_ev){
-    lastBand=r; drawBand(r);
-    if(r.input_structure){ lastStruct=r.input_structure; drawStruct3D(r.input_structure); updateStructTable(r.input_structure); }
-    showPane("p-band"); openArtifacts();
-  }
+  const record=resultStore.add(ev);if(record){if(msgs.classList.contains('replay'))selectedResult=record;else selectResult(record.id);}
+  else if(selectedResult)$('#jsonview').textContent=JSON.stringify(selectedResult.result,null,2).slice(0,400000);
 }
 
 /* ---------- event stream handling ---------- */
@@ -990,7 +1051,9 @@ function handleEvent(ev){
     if(ev.seq<=lastEventSeq) return;
     lastEventSeq=ev.seq;
   }
-  if(ev.type==='user'){
+  if(ev.type==='session_title'){
+    setChatTitle(ev.title||ui('新对话','New conversation'));void refreshChatlist();
+  } else if(ev.type==='user'){
     acknowledgeAttachments(curSession,ev.attachments);
   } else if(ev.type==='language'){
     if(['zh','en'].includes(ev.language))replyLanguage=ev.language;
@@ -1008,10 +1071,11 @@ function handleEvent(ev){
     agentEl.querySelector(".body").classList.add("streaming");
   } else if(ev.type==="tool_call"){
     stopStream(agentEl); agentEl=null; agentAcc="";
-    addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments);
+    const callId=resultStore.noteCall(ev);addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments,ev.call_id||callId);
   } else if(ev.type==="tool_result"){
-    const row=openTools[ev.name];if(row)row.toolResult=ev;
-    finishToolStep(ev.name, window.PerfumerUI?.toolSummary(ev)||ev.summary, ev.isError);
+    const row=toolRowFor(ev.name,ev.call_id);if(row)row.toolResult=ev;
+    const outcome=ev.status&&ev.status!=='completed'?ev.status:(['relax_structure','continue_relax'].includes(ev.name)&&!ev.isError&&ev.result?.converged!==true?'unconverged':ev.status);
+    finishToolStep(ev.name, window.PerfumerUI?.toolSummary(ev)||ev.summary, ev.isError,ev.call_id,outcome);
     handleToolResult(ev);
   } else if(ev.type==="status"){
     addProgress(ev.text);
@@ -1020,8 +1084,10 @@ function handleEvent(ev){
     stopStream(agentEl);
     agentEl=addAgent(); agentAcc='⚠ '+(ev.message||(replyLanguage==='zh'?'请求或计算未完成，详细错误见原始数据。':'The request or calculation did not finish. See Raw data for the error details.'));
     agentEl.querySelector('.body').textContent=agentAcc; followLatest(true); agentEl=null;
+    closePendingTools('failed');
   } else if(ev.type==="done"){
     if(ev.run) updateRun(ev.run);
+    closePendingTools(ev.run?.status||'interrupted');
     if(looseLog){looseLog.logState='recorded';looseLog.querySelector('.stepline').classList.remove('working');looseLog.querySelector('.tsum').textContent=ui('已保存运行详情','Recorded run details');looseLog=null;}
     stopStream(agentEl);
     agentEl=null; agentAcc="";
@@ -1030,6 +1096,19 @@ function handleEvent(ev){
 
 /* ---------- NDJSON stream consume ---------- */
 let currentRun=null, lastEventSeq=0, eventSession=null, streamActive=false, cancelRequest=null;
+let runClock=null;
+function closePendingTools(status){
+  for(const row of Object.values(openTools)){finishToolStep(row.dataset.tool,resultStatus(status),['failed','interrupted'].includes(status),row.dataset.callId,status);}
+}
+function paintRunTime(){
+  const run=currentRun;if(!run){$('#runBar').hidden=true;return;}
+  const start=Number(run.started_at),end=Number(run.ended_at)||Date.now();
+  const milliseconds=Number.isFinite(run.elapsed_ms)?run.elapsed_ms:Number.isFinite(start)?Math.max(0,end-start):null;
+  const seconds=milliseconds===null?null:Math.floor(milliseconds/1000),duration=seconds===null?'':`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
+  const status=runActive(run)?(run.status==='cancelling'?ui('正在停止','Stopping'):run.status==='queued'?ui('等待执行','Queued'):ui('正在执行','Running')):resultStatus(run.status);
+  const ended=Number(run.ended_at),finished=!runActive(run)&&Number.isFinite(ended)&&ended>0?new Date(ended).toLocaleString(uiLanguage==='zh'?'zh-CN':'en-US'):null;
+  $('#runBar').hidden=false;$('#runText').textContent=(runActive(run)&&!$('#btnReconnect').hidden?ui('连接已断开；请重新连接查看任务状态。','Connection lost; reconnect to check the task.'):status)+(duration?' · '+ui('耗时 ','Elapsed ')+duration:'')+(finished?' · '+(run.status==='completed'?ui('完成于 ','Completed at '):ui('结束于 ','Ended at '))+finished:'');
+}
 function runActive(run=currentRun){ return !!run&&['queued','running','cancelling'].includes(run.status); }
 function syncComposerAction(){
   const active=runActive(),pending=cancelRequest?.session===curSession&&cancelRequest?.runId===currentRun?.id;
@@ -1040,11 +1119,12 @@ function syncComposerAction(){
   button.disabled=active?(stopping||uploading||sessionAction):interactionLocked();
   button.setAttribute('aria-label',label);button.title=label;$('#sendLabel').textContent=label;
 }
-function rememberSelection(){
-  if(eventSession!==curSession){ eventSession=curSession; lastEventSeq=0; updateRun(null); }
+function rememberSelection(persistSelection=true){
+  if(eventSession!==curSession){ navigationRevision++;eventSession=curSession; lastEventSeq=0; updateRun(null); }
   syncSelectedSession();
   renderComposerAttachments();
   try { if(curSession)localStorage.setItem('perfumer.session',curSession); else localStorage.removeItem('perfumer.session'); }catch{}
+  window.PerfumerSelection?.setSession(curSession,persistSelection&&(!curSession||persistedSessions.has(curSession)));
 }
 function updateRun(run){
   currentRun=run;
@@ -1053,15 +1133,15 @@ function updateRun(run){
     {queued:'Queued',running:'Running',cancelling:'Stopping; waiting for the process to exit',completed:'Completed',failed:'Failed',cancelled:'Cancelled',interrupted:'Server interrupted; calculations were not restarted'};
   $('#btnReconnect').textContent=zh?'重新连接':'Reconnect';
   if(!active) $('#btnReconnect').hidden=true;
-  $('#runBar').hidden=!active||$('#btnReconnect').hidden;
-  $('#runText').textContent=$('#runBar').hidden?'':ui('连接已断开；后台任务可能仍在运行，请重新连接。','Connection lost; the task may still be running. Reconnect to check.');
+  clearInterval(runClock);runClock=null;paintRunTime();if(active)runClock=setInterval(paintRunTime,1000);
   syncComposerAction();
   syncComposerAttachmentState();
   if(run&&!active){
     for(const row of [...Object.values(openTools),...(looseLog?[looseLog]:[])]){
       row.querySelector('.stepline').classList.remove('working');
-      row.logState=run.status;
-      row.querySelector('.tsum').textContent=labels[run.status]||run.status;
+      row.logState=run.status==='completed'?'interrupted':run.status;
+      row.dataset.outcome=row.logState;
+      row.querySelector('.tsum').textContent=run.status==='completed'?ui('未收到计算结果','No calculation result received'):(labels[run.status]||run.status);
     }
     for(const key of Object.keys(openTools))delete openTools[key];looseLog=null;
   }
@@ -1084,7 +1164,7 @@ async function reconnectRun(){
         updateRun(saved.run);
         const response=await fetch(`/api/sessions/${encodeURIComponent(id)}/events?after=${lastEventSeq}`);
         if(!response.ok) throw new Error((await response.json()).error||response.statusText);
-        $('#btnReconnect').hidden=true;$('#runBar').hidden=true;
+        $('#btnReconnect').hidden=true;paintRunTime();
         await consume(response,id);
         if(runActive()) throw new Error('The progress connection ended before a terminal event.');
         connected=true;
@@ -1144,6 +1224,7 @@ async function send(url,body){
   try{ const resp=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     responseReceived=true;
     if(!resp.ok) throw new Error((await resp.json()).error||resp.statusText);
+    persistedSessions.add(body.session);if(curSession===body.session)rememberSelection();
     accepted=true;
     await consume(resp,body.session); }
   catch(e){
@@ -1219,6 +1300,7 @@ function restorePendingAttachments(session,events){
   if(curSession===session)renderComposerAttachments();
 }
 function clearArtifacts(){
+  resultStore=PerfumerResultStore.create(curSession);selectedResult=null;refreshResultPicker();clearStructureView();
   for(const key of Object.keys(openTools))delete openTools[key];looseLog=null;
   lastBand=null; lastRelax=null; lastStruct=null;
   bandView={result:null,spin:0};$('#bandSpinControl').hidden=true;$('#bandSpin').replaceChildren();$('#band-spin-note').hidden=true;$('#band-spin-note').textContent='';
@@ -1231,21 +1313,22 @@ function clearArtifacts(){
   $('#band-display-note').textContent='';$('#bandSmoothing').disabled=false;$('#bandSmoothing').checked=currentConfig.band_smoothing!==false;
   $("#relaxinfo").textContent="";
   $('#relaxsummary').hidden=true;$('#relaxcontrols').hidden=true;
-  $("#struct3d").innerHTML='<div class="vtools"><button id="btnResetView">reset view</button></div><div class="tip">drag to rotate · scroll to zoom</div>';
+  if(!_mol)$("#struct3d").innerHTML='<div class="vtools"><button id="btnResetView">reset view</button></div><div class="tip">drag to rotate · scroll to zoom</div>';
   $("#structtable").innerHTML="";
   $("#jsonview").textContent=ui('原始工具结果将在此显示。','Raw tool results appear here.');
-  $('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
+  if($('#struct3d #btnResetView'))$('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');if($('#struct3d .tip'))$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
   closeArtifactsPanel();
   $("#panelReopen").hidden=true;
 }
-function newChat(){
+function newChat(persistSelection=true){
   if(interactionLocked()) return;
+  navigationRevision++;
   closeSessionMenu();
   if(showingArchives){ showingArchives=false; refreshChatlist(); }
   replyLanguage=null;
   updateContext(null);
   curSession=null; agentEl=null; agentAcc="";
-  rememberSelection();
+  rememberSelection(persistSelection);
   clearArtifacts();
   msgs.classList.remove("replay");
   setChatTitle(ui("新对话","New conversation"));
@@ -1268,7 +1351,7 @@ function renderWelcome(){
     </div>`;
   $('#welcomeUpload').onclick=()=>$('#btnAttach').click();
   msgs.querySelectorAll(".echip").forEach(b=>b.onclick=()=>{
-    $("#inp").value=examples[Number(b.dataset.example)][3]; $("#btnSend").click(); });
+    const prompt=examples[Number(b.dataset.example)][3];newChat();$("#inp").value=prompt; $("#btnSend").click(); });
 }
 function syncSelectedSession(){
   document.querySelectorAll('#chatlist .srow').forEach(row=>{
@@ -1299,7 +1382,8 @@ function refreshSessionMenuState(){
   menu.setAttribute('aria-label',ui('会话操作','Conversation actions'));
   if(!sessionMenuState)return;
   const {session,archived}=sessionMenuState,blocked=sessionActionBlocked(session);
-  const archive=$('#sessionMenuArchive'),remove=$('#sessionMenuDelete');
+  const archive=$('#sessionMenuArchive'),remove=$('#sessionMenuDelete'),rename=$('#sessionMenuRename');
+  rename.querySelector('span').textContent=ui('重命名会话','Rename conversation');rename.disabled=blocked;
   archive.querySelector('span').textContent=archived?ui('恢复会话','Restore conversation'):ui('归档会话','Archive conversation');
   remove.querySelector('span').textContent=ui('删除会话','Delete conversation');
   archive.disabled=blocked;remove.disabled=blocked;
@@ -1330,6 +1414,23 @@ function openSessionMenu(row,point=null){
 $('#sessionMenuArchive').onclick=()=>{
   const selected=sessionMenuState;if(!selected||sessionActionBlocked(selected.session))return;
   closeSessionMenu();changeSessionArchive(selected.session,selected.archived);
+};
+let renamingSession=null,renameSaving=false;
+function closeRename(){if(renameSaving)return;$('#renameDialog').close();renamingSession=null;sessionAction=false;syncInteractionState();}
+$('#sessionMenuRename').onclick=()=>{
+  const selected=sessionMenuState;if(!selected||sessionActionBlocked(selected.session))return;
+  renamingSession={...selected.session};closeSessionMenu();sessionAction=true;syncInteractionState();
+  $('#renameTitle').textContent=ui('重命名会话','Rename conversation');$('#renameLabel').textContent=ui('会话名称','Conversation title');$('#renameCancel').textContent=ui('取消','Cancel');$('#renameSave').textContent=ui('保存','Save');$('#renameError').textContent='';$('#renameInput').value=renamingSession.title||'';
+  $('#renameDialog').showModal();$('#renameInput').focus();$('#renameInput').select();
+};
+$('#renameCancel').onclick=closeRename;$('#renameDialog').addEventListener('cancel',event=>{event.preventDefault();closeRename();});
+$('#renameForm').onsubmit=async event=>{
+  event.preventDefault();if(renameSaving||!renamingSession)return;
+  const title=$('#renameInput').value.trim();if(!title){$('#renameError').textContent=ui('请输入会话名称。','Enter a conversation title.');return;}
+  renameSaving=true;$('#renameSave').disabled=true;$('#renameCancel').disabled=true;
+  try{const response=await fetch('/api/sessions/'+encodeURIComponent(renamingSession.id)+'/title',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title})});if(!response.ok)throw new Error('rename failed');const saved=await response.json();if(curSession===renamingSession.id)setChatTitle(saved.title||title);renameSaving=false;closeRename();await refreshChatlist();}
+  catch{$('#renameError').textContent=ui('名称未保存，请重试。','The title was not saved. Please retry.');}
+  finally{renameSaving=false;$('#renameSave').disabled=false;$('#renameCancel').disabled=false;}
 };
 $('#sessionMenuDelete').onclick=()=>{
   const selected=sessionMenuState;if(!selected||sessionActionBlocked(selected.session))return;
@@ -1413,6 +1514,7 @@ async function confirmPermanentDelete(){
   // Invalidate any list response begun before deletion, so it cannot restore the row.
   chatListRequest++;
   attachmentQueues.delete(prompt.id);saveDismissedAttachments(prompt.id,new Set());
+  persistedSessions.delete(prompt.id);window.PerfumerSelection?.forget(prompt.id);try{localStorage.removeItem('perfumer.result.'+prompt.id);}catch{}
   window.perfumerMemorySessionDeleted?.(prompt.id);
   const wasCurrent=curSession===prompt.id;
   closeDeleteDialog(false);
@@ -1444,7 +1546,7 @@ async function changeSessionArchive(session,restore){
   finally { sessionAction=false; syncInteractionState(); }
   if(!succeeded) return;
   if(restore) showingArchives=false;
-  else if(session.id===curSession) newChat();
+  else {persistedSessions.delete(session.id);window.PerfumerSelection?.forget(session.id);if(session.id===curSession)newChat();}
   await refreshChatlist();
   if(restore) await loadSession(session.id);
   else addStatus(uiLanguage==='zh'?'会话已归档，计算文件已保留；可在“已归档会话”中恢复。':'Conversation archived. Calculation files are preserved; restore it from Archived conversations.');
@@ -1465,6 +1567,8 @@ async function refreshChatlist(){
   box.innerHTML='';
   if(!list.length){ const empty=document.createElement('div'); empty.className='empty'; empty.textContent=archived?(zh?'暂无已归档会话。':'No archived conversations.'):(zh?'暂无会话。可以开始新对话。':'No conversations yet. Start a new chat.'); box.appendChild(empty); }
   list.forEach(s=>{
+    persistedSessions.add(s.id);
+    if(s.id===curSession&&s.title)setChatTitle(s.title);
     const row=document.createElement("div"); row.className="srow"+(s.id===curSession?" on":"");
     row.innerHTML='<div class="st"><div class="stt"></div></div><button type="button" class="smore" aria-haspopup="menu" aria-controls="sessionMenu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>';
     row.querySelector(".stt").textContent=s.title; row.querySelector(".stt").title=s.title;
@@ -1488,13 +1592,17 @@ $('#btnArchives').onclick=()=>{ if(interactionLocked()) return; showingArchives=
 async function loadSession(id){
   closeSessionMenu();
   if(interactionLocked()) return;
+  const navigation=++navigationRevision;
   sessionAction=true; syncInteractionState();
   let s; try{ const response=await fetch('/api/sessions/'+encodeURIComponent(id));
     if(!response.ok) throw new Error((await response.json()).error||response.statusText);
     s=await response.json(); }
   catch(error){ addStatus(uiError('载入会话失败，原始错误见结果数据。','Could not load the conversation.',error)); return; }
-  finally { sessionAction=false; syncInteractionState(); }
+  finally { if(navigation===navigationRevision){sessionAction=false; syncInteractionState();} }
+  if(navigation!==navigationRevision)return;
   curSession=id;
+  persistedSessions.add(id);
+  let savedResult=window.PerfumerSelection?.result(id)||null;try{savedResult??=localStorage.getItem('perfumer.result.'+id);}catch{}
   restorePendingAttachments(id,s.events||[]);
   rememberSelection();
   lastEventSeq=0;
@@ -1511,6 +1619,9 @@ async function loadSession(id){
     if(ev.type==="user"){ if(['zh','en'].includes(ev.language))replyLanguage=ev.language;addUser(ev.text,Array.isArray(ev.attachments)?ev.attachments:[]); lastEventSeq=Math.max(lastEventSeq,ev.seq||0); }
     else { try{ handleEvent(ev); }catch(e){ console.warn("replay:",e); } }
   }
+  const restoreResult=savedResult&&resultStore.records.some(record=>record.id===savedResult)?savedResult:selectedResult?.id;
+  if(restoreResult)selectResult(restoreResult);
+  if(!s.run)closePendingTools('interrupted');
   if(!runActive(s.run)){ stopStream(agentEl); agentEl=null; agentAcc=""; }
   msgs.classList.remove("replay");
   syncSelectedSession();
@@ -1526,44 +1637,52 @@ $("#btnSend").onclick=()=>{ if(runActive())return cancelCurrentRun(); if(interac
   if(attachments.length>20){addStatus(ui('每条消息最多发送 20 个附件，请先移除多余附件。','Send up to 20 attachments per message. Remove extra attachments first.'));return;}
   if(!curSession){ curSession="s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     agentEl=null; agentAcc=""; msgs.innerHTML="";
-    setChatTitle(t); }
+    resultStore=PerfumerResultStore.create(curSession);setChatTitle(ui('新对话','New conversation')); }
   addUser(t,attachments); $("#inp").value=""; return send("/api/chat",{session:curSession,message:t,attachments}); };
 let composing=false;
 $("#inp").addEventListener('compositionstart',()=>{ composing=true; });
 $("#inp").addEventListener('compositionend',()=>{ composing=false; });
 $("#inp").addEventListener("keydown",e=>{ if(e.isComposing||composing||e.keyCode===229||interactionLocked()||runActive()) return; if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); $("#btnSend").click(); }});
 /* ---------- file upload ---------- */
-async function uploadFile(file){
+async function uploadFiles(files){
   if(interactionLocked()){ addStatus(uiLanguage==='zh'?'请等待当前操作完成后再上传结构。':'Please wait for the current operation before uploading a structure.'); return; }
+  files=Array.from(files||[]);if(!files.length)return;
+  if(files.length+pendingAttachments().length>20){addStatus(ui('每条消息最多 20 个附件，请减少文件数量。','Up to 20 attachments per message; select fewer files.'));return;}
   if(!curSession){ curSession="s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-    agentEl=null; agentAcc=""; msgs.innerHTML=""; }
+    resultStore=PerfumerResultStore.create(curSession);agentEl=null; agentAcc=""; msgs.innerHTML=""; }
   const session=curSession, focus=document.activeElement;
   rememberSelection();
   uploading=true; syncInteractionState();
-  let j;
+  let savedUploads=0;
   try {
+  for(const file of files){try{
     const bytes=await file.arrayBuffer();
-    const response=await fetch(`/api/upload?session=${encodeURIComponent(session)}&name=${encodeURIComponent(file.name)}`,
+    const archive=/\.(?:zip|tar|tgz|tar\.gz)$/i.test(file.name);
+    const response=await fetch(`/api/upload?session=${encodeURIComponent(session)}&name=${encodeURIComponent(file.name)}${archive?'&extract=1':''}`,
       {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes});
-    j=await response.json();
+    const j=await response.json();
     if(!response.ok||!j.ok) throw new Error(j.error||response.statusText);
-    queueAttachment(session,{...j,original_name:file.name});
+    savedUploads++;
+    persistedSessions.add(session);if(curSession===session)rememberSelection();
+    if(Array.isArray(j.extracted_files)&&j.extracted_files.length){for(const extracted of j.extracted_files)queueAttachment(session,extracted);addStatus(ui('已保存压缩包：','Saved archive: ')+file.name+' · '+ui(`已解压 ${j.extracted_files.length} 个文件。`,`Extracted ${j.extracted_files.length} files.`));if(pendingAttachments(session).length>20)addStatus(ui('解压后超过 20 个待发送文件，请移除本轮不需要的文件，分批发送。','More than 20 files are pending after extraction. Remove files not needed for this turn and send in batches.'));}
+    else queueAttachment(session,{...j,original_name:file.name});
     // Upload names stay on attachments; conversation titles describe the request.
-
-  } catch(error){if(curSession===session)addStatus(uiError('上传失败，原始错误见结果数据。','Upload failed.',error));return;}
+  }catch(error){if(curSession===session)addStatus(file.name+' · '+uiError('上传失败。','Upload failed.',error));}}
+  }
   finally { uploading=false; syncInteractionState();if(curSession===session&&(document.activeElement===focus||document.activeElement===$('#fileInput')||document.activeElement===document.body))$('#inp').focus(); }
-  await refreshChatlist();
+  if(savedUploads)await refreshChatlist();
 }
+async function uploadFile(file){return uploadFiles([file]);}
 $("#btnAttach").onclick=()=>{ if(!interactionLocked()) $("#fileInput").click(); };
-$("#fileInput").onchange=e=>{ const f=e.target.files[0]; if(f) uploadFile(f); e.target.value=""; };
+$("#fileInput").onchange=e=>{ const files=Array.from(e.target.files); e.target.value="";return uploadFiles(files); };
 const chatcol=$("#chatcol");
 chatcol.addEventListener("dragover",e=>{ e.preventDefault(); chatcol.classList.add("drag"); });
 chatcol.addEventListener("dragleave",()=>chatcol.classList.remove("drag"));
 chatcol.addEventListener("drop",e=>{ e.preventDefault(); chatcol.classList.remove("drag");
-  const f=e.dataTransfer.files[0]; if(f) uploadFile(f); });
+  return uploadFiles(e.dataTransfer.files); });
 
 /* ---------- endpoint config ---------- */
-let currentConfig={context_length:131072,context_mode:'auto',max_output_tokens:2048,auto_compact:true,ui_language:'zh',band_smoothing:true}, lastContext=null;
+let currentConfig={context_length:131072,context_mode:'auto',max_output_tokens:8192,auto_compact:true,ui_language:'zh',band_smoothing:true}, lastContext=null;
 function tokenLabel(value){ return value>=1024?(value/1024).toFixed(value%1024?1:0)+'K':String(value); }
 function updateContext(report){
   lastContext=report;
@@ -1585,7 +1704,7 @@ function updateContext(report){
 }
 function selectSaved(id,value){ const select=$(id); if(select.options&&![...select.options].some(o=>o.value===String(value))) {const option=new Option(Number(value).toLocaleString()+ui(' 词元',' tokens'),value);option.dataset.tokenOption=String(value);select.add(option);} select.value=value; }
 function refreshUILanguage(){
-  document.title=ui('Perfumer — 材料计算工作台','Perfumer — Materials workspace');
+  setChatTitle($('#chatTitle').textContent||ui('新对话','New conversation'));
   document.querySelectorAll('[data-token-option]').forEach(option=>option.textContent=Number(option.dataset.tokenOption).toLocaleString()+ui(' 词元',' tokens'));
   window.PerfumerUI?.apply();updateArchiveLabels();updateContext(lastContext);updateRun(currentRun);
   renderComposerAttachments();
@@ -1609,7 +1728,7 @@ function refreshUILanguage(){
   if(lastRelax)drawRelax(lastRelax);else{$('#relaxchart .pane-empty').textContent=ui('结构弛豫后，受力与能量曲线将在此显示。','Force and energy curves appear here after structure relaxation.');}
   if(lastStruct)updateStructTable(lastStruct);
   if(['Tool outputs land here.','原始工具结果将在此显示。','Raw tool results appear here.'].includes($('#jsonview').textContent))$('#jsonview').textContent=ui('原始工具结果将在此显示。','Raw tool results appear here.');
-  $('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
+  if($('#struct3d #btnResetView'))$('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');if($('#struct3d .tip'))$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
   if(!curSession&&msgs.querySelector('.empty')){renderWelcome();setChatTitle(ui('新对话','New conversation'));}
   window.perfumerMotionLanguageChanged?.();window.perfumerMemoryLanguageChanged?.();
   if(typeof CustomEvent==='function')window.dispatchEvent(new CustomEvent('perfumer:language',{detail:{language:uiLanguage}}));
@@ -1709,7 +1828,7 @@ async function openSettings(section='connection',trigger=document.activeElement)
   if($('#memoryModal').style.display==='flex')$('#memoryClose').click();
   const request=++settingsRequest,isCurrent=()=>request===settingsRequest&&$('#modal').style.display==='flex';
   window.PerfumerDialogs?.remember('modal',trigger);window.PerfumerConnection?.cancelTest();
-  settingsLoading=true;settingsReady=false;$('#cf_error').textContent='';$('#modal').style.display='flex';syncSettingsState();
+  settingsLoading=true;settingsReady=false;$('#cf_error').textContent='';window.PerfumerSettingsTabs?.select(section);$('#modal').style.display='flex';syncSettingsState();
   try{
     if(!await loadConfig(isCurrent)||!isCurrent())return;
     await refreshRuntime(isCurrent);
@@ -1761,9 +1880,12 @@ $("#cfSave").onclick=async()=>{ if(settingsLoading||settingsSaving||!settingsRea
 let storedSession=null; try{storedSession=localStorage.getItem('perfumer.session');}catch{}
 (async()=>{
   if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  const navigation=navigationRevision;
   await loadConfig().catch(()=>addStatus(ui('无法读取模型设置。','Unable to load model settings.')));
+  const saved=await window.PerfumerSelection?.load();if(navigation!==navigationRevision)return;
+  if(saved)storedSession=saved.selectedSession;
   refreshChatlist();
-  newChat();
+  newChat(false);
   if(storedSession) await loadSession(storedSession);
 })();
 </script>
@@ -1774,6 +1896,7 @@ let storedSession=null; try{storedSession=localStorage.getItem('perfumer.session
 <script src="/web/memory.js"></script>
 <script src="/web/motion.js"></script>
 <script src="/web/workspace-layout.js"></script>
+<script src="/web/settings-tabs.js"></script>
 <script src="/web/workspace-ui.js"></script>
 <script src="/web/llm-connection.js"></script>
 </body>

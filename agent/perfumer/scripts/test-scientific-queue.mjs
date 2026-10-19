@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {ScientificBudget} from '../src/scientific-budget.mjs';
+
+const GiB=1024**3;
+const queue=new ScientificBudget({memory:()=>({total:16*GiB,free:12*GiB}),maxQueue:2,maxWaitMs:1000});
+const first=await queue.acquire();
+let secondStarted=false;
+const abort=new AbortController();
+const second=queue.acquire({signal:abort.signal}).then(()=>{secondStarted=true;},e=>e);
+const third=queue.acquire();
+await assert.rejects(queue.acquire(),{code:'RESOURCE_BUDGET'});
+abort.abort();assert.equal((await second).name,'AbortError');assert(!secondStarted);assert.equal(queue.queue.length,1);
+first.release();const last=await third;assert.equal(last.bytes,8*GiB);last.release();last.release();assert(!queue.active);assert.equal(queue.queue.length,0);
+const low=new ScientificBudget({memory:()=>({total:8*GiB,free:2*GiB})});
+await assert.rejects(low.acquire(),{code:'RESOURCE_BUDGET'});assert(!low.active);
+const timed=new ScientificBudget({memory:()=>({total:16*GiB,free:12*GiB}),maxWaitMs:20});
+const hold=await timed.acquire();await assert.rejects(timed.acquire(),{code:'RESOURCE_BUDGET'});hold.release();
+const serial=[];const stress=new ScientificBudget({memory:()=>({total:16*GiB,free:12*GiB}),maxQueue:16});
+let active=0,peak=0;
+await Promise.all(Array.from({length:12},(_,i)=>(async()=>{const lease=await stress.acquire();active++;peak=Math.max(peak,active);serial.push(i);await new Promise(r=>setTimeout(r,3));active--;lease.release();})()));
+assert.equal(peak,1);assert.deepEqual(serial,Array.from({length:12},(_,i)=>i));
+console.log(JSON.stringify({passed:true,fifo_jobs:12,peak_concurrency:peak,cancelled_waiter_never_started:!secondStarted,queue_cap:true,low_memory_rejected:true,wait_timeout:true}));

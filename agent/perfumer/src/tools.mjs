@@ -3,6 +3,7 @@ import { bandModelIdentity } from './material-config.mjs';
 import { atomicMotionSummary } from './motion-summary.mjs';
 import { sessionWorkspace, runTool } from './worker-runner.mjs';
 import { createWorkspaceFileTools } from './workspace-tools.mjs';
+import {bandAnalysisSummary} from './band-summary.mjs';
 export { sessionWorkspace, runTool, SANDBOX_MODE } from './worker-runner.mjs';
 /* ------------------------- pi AgentTool definitions ------------------------- */
 
@@ -113,7 +114,7 @@ return [
       bandModelIdentity().label+": given a crystal structure, predict 12 bands along the stored or " +
       "automatically generated k path (eV). convention: vb = semiconductor training reference, " +
       "fermi = metal E_F training reference. Predicted energies remain on the model scale; " +
-      "the predicted VBM is not forced to zero. Returns gap/metallicity " +
+      "the nominal band edge is not forced to zero. Returns conditional gap and rank-validity " +
       "analysis, per-rank-slot dispersion, and the raw energy table. Slots are energy ranks at each k, not tracked eigenstates. " +
       "A matched material-library input reuses its original structure, full k path, reference convention and known physical conditions. Omit convention and n_kpoints to retain that input. Explicit relaxation requests take precedence. No reference energies are read.",
     parameters: Type.Object({
@@ -135,14 +136,12 @@ return [
       const result = await execute("predict_band_structure", params, onUpdate, _signal);
       const a = result.analysis;
       const text = (result.model_version||bandModelIdentity().label)+': ' +
-        (result.convention === "vb"
-          ? `Predicted gap ${a.band_gap_ev} eV (metallic=${a.is_metallic_by_prediction}).`
-          : `${a.n_bands_crossing_fermi} bands cross E_F (metallic=${a.is_metallic_by_prediction}).`) +
+        bandAnalysisSummary(a,'en') +
         ` Most dispersive energy-rank slot: zero-based index ${a.most_dispersive_band} (position ${a.most_dispersive_band + 1} of 12) ` +
         `(span ${a.band_dispersion_ev[a.most_dispersive_band]} eV). ` +
         (result.n_spin>1?` Most-dispersive spin channel: ${a.most_dispersive_spin}; complete per-spin analysis: ${JSON.stringify(a.spin_channels)}. `:'') +
         `Geometry: ${result.material_library?.reused ? 'input geometry' : result.geometry_source}; ${result.band_engine}. Model version: ${result.model_version}. ` +
-        `Energy reference: ${a.energy_reference}. Slots are energy ranks at each k, not continuous eigenstate identities. ` +
+        `Analysis: ${JSON.stringify(a)}. ` +
         `The full eigenvalue table is returned and rendered by the frontend.`;
       return { content: [{ type: "text", text }], details: result };
     },

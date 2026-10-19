@@ -75,7 +75,8 @@ try{
   assert.equal(preview.data.context.source,'api');assert.equal(fs.readFileSync(configFile,'utf8'),before);
   r=await request('/api/config',{context_mode:'auto'});assert.equal(r.status,200);assert.equal(r.data.context_length,65536);
   r=await request('/api/config',{model:'small-model'});assert.equal(r.status,200);assert.equal(r.data.context_length,32768);
-  assert.equal(r.data.context.input_budget,26624);
+  assert.equal(r.data.context.max_output_tokens,8192);
+  assert.equal(r.data.context.input_budget,32768-8192-4096);
   r=await request('/api/config',{context_mode:'manual',context_length:98304});assert.equal(r.status,200);assert.equal(r.data.context_length,98304);
   assert.equal(r.data.context.effective_context_length,32768);assert.equal(r.data.context.clamped,true);
   r=await request('/api/config',{model:'mock-model'});assert.equal(r.status,200);assert.equal(r.data.context_length,98304);

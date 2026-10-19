@@ -17,6 +17,7 @@ function bundled(root) {
   if(!fs.existsSync(path.join(root,'SCIENCE-BUNDLE.json')))return null;
   const selected={python:path.join(root,'runtime','python','python.exe')};
   for(const file of scienceFiles)selected[file.key]=path.join(root,file.path);
+  for(const file of require('./model-vault.cjs').manifest(root))selected[file.key]=path.join(root,file.path);
   selected.mace_model=selected.relax_model;
   return selected;
 }
@@ -56,6 +57,7 @@ function environment(root, data, settings, managedData=data) {
   if(settings.mace_model)env.PERFUMER_BAND_FEATURE_MODEL=settings.mace_model;
   if(release.contract)env.PERFUMER_BAND_RELEASE=JSON.stringify(release.contract);
   if(relaxRelease.contract)env.PERFUMER_RELAX_RELEASE=JSON.stringify(relaxRelease.contract);
+  if(require('./model-vault.cjs').manifest(root).length)env.PERFUMER_MODEL_KEYRING=require('./model-vault.cjs').keyringPath(managedData);
   // No automatic discovery or launch of Ollama; the LLM endpoint belongs to the user.
   return env;
 }

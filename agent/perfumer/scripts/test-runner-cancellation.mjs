@@ -5,8 +5,9 @@ import path from 'node:path';
 import {spawn,spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
+import {testOutputRoot} from './test-paths.mjs';
 if(process.platform!=='win32') {console.log('SKIP Windows native runTool fixture');process.exit(0);}
-const app=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),validation=path.resolve(app,'../../../Perfumer 1.4.0 Validation/boundaries');
+const app=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),validation=path.join(testOutputRoot,'boundaries');
 fs.mkdirSync(validation,{recursive:true});const root=fs.mkdtempSync(path.join(validation,'runner-cancel-'));
 const source=path.join(root,'Unresponsive.cs'),exe=path.join(root,'Unresponsive.exe');
 fs.writeFileSync(source,`using System;using System.IO;using System.Diagnostics;using System.Threading;using System.Web.Script.Serialization;using System.Collections.Generic;

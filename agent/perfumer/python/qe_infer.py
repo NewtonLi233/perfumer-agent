@@ -75,6 +75,19 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
         kgrid[2] = 1
     if config.get('soc'):
         raise ValueError('SOC requires a separately configured fully relativistic pseudopotential set; current SSSP defaults are scalar relativistic.')
+    from resource_budget import plan_qe
+    from ase.data import atomic_numbers
+    valences = {}
+    for symbol in species:
+        source = Path(config['pseudo_directory']) / metadata[symbol]['filename']
+        with source.open(encoding='utf-8', errors='replace') as stream:
+            header = stream.read(65536)
+        match = re.search(r'z_valence\s*=\s*[\"\x27]([^\"\x27]+)', header, re.I)
+        if match is None:
+            match = re.search(r'([0-9.]+)\s+Z\s+valence', header, re.I)
+        valences[symbol] = float(match.group(1).replace('D', 'E').replace('d', 'e')) if match else atomic_numbers[symbol]
+    resource_plan = plan_qe(structure, ecutwfc, ecutrho, kgrid,
+        sum(valences[s] for s in atoms.get_chemical_symbols()), config['mpi_ranks'])
     system = dict(ecutwfc=ecutwfc, ecutrho=ecutrho, input_dft='PBE', nspin=1,
                   occupations=config['occupations'], smearing=config['smearing'], degauss=config['degauss_ry'])
     if isolated:
@@ -94,6 +107,9 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
     settings = {**config, 'cancel_file_linux': linux_path(cancel_file), 'kgrid': kgrid.tolist(),
                 'ecutwfc_ry': ecutwfc, 'ecutrho_ry': ecutrho, 'pseudopotentials': pseudos,
                 'input_data': input_data, 'isolated_2d': isolated}
+    settings.update(mpi_ranks=resource_plan['mpi_ranks'], resource_usage_plan=resource_plan,
+        memory_budget_bytes=resource_plan['budget_bytes'],
+        per_rank_address_limit_bytes=resource_plan['per_rank_address_limit_bytes'])
     (folder / 'run-settings.json').write_text(json.dumps(settings, indent=2), encoding='utf-8')
     helper = Path(__file__).with_name('run_qe_wsl.py')
     command = (['wsl.exe', '-d', config['wsl_distribution'], '--exec', 'python3', linux_path(helper), linux_path(folder)]
@@ -119,7 +135,7 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
     ionic_converged = bool(re.search(r'bfgs converged in', output, re.I))
     converged = bool(returncode == 0 and runner.get('returncode') == 0 and 'JOB DONE.' in output
                      and ionic_converged
-                     and not runner.get('timed_out') and not runner.get('cancelled') and frames)
+                     and not runner.get('timed_out') and not runner.get('cancelled') and not runner.get('memory_limit_exceeded') and frames)
     trajectory = []
     motion_frames = []
     for index, a in enumerate(frames):
@@ -144,6 +160,7 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
     ionic_match = re.search(r'bfgs converged in\s+\d+\s+scf cycles and\s+(\d+)\s+bfgs steps', output, re.I)
     ionic_steps = int(ionic_match.group(1)) if ionic_match else max(0, len(frames) - 1)
     result = dict(engine='Quantum ESPRESSO pw.x', converged=bool(converged),
+                  resource_usage_plan=resource_plan,
                   geometry_available=bool(frames), geometry_source='qe_output' if frames else 'input_fallback',
                   job_done='JOB DONE.' in output, ionic_converged=ionic_converged,
                   returncode=returncode, runner=runner,

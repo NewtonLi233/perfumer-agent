@@ -23,6 +23,10 @@ exec(compile(ast.Module(body=[node for node in tree.body if isinstance(node, ast
     type_ignores=[]), str(ROOT / 'python/band_infer.py'), 'exec'), scope)
 sys.path.insert(0, str(ROOT / 'python'))
 from result_exports import export_result
+from band_analysis import analyse_bands
+scope['analyse_bands'] = analyse_bands
+scope['plan_structure'] = lambda *args: {'encoder_k_chunk': 32}
+scope['check_cancelled'] = lambda: None
 
 
 def values(n=35):
@@ -45,7 +49,7 @@ class BandSamplePreservationTests(unittest.TestCase):
         def prediction(*args):
             calls.append(True)
             return raw  # Deliberately share storage to detect accidental mutation.
-        scope.update(load_model=lambda device: (None, None, {'args': {'cutoff': 6.0}}),
+        scope.update(load_model=lambda device: (SimpleNamespace(encoder=SimpleNamespace()), None, {'args': {'cutoff': 6.0}}),
             auto_kpath_labelled=lambda *args: (k, labels, x.tolist(), list(breaks)),
             build_record=lambda *args, **kwargs: SimpleNamespace(set_tokens=[0]),
             mace_dim_of=lambda state: 0, use_symm_of=lambda state: False,

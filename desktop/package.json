@@ -32,6 +32,7 @@
     "files": [
       "main.cjs",
       "settings.cjs",
+      "model-vault.cjs",
       "runtime-status.cjs",
       "starter-materials.cjs",
       "qe-installer.cjs",

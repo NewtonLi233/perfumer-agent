@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { builtinModelName } from './model-runtime.mjs';
 import { DATA_ROOT } from './paths.mjs';
-import {DEFAULT_CONTEXT_LENGTH,contextSettings} from './llm-context.mjs';
+import {DEFAULT_CONTEXT_LENGTH,DEFAULT_MAX_OUTPUT_TOKENS,contextSettings} from './llm-context.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const CONFIG_PATH = path.join(DATA_ROOT, "config.json");
@@ -27,7 +27,7 @@ export const DEFAULT_CONFIG = {
   ai_step_mode: "fixed",
   context_length: DEFAULT_CONTEXT_LENGTH,
   context_mode: 'auto',
-  max_output_tokens: 2048,
+  max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS,
   auto_compact: true,
   memory_enabled: true,
   stream_usage: true,

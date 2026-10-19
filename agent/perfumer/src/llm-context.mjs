@@ -2,6 +2,8 @@
 export const DEFAULT_CONTEXT_LENGTH = 131072;
 export const MAX_CONTEXT_LENGTH = 2097152;
 export const CONTEXT_RESERVE = 4096;
+export const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
+export const MAX_OUTPUT_TOKENS = 262144;
 export const CONTEXT_DISCOVERY_TIMEOUT_MS = 4000;
 const tokens=value=>Number.isSafeInteger(value)&&value>0&&value<=100000000?value:null;
 export const contextIdentity=cfg=>JSON.stringify([cfg.provider||'custom',String(cfg.base_url||'').replace(/\/+$/,''),cfg.model||'']);
@@ -25,11 +27,16 @@ export function contextSettings(cfg){
   const saved=cfg.context_limits,limit=saved?.identity===contextIdentity(cfg)&&['api','provider_docs'].includes(saved.source)&&tokens(saved.model_context_limit)?saved:documentedContext(cfg);
   const configured=tokens(cfg.context_length)||DEFAULT_CONTEXT_LENGTH;
   const modelLimit=cfg.builtin?null:tokens(limit?.model_context_limit);
-  const output=Math.min(tokens(cfg.max_output_tokens)||2048,tokens(limit?.model_output_limit)||8192,8192);
+  const requestedOutput=tokens(cfg.max_output_tokens)||DEFAULT_MAX_OUTPUT_TOKENS;
   const effective=Math.min(mode==='auto'?(modelLimit||DEFAULT_CONTEXT_LENGTH):configured,modelLimit||MAX_CONTEXT_LENGTH,MAX_CONTEXT_LENGTH);
+  const contextOutputLimit=Math.max(1,effective-CONTEXT_RESERVE-6144);
+  const output=Math.min(requestedOutput,tokens(limit?.model_output_limit)||MAX_OUTPUT_TOKENS,MAX_OUTPUT_TOKENS,contextOutputLimit);
   return {mode,configured_context_length:configured,effective_context_length:effective,
     model_context_limit:modelLimit,model_output_limit:tokens(limit?.model_output_limit),
-    max_output_tokens:output,reserved_tokens:CONTEXT_RESERVE,input_budget:Math.max(0,effective-output-CONTEXT_RESERVE),
+    max_output_tokens:output,configured_max_output_tokens:requestedOutput,output_clamped:output<requestedOutput,
+    output_limit_source:tokens(limit?.model_output_limit)?limit.source:'not_advertised',
+    application_output_limit:MAX_OUTPUT_TOKENS,context_output_limit:contextOutputLimit,
+    reserved_tokens:CONTEXT_RESERVE,input_budget:Math.max(0,effective-output-CONTEXT_RESERVE),
     source:cfg.builtin?'builtin':limit?.source||'fallback',source_url:limit?.source_url||null,
     cached:!!limit?.cached,
     checked_at:limit?.checked_at||null,metadata_status:cfg.context_limits?.identity===contextIdentity(cfg)?cfg.context_limits.metadata_status||null:null,

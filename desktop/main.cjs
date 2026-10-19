@@ -5,6 +5,7 @@ const {fork,spawn} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {randomBytes} = require('node:crypto');
 const S = require('./settings.cjs');
+const modelVault = require('./model-vault.cjs');
 const {createRuntimeStatus} = require('./runtime-status.cjs');
 const starterMaterials = require('./starter-materials.cjs');
 const {createInstaller: createQEInstaller} = require('./qe-installer.cjs');
@@ -13,9 +14,10 @@ const {createOnboarding}=require('./onboarding.cjs');
 const {createStorage}=require('./profile-storage.cjs');
 const {childBounds}=require('./window-placement.cjs');
 const launchStarted=Date.now();
-app.setName('Perfumer');
-app.setAppUserModelId('org.perfumer.desktop');
-const storage=createStorage({defaultProfile:app.getPath('userData'),appData:app.getPath('appData'),localAppData:process.env.LOCALAPPDATA,isPackaged:app.isPackaged,override:process.env.PERFUMER_DESKTOP_DATA_DIR,testBootstrap:!app.isPackaged?process.env.PERFUMER_DESKTOP_TEST_BOOTSTRAP_DIR:undefined,developmentRoot:path.join(__dirname,'test-results','development-storage'),installDir:app.isPackaged?path.dirname(process.execPath):path.resolve(__dirname,'..'),onProgress:broadcastStorage});
+const isCandidate=require('./package.json').perfumerCandidate===true;
+app.setName(isCandidate?'Perfumer Candidate':'Perfumer');
+app.setAppUserModelId(isCandidate?'org.perfumer.desktop.candidate':'org.perfumer.desktop');
+const storage=createStorage({defaultProfile:app.getPath('userData'),appData:app.getPath('appData'),localAppData:process.env.LOCALAPPDATA,isPackaged:app.isPackaged,override:process.env.PERFUMER_DESKTOP_DATA_DIR||(isCandidate?path.join(app.getPath('appData'),'Perfumer Candidate'):undefined),testBootstrap:!app.isPackaged?process.env.PERFUMER_DESKTOP_TEST_BOOTSTRAP_DIR:undefined,developmentRoot:path.join(__dirname,'test-results','development-storage'),installDir:app.isPackaged?path.dirname(process.execPath):path.resolve(__dirname,'..'),onProgress:broadcastStorage});
 const {profile,data,managedDataDir}=storage;
 app.setPath('userData',profile);app.setPath('sessionData',storage.cache);
 fs.mkdirSync(data,{recursive:true});
@@ -173,16 +175,22 @@ ipcMain.on('chrome:menu',(event,selection)=>{
   const width=win.getContentBounds().width;
   Menu.getApplicationMenu()?.items[index]?.submenu?.popup({window:win,x:Math.max(0,Math.min(width-1,Math.round(selection.x))),y:44});
 });
-function status(){
+async function status(){
   const saved=S.read(settingsFile), config=Object.fromEntries(Object.entries(saved).filter(([key])=>Object.hasOwn(S.optionalFields,key))), checks={};
   for(const key of Object.keys(S.optionalFields))checks[key]=!config[key]?'notConfigured':fs.existsSync(config[key])?'selected':'fileMissing';
   const included=S.bundled(root);
   const runtime=runtimeStatus.snapshot();
-  const models=S.scienceFiles.filter(file=>file.key!=='mace_norm').map(file=>({name:file.name,status:included&&fs.existsSync(included[file.key])&&fs.statSync(included[file.key]).size===file.size?'included':'missing'}));
+  const protectedModels=modelVault.manifest(root);
+  const models=S.scienceFiles.filter(file=>file.key!=='mace_norm').map(file=>({name:file.name,status:included&&fs.existsSync(included[file.key])&&fs.statSync(included[file.key]).size===(protectedModels.find(item=>item.key===file.key)?.size||file.size)?'included':'missing'}));
   let chat={configured:false,context:131072,mode:'auto'};try{const c=JSON.parse(fs.readFileSync(configFile,'utf8'));chat={configured:!!c.builtin||!!(c.base_url&&c.model&&!c.model.startsWith('REPLACE_WITH_')),context:c.context_length,mode:c.context_mode};}catch{}
-  return {language,onboarding:{...onboarding.read(),visible:setupGuide},chat,config,checks,fields:S.optionalFields,profile,data,storage:storage.info(),runtime:runtime.message,runtimeState:runtime.state,models,qe:qeStatus(),materials:starterMaterials.status(),updates:updates().status(),relaxUpdates:relaxUpdates().status()};
+  return {language,onboarding:{...onboarding.read(),visible:setupGuide},chat,config,checks,fields:S.optionalFields,profile,data,storage:storage.info(),runtime:runtime.message,runtimeState:runtime.state,models,modelProtection:await modelVault.status(root,managedDataDir,{python:included?.python,run:dependencyRun}),qe:qeStatus(),materials:starterMaterials.status(),updates:updates().status(),relaxUpdates:relaxUpdates().status()};
 }
 setupHandler('status',status);
+setupHandler('import-model-key',async()=>{
+  const selection=await dialog.showOpenDialog(setupWindow,{properties:['openFile'],filters:[{name:'Offline model key',extensions:['json']}]});
+  if(selection.canceled||!selection.filePaths?.[0])return {cancelled:true};
+  return modelVault.importKey({root,data:managedDataDir,input:selection.filePaths[0],python:S.bundled(root)?.python,run:dependencyRun});
+});
 setupHandler('runtime-check',()=>runtimeStatus.check());
 setupHandler('materials-download',()=>shell.openExternal(starterMaterials.downloadURL()));
 setupHandler('qe-status',()=>qeStatus());
@@ -206,14 +214,9 @@ setupHandler('save',async config=>{
   try{S.save(settingsFile,config);}catch(error){log(error.message);return Promise.reject(Object.assign(Error(t('pathInvalid')),{code:'INVALID_PATH'}));}return t('saved');
 });
 setupHandler('verify',async()=>{
-  const included=S.bundled(root), {createHash}=require('node:crypto');
+  const included=S.bundled(root);
   if(!included)throw Error('The scientific bundle is missing. Reinstall the complete desktop package.');
-  const result=[];
-  for(const file of S.scienceFiles){
-    const hash=createHash('sha256');for await(const chunk of fs.createReadStream(included[file.key]))hash.update(chunk);
-    result.push({name:file.name,status:hash.digest('hex')===file.sha256?'verified':'hashMismatch'});
-  }
-  return result;
+  return modelVault.verifyAssets({root,data:managedDataDir,python:included.python,run:dependencyRun,files:S.scienceFiles,included});
 });
 const helpLinks={git:'https://git-scm.com/download/win',qe:'https://learn.microsoft.com/en-us/windows/wsl/install'};
 setupHandler('link',key=>{if(!Object.hasOwn(helpLinks,key))throw Error('Unknown link');return shell.openExternal(helpLinks[key]);});
@@ -335,7 +338,11 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
       webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
     secure(mainWindow,allowedMainURL);
     mainWindow.on('close',event=>{if(!exiting){event.preventDefault();void quit();}});
-    mainWindow.webContents.on('page-title-updated',event=>{event.preventDefault();mainWindow.setTitle('Perfumer');});
+    mainWindow.webContents.on('page-title-updated',(event,title)=>{
+      event.preventDefault();
+      const current=mainWindow.webContents.getURL();
+      mainWindow.setTitle(origin&&current.startsWith(origin+'/')?String(title||'Perfumer').replace(/[\x00-\x1f]/g,' ').slice(0,240):'Perfumer');
+    });
     if(!fs.existsSync(configFile))language=app.getLocale().toLowerCase().startsWith('zh')?'zh':'en';
     buildMenu();
     fs.watchFile(configFile,{interval:500,persistent:false},()=>{try{const value=JSON.parse(fs.readFileSync(configFile,'utf8')).ui_language;if(['en','zh'].includes(value)&&value!==language)broadcastLanguage(value);}catch{}});

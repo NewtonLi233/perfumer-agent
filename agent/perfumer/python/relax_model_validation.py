@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import re
 import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def validate_relax_model(path, expected_sha256):
@@ -20,14 +21,13 @@ def validate_relax_model(path, expected_sha256):
     if not isinstance(expected_sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', expected_sha256):
         raise ValueError('A valid expected SHA256 is required')
     path = Path(path).resolve(strict=True)
-    actual = hashlib.sha256(path.read_bytes()).hexdigest()
-    if actual != expected_sha256:
-        raise ValueError('Relax model SHA256 mismatch')
+    from model_crypto import verified_asset, mace_calculator
+    actual = verified_asset(path, expected_sha256, 'Relax model')['sha256']
     from ase import Atoms
     from mace.calculators import MACECalculator
     atoms = Atoms('Si2', scaled_positions=[[0, 0, 0], [.25, .25, .25]],
         cell=[[0, 2.71545, 2.71545], [2.71545, 0, 2.71545], [2.71545, 2.71545, 0]], pbc=True)
-    calc = MACECalculator(model_paths=str(path), device='cpu', default_dtype='float64')
+    calc = mace_calculator(path, expected_sha256, device='cpu', default_dtype='float64')
     supported = sorted(int(z) for z in getattr(getattr(calc, 'z_table', None), 'zs', []))
     if 14 not in supported:
         raise ValueError('Relax model must support the Si compatibility probe')

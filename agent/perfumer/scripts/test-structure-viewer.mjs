@@ -5,11 +5,12 @@ import vm from 'node:vm';
 const html=fs.readFileSync(new URL('../web/index.html',import.meta.url),'utf8');
 const source=html.slice(html.indexOf('function xyzString('),html.indexOf('function updateStructTable('));
 const controls=new Map(),viewers=[];
-const host={innerHTML:'',querySelector(selector){if(!controls.has(selector))controls.set(selector,{});return controls.get(selector);}};
+const handlers=new Map();
+const host={innerHTML:'',addEventListener(name,handler){handlers.set(name,handler);},removeEventListener(name){handlers.delete(name);},querySelector(selector){if(!controls.has(selector))controls.set(selector,{remove(){}});return controls.get(selector);}};
 const Jmol={Si:0xf0c8a0,Ge:0x668f8f};
 const mol={elementColors:{Jmol},createViewer(element,config){
   const viewer={element,config,lines:[],models:[],zooms:[],renders:0,
-    setViewStyle(style){this.viewStyle=style;},addModel(xyz,format){this.models.push({xyz,format});},
+    clear(){this.models=[];this.lines=[];},setViewStyle(style){this.viewStyle=style;},addModel(xyz,format){this.models.push({xyz,format});},
     setStyle(selection,style){this.style=style;},addLine(spec){this.lines.push(spec);},zoomTo(){this.fit=true;},
     zoom(scale){this.zooms.push(scale);},render(){this.renders++;}};
   viewers.push(viewer);return viewer;
@@ -36,5 +37,7 @@ assert.equal(degree.size,8);assert([...degree.values()].every(value=>value===3))
 assert(degree.has(JSON.stringify({x:2.75,y:5,z:7.25})),'Oblique cell opposite corner uses full lattice vectors');
 assert.equal(JSON.stringify(st),before,'Rendering must preserve saved scientific data');
 assert.equal(controls.get('#btnResetView').textContent,'Reset view');
-controls.get('#btnResetView').onclick();assert.equal(viewers.length,2);assert.equal(viewers[1].zooms[0],1.4);
+controls.get('#btnResetView').onclick();assert.equal(viewers.length,1,'Reset reuses the existing viewer and resize observers');assert.equal(viewers[0].zooms.at(-1),1.4);
+handlers.get('wheel')({deltaY:-100,deltaMode:0,preventDefault(){},stopImmediatePropagation(){}});assert(viewers[0].zooms.at(-1)>1,'Wheel up zooms in');
+handlers.get('wheel')({deltaY:100,deltaMode:0,preventDefault(){},stopImmediatePropagation(){}});assert(viewers[0].zooms.at(-1)<1,'Wheel down zooms out');
 console.log('PASS opaque-white viewer, element palette, atom/bond scales, exact oblique cell edges, unchanged input and reset behavior.');

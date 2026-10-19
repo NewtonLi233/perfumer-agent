@@ -8,7 +8,7 @@
   "ai_step_mode": "fixed",
   "context_length": 131072,
   "context_mode": "auto",
-  "max_output_tokens": 2048,
+  "max_output_tokens": 8192,
   "auto_compact": true,
   "memory_enabled": true,
   "stream_usage": true,

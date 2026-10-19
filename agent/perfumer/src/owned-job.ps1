@@ -29,13 +29,14 @@ public static class PerfumerOwnedJob {
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
   static void Check(bool ok) { if(!ok) throw new Win32Exception(Marshal.GetLastWin32Error()); }
   static IntPtr CopyStd(int kind) { IntPtr copy; Check(DuplicateHandle(GetCurrentProcess(),GetStdHandle(kind),GetCurrentProcess(),out copy,0,true,2)); return copy; }
-  public static int Run(string command,string cwd,int ownerPid) {
+  public static int Run(string command,string cwd,int ownerPid,ulong memoryLimitBytes) {
     IntPtr job=IntPtr.Zero, attrs=IntPtr.Zero, jobs=IntPtr.Zero, owner=IntPtr.Zero;
     PI pi=new PI(); SIX si=new SIX();
     try {
       owner=OpenProcess(0x100000,false,ownerPid); Check(owner!=IntPtr.Zero);
       job=CreateJobObject(IntPtr.Zero,null); Check(job!=IntPtr.Zero);
       LIMIT limit=new LIMIT(); limit.basic.flags=0x2000; // KILL_ON_JOB_CLOSE; no breakaway
+      if(memoryLimitBytes>0) { limit.basic.flags|=0x200; limit.jobMemory=new UIntPtr(memoryLimitBytes); } // total committed bytes of the owned tree
       Check(SetInformationJobObject(job,9,ref limit,Marshal.SizeOf(typeof(LIMIT))));
       IntPtr size=IntPtr.Zero; InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref size);
       attrs=Marshal.AllocHGlobal(size); Check(InitializeProcThreadAttributeList(attrs,1,0,ref size));
@@ -58,4 +59,4 @@ public static class PerfumerOwnedJob {
 }
 '@
 $launch = Get-Content -Raw -LiteralPath $LaunchFile -Encoding UTF8 | ConvertFrom-Json
-exit [PerfumerOwnedJob]::Run([string]$launch.command, [string]$launch.cwd, [int]$launch.ownerPid)
+exit [PerfumerOwnedJob]::Run([string]$launch.command, [string]$launch.cwd, [int]$launch.ownerPid, [UInt64]$launch.memoryLimitBytes)

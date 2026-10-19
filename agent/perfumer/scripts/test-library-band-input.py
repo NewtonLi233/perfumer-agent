@@ -64,7 +64,8 @@ for record_id in (61860, 56093, 58555):
     assert result['calculation_parameters']['unknown_categorical_conditions'] == [name for name, token in zip(bi.CATEGORICAL_ORDER, record.set_tokens) if not token]
     if n_spin == 2:
         assert len(result['analysis_by_spin']) == 2
-        assert result['analysis']['band_gap_ev'] == round(max(0., float(expected[:, :, 6].min()-expected[:, :, 5].max())), 4)
+        assert result['analysis']['nominal_indirect_gap_ev'] == float(expected[:, :, 6:].min()-expected[:, :, :6].max())
+        assert result['analysis']['is_metallic_by_prediction'] is None
     shifted = copy.deepcopy(xin)
     permutation = np.arange(len(z['species']))[::-1]
     inverse = np.argsort(permutation)

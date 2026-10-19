@@ -1,5 +1,15 @@
 const element=id=>document.getElementById(id),pending=new Set();
 let language='en',state={},lastQE={},lastUpdate={},lastRelaxUpdate={},lastStorage={},qeTimer,updateTimer,relaxUpdateTimer,guide=false,step=1,lastMessage=null,verification=null;
+let setupCategory='models',modelKeyMessage=null;
+const setupCategories={models:{labels:['模型与运行','Models and runtime'],sections:['science-section','qe-section','materials-section']},connection:{labels:['模型接入与搜索','Connection and search'],sections:['connection-section','web-section']},updates:{labels:['模型更新','Model updates'],sections:['updates-section','relax-updates-section']},data:{labels:['个人数据','Personal data'],sections:['data-section']},advanced:{labels:['高级','Advanced'],sections:['advanced-section']}};
+function paintSetupTabs(){
+  const nav=element('setup-tabs');nav.hidden=guide;nav.setAttribute('aria-label',language==='zh'?'设置分类':'Settings categories');nav.replaceChildren();
+  for(const [id,category] of Object.entries(setupCategories)){const button=document.createElement('button');button.type='button';button.id='setup-tab-'+id;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(id===setupCategory));button.tabIndex=id===setupCategory?0:-1;button.textContent=category.labels[language==='zh'?0:1];button.onclick=()=>{setupCategory=id;paintGuide();document.getElementById(button.id).focus({preventScroll:true});};nav.append(button);}
+  if(!guide)for(const [id,category] of Object.entries(setupCategories))for(const section of category.sections){element(section).hidden=id!==setupCategory;element(section).setAttribute('aria-labelledby','setup-tab-'+id);}
+}
+element('setup-tabs').addEventListener('keydown',event=>{const tabs=[...element('setup-tabs').children],index=tabs.indexOf(document.activeElement);let next;if(event.key==='ArrowRight')next=tabs[(index+1)%tabs.length];if(event.key==='ArrowLeft')next=tabs[(index+tabs.length-1)%tabs.length];if(event.key==='Home')next=tabs[0];if(event.key==='End')next=tabs.at(-1);if(next){event.preventDefault();next.click();}});
+function paintModelKey(){element('model-key-controls').hidden=!state.modelProtection?.enabled;element('model-key-import').textContent=language==='zh'?'导入离线模型密钥':'Import offline model key';const label=modelKeyMessage||(state.modelProtection?.ready?'ready':'missing');element('model-key-status').textContent=({ready:['离线模型密钥已就绪。','The offline model key is ready.'],missing:['请导入本机使用的离线模型密钥。','Import the offline key for this computer.'],failed:['密钥导入失败，请检查所选文件。','Key import failed. Check the selected file.']})[label]?.[language==='zh'?0:1]||'';}
+element('model-key-import').onclick=()=>action('model-key-import',async()=>{try{const result=await window.setup.importModelKey();if(result?.cancelled)return;if(!result?.ok)throw new Error('Key import failed');state.modelProtection={...state.modelProtection,ready:true};modelKeyMessage='ready';}catch{modelKeyMessage='failed';}paintModelKey();});
 const t=(key,values)=>PerfumerI18n.t(key,language,values);
 function message(key){lastMessage=key;element('output').hidden=!key;element('output').textContent=key?t(key):'';}
 function paintLanguage(){
@@ -15,6 +25,7 @@ function paintLanguage(){
   element('chat-status').textContent=t(state.chat?.configured?'chatReady':'chatMissing');
   element('materials-status').textContent=t(state.materials?.available?'materialsAvailable':'materialsUnavailable');
   if(verification)paintVerification();
+  paintModelKey();
 }
 async function action(id,fn){
   if(pending.has(id))return;
@@ -83,6 +94,7 @@ function paintGuide(){
   for(let n=1;n<=3;n++){element('step-'+n).setAttribute('aria-current',n===step?'step':'false');}
   element('guide-previous').hidden=step===1;element('guide-next').hidden=step===3;element('guide-finish').hidden=step!==3;
   element('guide-status').textContent=state.onboarding?.status==='completed'?t('completed'):state.onboarding?.status==='deferred'?t('deferred'):'';
+  paintSetupTabs();
 }
 function paintStorage(value){
   lastStorage=value||{};const s=lastStorage,m=s.migration||{},busy=['stopping','copying','activating','restarting'].includes(m.phase);
@@ -134,7 +146,7 @@ element('relax-update-select').onclick=()=>action('relax-update-select',async()=
 element('storage-choose').onclick=()=>action('storage-choose',async()=>paintStorage(await window.setup.chooseStorage()));
 element('storage-migrate').onclick=()=>action('storage-migrate',async()=>paintStorage(await window.setup.migrateStorage()));
 window.perfumerDesktop.onDataFolder(paintStorage);
-window.setup.onStorageOpen(()=>{element('data-section').hidden=false;element('data-section').scrollIntoView({block:'start'});});
+window.setup.onStorageOpen(()=>{setupCategory='data';paintGuide();element('data-section').scrollIntoView({block:'start'});});
 window.perfumerDesktop.onLanguage(s=>{language=s.language;paintLanguage();});
 window.setup.onMode(s=>{guide=s.onboarding;loadStatus().catch(()=>message('operationFailed'));});
 window.addEventListener('focus',()=>{window.setup.status().then(s=>{state.chat=s.chat;element('chat-status').textContent=t(s.chat.configured?'chatReady':'chatMissing');}).catch(()=>{});});

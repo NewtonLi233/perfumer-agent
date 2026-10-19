@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import {fileURLToPath} from 'node:url';
-const validation=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../../../Perfumer 1.4.0 Validation/boundaries');
+const validation=path.resolve(process.env.PERFUMER_REPAIR_TEST_ROOT||path.join(os.tmpdir(),'perfumer-validation'),'boundaries');
 fs.mkdirSync(validation,{recursive:true});
 process.env.PERFUMER_DATA_DIR=fs.mkdtempSync(path.join(validation,'session-isolation-'));
 const {createMaterialTools,sessionWorkspace,structureIntent}=await import('../src/tools.mjs');

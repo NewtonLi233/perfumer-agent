@@ -175,5 +175,16 @@
     return {labels,rows:occupied.length,height:occupied.length*lineHeight};
   }
 
-  root.PerfumerBandDisplay = Object.freeze({compute,layoutLabels});
+  // Audit historical arrays as well as v2 responses without altering saved samples.
+  function assess(res){
+    const channels=res.raw_eigenvalues_ev||res.eigenvalues_ev;
+    if(!Array.isArray(channels)||!channels.length||!channels.every(rows=>validMatrix(rows)&&rows[0].length===12))return {status:'unavailable'};
+    let violations=0,vbm=-Infinity,cbm=Infinity,crossings=0;
+    for(const rows of channels){
+      for(const row of rows){for(let band=0;band<11;band++)if(row[band]>row[band+1]+1e-6)violations++;for(let band=0;band<6;band++)vbm=Math.max(vbm,row[band]);for(let band=6;band<12;band++)cbm=Math.min(cbm,row[band]);}
+      for(let band=0;band<12;band++)if(rows.some(row=>row[band]<=0)&&rows.some(row=>row[band]>=0))crossings++;
+    }
+    return {status:violations?'rank_inconsistent':'conditional',violations,nominalGap:cbm-vbm,crossings,reference:'model_reference_zero'};
+  }
+  root.PerfumerBandDisplay = Object.freeze({compute,layoutLabels,assess});
 })(typeof window === 'undefined' ? globalThis : window);

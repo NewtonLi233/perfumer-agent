@@ -34,7 +34,7 @@
     contextMode:['上下文模式','Context mode'],contextAuto:['自动 — 检测模型容量','Automatic — detect model capacity'],contextManual:['手动预算','Manual budget'],
     contextHelp:['输入与输出共用此预算，并预留 4,096 词元安全空间。自动模式在接入时检测；未提供容量时回退到 128K，需自行核实。下一轮生效。','Input and output share this budget, with a 4,096-token safety reserve. Auto detects capacity on connection; when unavailable, the 128K fallback needs your verification. Applies from the next turn.'],
     output:['单次回答上限','Response limit'],
-    defaultOutput:['2,048（默认）','2,048 (default)'],largeOutput:['8,192（需更大上下文）','8,192 (requires a larger context)'],
+    defaultOutput:['8,192（默认）','8,192 (default)'],largeOutput:['更大输出需要足够上下文','Larger output requires sufficient context'],
     compact:['自动整理较早对话','Automatically condense earlier turns'],
     persistentMemory:['使用会话记忆','Use conversation memory'],
     steps:['Perfumer relax model v1.0 步数（1–500）','Perfumer relax model v1.0 steps (1–500)'],
@@ -60,6 +60,8 @@
     document.querySelectorAll('.dialog-close').forEach(node=>{node.title=pick('关闭','Close');node.setAttribute('aria-label',node.title);});
     document.querySelector('#bandSpin')?.setAttribute('aria-label',pick('自旋通道','Spin channel'));
     window.PerfumerWorkspace?.refreshLabels();
+    window.PerfumerSettingsTabs?.refresh();
+    if(typeof refreshResultPicker==='function')refreshResultPicker();
     if(typeof refreshGoogleKeyStatus==='function')refreshGoogleKeyStatus();
   }
   function brandText(value,language=uiLanguage){
@@ -87,17 +89,19 @@
     if(/Preparing real QE|正在准备真实 QE/.test(original))return pick('Perfumer relax model v1.0 已收敛，正在准备 Quantum ESPRESSO。','Perfumer relax model v1.0 converged; preparing Quantum ESPRESSO.');
     if(/Waiting for local QE|等待本地 QE/.test(original))return pick('正在等待本地 Quantum ESPRESSO 计算资源。','Waiting for local Quantum ESPRESSO resources.');
     if(/pw\.x started|pw\.x 已启动/.test(original))return pick('Quantum ESPRESSO 已启动，正在执行真实弛豫。','Quantum ESPRESSO started; running real relaxation.');
-    if(/^[\s\S]*[\u4e00-\u9fff]/.test(original))return uiLanguage==='zh'?brandText(original):'Calculation in progress.';
-    return uiLanguage==='en'?brandText(original):'计算正在进行。';
+    if(/retry|重试|retrying/i.test(original))return pick('连接暂时不可用，正在重试。','The connection is temporarily unavailable; retrying.');
+    return pick('任务正在执行。','Task in progress.');
   }
   function toolSummary(event){
+    if(event.status==='cancelled')return pick('已取消。','Cancelled.');
+    if(event.status==='interrupted')return pick('已中断；未获得完整结果。','Interrupted; no complete result.');
     if(event.isError)return pick('执行失败；展开查看记录。','Failed; expand to view the record.');
     const r=event.result||{},number=value=>Number.isFinite(value)?Number(value.toPrecision(6)):pick('未获得','unavailable');
     if(event.name==='generate_material_candidates')return pick(`已生成 ${r.candidates?.length??r.count??0} 个假设候选；未验证稳定性或可合成性。`,`Generated ${r.candidates?.length??r.count??0} hypothetical candidates; stability and synthesizability are unverified.`);
     if(event.name==='screen_material_candidates')return pick('候选能带比较已完成；这是模型预测，结果见记录。','Candidate band comparison completed; these are model predictions. See the record.');
     if(event.name==='search_material_library')return pick(`找到 ${r.total??0} 条候选输入。`,`Found ${r.total??0} candidate inputs.`);
     if(event.name==='load_material_library_structure')return pick('结构已载入当前会话。','Structure loaded into this conversation.');
-    if(event.name==='web_search')return pick(`找到 ${r.results?.length??0} 条网页来源。`,`Found ${r.results?.length??0} web sources.`);
+    if(event.name==='web_search')return pick(`找到 ${(r.details||r).results?.length??0} 条网页来源。`,`Found ${(r.details||r).results?.length??0} web sources.`);
     if(event.name==='fetch_web_page')return pick('已读取网页，来源见详情。','Web page read; source is in the details.');
     const relaxLabel=brandText(r.model?.model_version||r.phases?.[0]?.name||'Perfumer relax model v1.0');
     if(['relax_structure','continue_relax'].includes(event.name))return pick(
@@ -105,9 +109,11 @@
       `${relaxLabel}: ${r.phases?.[0]?.steps??0} steps; Quantum ESPRESSO ${r.qe&&r.converged?'converged':'convergence unverified'}; maximum force ${number(r.fmax_final_ev_per_A)} eV/Å.`);
     if(event.name==='predict_band_structure'){
       const model=brandText(r.model_version||r.model_provenance?.model_version||r.provenance?.model_version||'Perfumer-band model');
+      const assessment=window.PerfumerBandDisplay?.assess(r);
+      if(assessment?.status==='rank_inconsistent'||r.analysis?.validity?.status==='rank_inconsistent')return pick(`${model}：带序存在冲突，无法确定带隙或金属性。`,`${model}: band ordering is inconsistent; gap and metallicity are indeterminate.`);
       return r.convention==='fermi'?
-        pick(`${model}：${number(r.analysis?.n_bands_crossing_fermi)} 条能带穿过费米能级。`,`${model}: ${number(r.analysis?.n_bands_crossing_fermi)} bands cross the Fermi level.`):
-        pick(`${model}：预测带隙 ${number(r.analysis?.band_gap_ev)} eV。`,`${model}: predicted gap ${number(r.analysis?.band_gap_ev)} eV.`);
+        pick(`${model}：${number(assessment?.crossings)} 条曲线穿过模型参考零点；金属性未验证。`,`${model}: ${number(assessment?.crossings)} channels cross the model reference zero; metallicity is unverified.`):
+        pick(`${model}：名义带组间隔 ${number(assessment?.nominalGap)} eV；这是模型条件预测。`,`${model}: nominal band-group separation ${number(assessment?.nominalGap)} eV; a conditional model prediction.`);
     }
     if(event.name==='inspect_structure')return pick(`${r.formula||''}：${r.n_atoms??'?'} 个原子；${r.layer_count??'?'} 层。`,`${r.formula||''}: ${r.n_atoms??'?'} atoms; ${r.layer_count??'?'} layers.`);
     if(event.name==='prepare_structure')return pick(`单层制备：${r.preparation?.source_atoms??'?'} → ${r.preparation?.result_atoms??'?'} 个原子。`,`Monolayer prepared: ${r.preparation?.source_atoms??'?'} → ${r.preparation?.result_atoms??'?'} atoms.`);

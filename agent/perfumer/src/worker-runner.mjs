@@ -6,6 +6,7 @@ import {WORKSPACES_ROOT} from './paths.mjs';
 import {materialEnvironment} from './material-config.mjs';
 import {attachDownloadUrls} from './downloads.mjs';
 import {runOwnedProcess} from './owned-process.mjs';
+import {scientificBudget} from './scientific-budget.mjs';
 import {assertUnlinkedPath,assertWorkspaceTreeUnlinked,snapshotStructureInput,readWorkspaceFile,writeWorkspaceFile,belowWorkspace} from './workspace-boundary.mjs';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -43,6 +44,13 @@ const parameters={
 
 /** Only trusted scientific code runs out of process. Model file access is checked in process. */
 export async function runTool(session,tool,params={},onProgress,signal) {
+  const heavy=['relax_structure','predict_band_structure','generate_material_candidates'].includes(tool);
+  const lease=await scientificBudget.acquire({signal,onProgress,minBytes:(heavy?3*1024:128)*1024**2});
+  try {return await runAdmittedTool(session,tool,params,onProgress,signal,lease.bytes);}
+  finally {lease.release();}
+}
+
+async function runAdmittedTool(session,tool,params={},onProgress,signal,memoryLimitBytes) {
   signal?.throwIfAborted();
   if(!Object.hasOwn(parameters,tool)||!params||typeof params!=='object'||Array.isArray(params)
     ||Object.keys(params).some(key=>!parameters[tool].includes(key))) throw Object.assign(new Error('Unsupported scientific tool or parameters.'),{code:'WORKSPACE_BOUNDARY'});
@@ -56,12 +64,13 @@ export async function runTool(session,tool,params={},onProgress,signal) {
   writeWorkspaceFile(ws,relative(jobPath),JSON.stringify({tool,session,workspace:ws,params:safeParams,resultPath,cancelPath}),{internalAccess:true,exclusive:true,maxBytes:20*1024*1024});
   let err='',stdoutBuffer='';
   const {code}=await runOwnedProcess(resolveScientificExecutable(),[path.join(ROOT,'python','worker.py'),jobPath],{
-    cwd:ws,signal,
+    cwd:ws,signal,memoryLimitBytes,
     env:{...materialEnvironment(),PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,
       TEMP:process.env.TEMP,TMP:process.env.TMP,USERPROFILE:process.env.USERPROFILE,
       PERFUMER_QE_CONFIG:process.env.PERFUMER_QE_CONFIG,PYTHONDONTWRITEBYTECODE:process.env.PYTHONDONTWRITEBYTECODE,
+      PERFUMER_WORKER_MEMORY_BYTES:String(memoryLimitBytes),PERFUMER_MODEL_KEYRING:process.env.PERFUMER_MODEL_KEYRING,
       PYTHONUTF8:'1',MPLCONFIGDIR:path.join(ws,'.matplotlib'),TORCH_HOME:path.join(ws,'.torch'),
-      OMP_NUM_THREADS:'8',MKL_NUM_THREADS:'8',OPENBLAS_NUM_THREADS:'8',PYTHONWARNINGS:'ignore'},
+      OMP_NUM_THREADS:'4',MKL_NUM_THREADS:'4',OPENBLAS_NUM_THREADS:'4',PYTHONWARNINGS:'ignore'},
     onStop:()=>writeWorkspaceFile(ws,relative(cancelPath),'cancel',{internalAccess:true}),
     onStdout:chunk=>{
       stdoutBuffer+=chunk.toString();let end;
@@ -74,7 +83,7 @@ export async function runTool(session,tool,params={},onProgress,signal) {
     onStderr:chunk=>{err=(err+chunk.toString()).slice(-20000);},
   });
   signal?.throwIfAborted();
-  if(code!==0) throw new Error(`worker exit ${code}: ${err.slice(-600)||'no stderr'}`);
+  if(code!==0) throw Object.assign(new Error(`worker exit ${code}: ${err.slice(-600)||'The owned calculation stopped, possibly at its memory limit. Reduce the structure or free memory before retrying.'}`),{code:err.includes('RESOURCE_BUDGET')?'RESOURCE_BUDGET':'SCIENTIFIC_WORKER_FAILED'});
   let result;
   try {result=JSON.parse(readWorkspaceFile(ws,relative(resultPath),{internalAccess:true,maxBytes:32*1024*1024}).toString('utf8'));}
   catch(error) {throw new Error(`bad worker result: ${error.message}`);}

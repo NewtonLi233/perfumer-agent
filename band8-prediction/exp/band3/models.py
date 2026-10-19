@@ -278,9 +278,11 @@ class BlochGraphEncoder(nn.Module):
             kl_cat = mx = None
 
         def _messages(k_cols: torch.Tensor, re: torch.Tensor, im: torch.Tensor):
+            from bounded_geometry import check_cancelled
             phase = 2 * np.pi * (v["edge_shift"][:, None, :] * k_cols[v["edge_batch"]]).sum(-1)
             cos, sin = torch.cos(phase), torch.sin(phase)
             for layer in self.layers:
+                check_cancelled()
                 if self.grad_checkpoint and self.training and re.requires_grad:
                     re, im = checkpoint(layer, re, im, v["edge_src"], v["edge_dst"],
                                         gate_in, cos, sin, nat, use_reentrant=False)

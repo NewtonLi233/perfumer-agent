@@ -9,7 +9,7 @@ const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
 const app=scripts.find(match=>! /\bsrc\s*=/i.test(match[1])&&/^\s*const \$=/.test(match[2]))?.[2];
 const module=fs.readFileSync(new URL('../web/motion.js',import.meta.url),'utf8');
 assert(app);new vm.Script(app);new vm.Script(module);
-const toolHandler=app.slice(app.indexOf('function handleToolResult('),app.indexOf('/* ---------- event stream handling'));
+const toolHandler=app.slice(app.indexOf('function resultStatus('),app.indexOf('/* ---------- event stream handling'));
 const clearArtifacts=app.slice(app.indexOf('function clearArtifacts('),app.indexOf('function newChat('));
 const plain=value=>JSON.parse(JSON.stringify(value));
 
@@ -23,7 +23,7 @@ function harness({language='zh',visible=true,initial}={}){
       get textContent(){return content;},set textContent(value){content=String(value);this.children=[];},
       get innerHTML(){return content;},set innerHTML(value){content=String(value);this.children=[];},
       appendChild(child){this.children.push(child);return child;},replaceChildren(...children){this.children=children;content='';},
-      setAttribute(key,value){this.attributes[key]=value;},querySelectorAll(){return [];},
+      setAttribute(key,value){this.attributes[key]=value;},querySelectorAll(){return [];},querySelector(selector){return get(selector);},remove(){},
       click(){return this.onclick?.();}};
   }
   const get=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
@@ -48,11 +48,14 @@ function harness({language='zh',visible=true,initial}={}){
     setOption(option){this.option=option;},dispose(){this.disposed=true;},resize(){this.resizes++;}};charts.push(chart);return chart;}};
   const window={$3Dmol:mol,echarts};
   const context=vm.createContext({window,document:{getElementById:get,createElement:node},
+    localStorage:{setItem(){}},Option:class{constructor(text,value){this.text=text;this.value=value;}},downloadLabel:value=>value,prettyName:value=>value,
     console:{warn:(...args)=>warnings.push(args)},initial,language,chineseText:value=>value,
     $:selector=>get(selector.replace(/^#/,'')),msgs:node(),
-    drawRelax(){},drawBand(){},drawStruct3D(){},updateStructTable(){},openArtifacts(){},closeArtifactsPanel(){},
+    drawRelax(){},drawBand(){},drawStruct3D(){},updateStructTable(){},openArtifacts(){},closeArtifactsPanel(){},clearStructureView(){},
     showPane(id){get('p-motion').classList.toggle('on',id==='p-motion');if(id==='p-motion')window.perfumerMotionShow?.();},
   });
+  vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;
+  vm.runInContext("let resultStore=PerfumerResultStore.create('fixture'),selectedResult=null,curSession='fixture',_mol=null;",context);
   vm.runInContext("let replyLanguage=language,uiLanguage=language,lastMotion=initial,lastRelax=null,lastBand=null,lastStruct=null;let _bandChart=null,_relaxChart=null;const openTools={};let looseLog=null;const currentConfig={band_smoothing:true};const ui=(zh,en)=>uiLanguage==='zh'?zh:en;",context);
   vm.runInContext(module,context);vm.runInContext(toolHandler+'\n'+clearArtifacts,context);
   return {get,window,context,viewers,charts,warnings,run:code=>vm.runInContext(code,context),
@@ -246,12 +249,14 @@ test('a selected tab inside a closed artifact panel waits for real dimensions be
   assert.equal(h.viewers.length,1);assert.equal(h.charts.length,1);
 });
 
-test('actual tool wiring clears other-material and missing-relax data but preserves motion after bands',()=>{
+test('actual tool wiring isolates motion by selected result and restores earlier motion on selection',()=>{
   const h=harness();
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
   assert(h.run('lastMotion.available'));assert.equal(h.get('motion-content').hidden,false);
+  const earlier=h.run('selectedResult.id');
   h.tool({name:'predict_band_structure',result:{eigenvalues_ev:[[[0]]],input_structure:{sites:[]}}});
-  assert(h.run('lastMotion.available'));assert.equal(h.get('motion-content').hidden,false);
+  assert.equal(h.run('lastMotion'),undefined);assert.equal(h.get('motion-content').hidden,true);
+  h.context.earlier=earlier;h.run('selectResult(earlier)');assert(h.run('lastMotion.available'));assert.equal(h.get('motion-content').hidden,false);
   h.tool({name:'inspect_structure',result:{structure:{sites:[]}}});
   assert.equal(h.run('lastMotion'),undefined);assert.equal(h.get('motion-content').hidden,true);
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});

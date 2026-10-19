@@ -8,14 +8,15 @@ const launcher=fileURLToPath(new URL('./owned-job.ps1',import.meta.url));
 const quoteWindows=value=>'"'+String(value).replace(/(\\*)"/g,'$1$1\\"').replace(/(\\+)$/,'$1$1')+'"';
 
 export function runOwnedProcess(command,args,{cwd,env,signal,onStdout,onStderr,onStop,
-  graceMs=15000,settleMs=5000,timeoutMs=40*60*1000}={}) {
+  graceMs=15000,settleMs=5000,timeoutMs=40*60*1000,memoryLimitBytes}={}) {
   signal?.throwIfAborted();
   if(!path.isAbsolute(command)) throw new Error('An owned process requires an explicitly resolved executable path.');
   let executable=command,arguments_=args,launchFile;
   if(process.platform==='win32') {
     launchFile=path.join(cwd,'.perfumer-jobs','launch-'+crypto.randomUUID()+'.json');
     fs.mkdirSync(path.dirname(launchFile),{recursive:true});
-    fs.writeFileSync(launchFile,JSON.stringify({command:[command,...args].map(quoteWindows).join(' '),cwd,ownerPid:process.pid}),{flag:'wx',mode:0o600});
+    if(memoryLimitBytes!==undefined&&(!Number.isSafeInteger(memoryLimitBytes)||memoryLimitBytes<64*1024**2)) throw new Error('Invalid owned process memory limit.');
+    fs.writeFileSync(launchFile,JSON.stringify({command:[command,...args].map(quoteWindows).join(' '),cwd,ownerPid:process.pid,memoryLimitBytes}),{flag:'wx',mode:0o600});
     executable=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
     arguments_=['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',launcher,'-LaunchFile',launchFile];
   }

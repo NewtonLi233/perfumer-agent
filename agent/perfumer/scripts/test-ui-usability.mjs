@@ -37,11 +37,12 @@ function harness({storage=new Map()}={}){
     document,
     msgs:$('#msgs'),console,Date,Math,JSON,encodeURIComponent,TextDecoder,
     localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},window,
-    setTimeout(){},md:value=>value,requests,users,statuses,
+    setTimeout(){},setInterval(){return 1;},clearInterval(){},md:value=>value,requests,users,statuses,
     fetch:async(url,options)=>{ requests.push({url,options}); return {ok:true,json:async()=>[]}; },
     agentEl:null,agentAcc:'',lastBand:null,lastRelax:null,lastStruct:null,_bandChart:null,_relaxChart:null,
-    clearArtifacts(){},closeArtifactsPanel(){},playShowcase(){},handleEvent(){},stopStream(){},updateContext(){},consume:async()=>{},
+    clearArtifacts(){},closeArtifactsPanel(){},clearStructureView(){},playShowcase(){},handleEvent(){},stopStream(){},updateContext(){},consume:async()=>{},
   });
+  vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;context.refreshResultPicker=()=>{};context.resultStatus=status=>status;context.resultStore=context.PerfumerResultStore.create(null);context.selectedResult=null;context._mol=null;context.navigationRevision=0;context.persistedSessions=new Set();
   vm.runInContext(region('let busy=false','/* ---------- markdown'),context);
   vm.runInContext("uiLanguage='zh';const openTools={};let looseLog=null;const currentConfig={band_smoothing:true};",context);
   vm.runInContext(region('/* ---------- message DOM','const openTools='),context);
@@ -230,7 +231,7 @@ test('failed upload unlocks controls and never starts an automatic chat',async()
   assert.equal(h.run('uploading'),false);
   assert.equal(h.$('#btnSend').disabled,false);
   assert.equal(h.requests.length,0);
-  assert(h.statuses.at(-1).startsWith('上传失败'));
+  assert(h.statuses.at(-1).includes('上传失败'));
 });
 
 test('busy archive/restore is blocked; idle actions use soft archive and restore endpoints',async()=>{

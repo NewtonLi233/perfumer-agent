@@ -5,10 +5,11 @@ import path from 'node:path';
 import http from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
+import {testOutputRoot} from './test-paths.mjs';
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const require=createRequire(path.join(root,'desktop/package.json'));
 const {chromium}=require('playwright');
-const web=path.join(root,'agent/perfumer/web'),output=path.join(root,'desktop/test-results/ui-1.3.1');
+const web=path.join(root,'agent/perfumer/web'),output=path.join(testOutputRoot,'ui-workspace-browser');
 fs.mkdirSync(output,{recursive:true});
 const config={builtin:false,builtin_supported:false,builtin_available:false,provider:'deepseek',base_url:'https://api.deepseek.com',
   model:'DeepSeek-Flash-long-model-name-for-alignment',ui_language:'en',context_length:131072,context_mode:'auto',max_output_tokens:2048,

@@ -27,7 +27,7 @@
   divider.addEventListener('pointerdown',event=>{
     if(event.button!==0)return;event.preventDefault();const g=geometry();
     splitDrag={id:event.pointerId,start:g.stacked?event.clientY:event.clientX,value:Number(divider.getAttribute('aria-valuenow')),stacked:g.stacked};
-    divider.setPointerCapture(event.pointerId);divider.focus({preventScroll:true});document.body.classList.add('resizing-panels');
+    divider.setPointerCapture(event.pointerId);window.getSelection()?.removeAllRanges();document.body.classList.add('resizing-panels');
   });
   divider.addEventListener('pointermove',event=>{if(splitDrag?.id===event.pointerId)updateSplit(splitDrag.value+(splitDrag.stacked?event.clientY:event.clientX)-splitDrag.start);});
   const endSplit=()=>{if(!splitDrag)return;splitDrag=null;document.body.classList.remove('resizing-panels');persistSplit();fitCharts();};

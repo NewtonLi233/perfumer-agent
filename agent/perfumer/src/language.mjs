@@ -1,5 +1,6 @@
 /** Interface language only. Never use this preference to select model replies. */
 import {bandModelIdentity} from './material-config.mjs';
+import {bandAnalysisSummary} from './band-summary.mjs';
 export function selectedLanguage(config = {}) {
   return config.ui_language === 'zh' ? 'zh' : 'en';
 }
@@ -134,11 +135,7 @@ export function localizedToolSummary(name, result, language, fallback, isError =
       : `Perfumer relax model v1.0 completed ${steps} steps; QE ${result.converged ? 'converged' : 'convergence not verified'}; final maximum force ${n(result.fmax_final_ev_per_A)} eV/Å.`)+movement;
   }
   if (name === 'predict_band_structure') {
-    const a = result.analysis || {};
-    const value = result.convention === 'vb'
-      ? (zh ? `预测带隙 ${n(a.band_gap_ev)} eV` : `Predicted gap ${n(a.band_gap_ev)} eV`)
-      : (zh ? `${a.n_bands_crossing_fermi} 条能带穿过费米能级` : `${a.n_bands_crossing_fermi} bands cross the Fermi level`);
-    return recordedBandLabel(result.model_version)+(zh?'：':': ')+value + (zh ? '；机器学习预测，不含显式 SOC。' : '; machine-learning prediction without explicit SOC.');
+    return recordedBandLabel(result.model_version)+(zh?'：':': ')+bandAnalysisSummary(result.analysis,language);
   }
   return language === 'zh' ? '工具执行完成，详细数据见结果。' : 'The tool completed; see the result for details.';
 }

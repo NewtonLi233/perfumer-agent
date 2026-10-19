@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('perfumerDesktop',{
 });
 if(location.protocol==='file:'&&location.pathname.endsWith('/setup.html'))contextBridge.exposeInMainWorld('setup',{
   status:()=>ipcRenderer.invoke('setup:status'), browse:key=>ipcRenderer.invoke('setup:browse',key),
+  importModelKey:()=>ipcRenderer.invoke('setup:import-model-key'),
   save:config=>ipcRenderer.invoke('setup:save',config),verify:()=>ipcRenderer.invoke('setup:verify'),
   link:key=>ipcRenderer.invoke('setup:link',key),
   folder:()=>ipcRenderer.invoke('setup:folder'),continue:()=>ipcRenderer.invoke('setup:continue'),

@@ -13,13 +13,15 @@
     const c=capacity,limit=c?.model_context_limit,source=c?.source;
     const n=value=>Number(value).toLocaleString();
     const configured=automatic?(c?.effective_context_length||131072):Number(el('cf_context').value)||131072;
-    const effective=Math.min(configured,limit||2097152),output=Math.min(Number(el('cf_output').value)||2048,c?.model_output_limit||8192);
+    const effective=Math.min(configured,limit||2097152),requestedOutput=Number(el('cf_output').value)||8192,output=Math.min(requestedOutput,c?.model_output_limit||262144,Math.max(512,effective-10240));
     const origin=source==='api'?(c.cached?ui('上次接口报告','Previous API metadata'):ui('接口报告','API metadata')):source==='provider_docs'?ui('官方文档','Official documentation'):ui('未核实的默认值','Unverified fallback');
     target.textContent=(limit?ui(`模型容量：${n(limit)} 词元（${origin}）。`,`Model capacity: ${n(limit)} tokens (${origin}).`):
       ui('接口未提供容量，自动模式暂用 128K；请核实服务容量或选择手动预算。','Capacity was not advertised. Auto uses 128K until verified; check the service capacity or choose a manual budget.'))+
       ui(` 实际总预算 ${n(effective)}，输出上限 ${n(output)}，安全预留 4,096；可用输入约 ${n(Math.max(0,effective-output-4096))}。`,
         ` Effective total ${n(effective)}; output limit ${n(output)}; safety reserve 4,096; input budget about ${n(Math.max(0,effective-output-4096))}.`);
     if(!automatic&&effective<configured)target.textContent+=ui(' 已保留手动设置；实际预算受模型容量限制。',' Your manual setting is preserved; the effective budget is capped by model capacity.');
+    if(!c?.model_output_limit)target.textContent+=ui(' 接口未声明输出能力；采用所选输出预算。',' The provider has not advertised an output limit; the selected output budget is used.');
+    if(output<requestedOutput)target.textContent+=ui(' 已保留所选输出值；有效输出受已知模型能力或输入预留空间限制。',' The selected output value is preserved; effective output is limited by known model capacity or reserved input space.');
     if(effective-output-4096<6144)target.textContent+=ui(' 当前容量不足以运行本助手。',' This capacity is too small for this agent.');
     if(c?.metadata_status==='authentication_failed')target.textContent+=ui(' 元数据请求验证失败，请检查密钥。',' Metadata authentication failed; check the key.');
     else if(['timeout','unavailable','invalid_response'].includes(c?.metadata_status))target.textContent+=ui(' 实时容量查询未成功。',' Live metadata lookup did not succeed.');

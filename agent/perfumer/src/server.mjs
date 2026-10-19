@@ -11,7 +11,7 @@ import { selectedLanguage, replyLanguage, conversationLanguage, isUploadNotice, 
 import { ensureBuiltinContext, ensureBuiltinLoaded, getBuiltinRuntimeStatus } from './model-runtime.mjs';
 import { saveUpload, safeUploadName, archiveSession, restoreSession, listArchivedSessions, validateSessionId,
   isSessionDeleted, assertSessionNotDeleted, deleteSessionPermanently } from './storage.mjs';
-import { cleanAssistantReply, titleFrom, sessionDisplayTitle } from './response.mjs';
+import { cleanAssistantReply, titleFrom, sessionDisplayTitle, publicAssistantMessage, createPublicTextStream } from './response.mjs';
 import { SESSIONS_ROOT, WORKSPACES_ROOT, DATA_ROOT } from './paths.mjs';
 import { buildSessionMemory, renderSessionMemory, searchSessionMemory } from './memory.mjs';
 import { RunManager } from './runs.mjs';
@@ -22,12 +22,17 @@ import { materialConfig, bandModelIdentity } from './material-config.mjs';
 import {createResultArchive,openResultFile} from './result-zip.mjs';
 import {errorDiagnostics} from './error-diagnostics.mjs';
 import {LLM_PRESETS,resolveConnectionInput,testLlmConnection} from './llm-providers.mjs';
-import {MAX_CONTEXT_LENGTH,contextIdentity,contextSettings,discoverModelContext,applyContextLimits} from './llm-context.mjs';
+import {MAX_CONTEXT_LENGTH,MAX_OUTPUT_TOKENS,contextIdentity,contextSettings,discoverModelContext,applyContextLimits} from './llm-context.mjs';
+import {isUploadArchive,parseUploadArchive,extractUploadArchive} from './upload-archive.mjs';
+import {resolveWorkspacePath} from './workspace-boundary.mjs';
+import {bandAnalysisSummary} from './band-summary.mjs';
+import {UIStateStore} from './ui-state.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
 const SESSIONS = SESSIONS_ROOT;
 fs.mkdirSync(SESSIONS, { recursive: true });
+const uiState=new UIStateStore({dataRoot:DATA_ROOT,sessionsRoot:SESSIONS});
 const PORT = Number(process.env.PERFUMER_PORT || 8301);
 const HOST = process.env.PERFUMER_HOST || "127.0.0.1";
 if (!['127.0.0.1', '::1', 'localhost'].includes(HOST)) throw new Error('Perfumer lr1e4 only supports a local loopback address.');
@@ -172,6 +177,15 @@ const server = createServer(async (req, res) => {
       return serveFile(res, p);
     }
 
+    if(url.pathname==='/api/ui-state'&&['GET','POST'].includes(req.method)){
+      res.setHeader('Cache-Control','no-store');
+      if(req.method==='GET')return json(res,200,uiState.get());
+      let patch;
+      try {patch=JSON.parse((await readBytes(req,512*1024)).toString('utf8'));}
+      catch(error){if(error.status)throw error;return json(res,400,{error:'UI state must be valid JSON.',code:'INVALID_UI_STATE'});}
+      try {return json(res,200,uiState.update(patch));}
+      catch(error){return json(res,error.status||500,{error:error.message,code:error.code,...(error.state?{state:error.state}:{})});}
+    }
     if (req.method === 'GET' && url.pathname === '/api/material-library') {
       const directory=process.env.PERFUMER_MATERIAL_LIBRARY_DIR||path.join(DATA_ROOT,'material-library');
       try {
@@ -301,8 +315,8 @@ const server = createServer(async (req, res) => {
         cfg.context_length = body.context_length;
       }
       if (body.max_output_tokens !== undefined) {
-        if (!Number.isInteger(body.max_output_tokens) || body.max_output_tokens < 512 || body.max_output_tokens > 8192)
-          return json(res, 400, {error: 'Output limit must be an integer from 512 to 8192 tokens.'});
+        if (!Number.isInteger(body.max_output_tokens) || body.max_output_tokens < 512 || body.max_output_tokens > MAX_OUTPUT_TOKENS)
+          return json(res, 400, {error: `Output limit must be an integer from 512 to ${MAX_OUTPUT_TOKENS} tokens.`});
         cfg.max_output_tokens = body.max_output_tokens;
       }
       if (body.auto_compact !== undefined) {
@@ -376,11 +390,15 @@ const server = createServer(async (req, res) => {
       if (!buf.length) return json(res, 400, { error: "empty upload" });
       // Uploading only stores the file. An explicit chat request selects which
       // recorded uploads belong to the user's next message.
+      const extract=url.searchParams.get('extract')!=='0'&&isUploadArchive(rawName);
+      const archiveRecords=extract?parseUploadArchive(buf,rawName):null;
       const file=saveUpload(WORKSPACES_ROOT, session, rawName, buf);
+      const extraction=archiveRecords?extractUploadArchive(WORKSPACES_ROOT,session,file,archiveRecords):{};
       const sess=loadSession(session)||newSession(session, '');
       sess.events.push({type:'upload',path:file.path,filename:file.filename,original_name:file.original_name,size:file.size,timestamp:Date.now()});
+      for(const extracted of extraction.extracted_files||[])sess.events.push({type:'upload',...extracted,timestamp:Date.now()});
       refreshMemory(sess); saveSession(sess);
-      return json(res, 200, { ok: true, ...file });
+      return json(res, 200, { ok: true, ...file, ...extraction });
     }
 
     if(req.method==='POST'&&url.pathname==='/api/sessions'){
@@ -411,11 +429,25 @@ const server = createServer(async (req, res) => {
       finally {if(isSessionDeleted(SESSIONS,id))runs.forget(id);}
       return json(res,200,deleted);
     }
-    const sessionRoute=url.pathname.match(/^\/api\/sessions\/([a-zA-Z0-9_-]{1,120})\/(memory|export|events|cancel|results\.zip)$/);
+    const sessionRoute=url.pathname.match(/^\/api\/sessions\/([a-zA-Z0-9_-]{1,120})\/(memory|export|events|cancel|title|results\.zip)$/);
     if(sessionRoute){
       const [,id,action]=sessionRoute;
       const run=runs.get(id), sess=run?.session||loadSession(id);
       if(!sess) return json(res,404,{error:'Conversation not found.'});
+      if(action==='title'&&req.method==='POST'){
+        const body=await readBody(req);
+        if(!body||typeof body.title!=='string'||!body.title.trim()||Array.from(body.title.trim()).length>120||/[\x00-\x1f\x7f]/.test(body.title))
+          return json(res,400,{error:'Title must contain 1–120 characters without control characters.',code:'INVALID_TITLE'});
+        assertSessionNotDeleted(SESSIONS,id);
+        if(fs.existsSync(path.join(SESSIONS,'archive',`${id}.json`)))return json(res,409,{error:'Restore this archived conversation before renaming.'});
+        // Resolve again after reading a slow request: an active run owns the live object.
+        const currentRun=runs.get(id),current=currentRun?.session||loadSession(id);
+        if(!current)return json(res,404,{error:'Conversation not found.'});
+        current.title=body.title.trim();current.title_source='custom';current.updated=Date.now();
+        if(currentRun?.active){currentRun.emit({type:'session_title',title:current.title,title_source:'custom'});currentRun.flush();}
+        else saveSession(current);
+        return json(res,200,{ok:true,...sessionMeta(current),title_source:'custom'});
+      }
       if(action==='results.zip'&&req.method==='GET'){
         assertSessionNotDeleted(SESSIONS,id);
         if(runs.isActive(id))return json(res,409,{error:'Download the results ZIP after this calculation finishes.'});
@@ -493,7 +525,7 @@ const server = createServer(async (req, res) => {
       const id = url.pathname.slice("/api/sessions/".length);
       const s = runs.get(id)?.session || loadSession(id);
       if (!s) return json(res, 404, { error: "no such session" });
-      return json(res, 200, {...s,title:sessionDisplayTitle(s,selectedLanguage(loadConfigRaw()))});
+      return json(res, 200, {...s,messages:(s.messages||[]).map(message=>publicAssistantMessage(message)),title:sessionDisplayTitle(s,selectedLanguage(loadConfigRaw()))});
     }
     if (req.method === "DELETE" && url.pathname.startsWith("/api/sessions/")) {
       const id = url.pathname.slice("/api/sessions/".length);
@@ -590,12 +622,12 @@ function validatedChatAttachments(sess, requested) {
   const attachments=[...new Set(requested)],workspace=path.join(WORKSPACES_ROOT,sess.id);
   for(const relative of attachments){
     const parts=typeof relative==='string'?relative.split('/'):[];
-    if(parts.length!==2||parts[0]!=='uploads'||!parts[1]||safeUploadName(parts[1])!==parts[1]||!recorded.has(relative))
+    if(parts.length<2||parts[0]!=='uploads'||parts.some(part=>!part||part==='.'||part==='..'||safeUploadName(part)!==part)||!recorded.has(relative))
       throw Object.assign(new Error('An attachment is not a recorded upload in this conversation.'),{status:400,code:'INVALID_ATTACHMENT'});
     try{
       // Use the upload path rules rather than result-download filename exclusions:
       // a user may intentionally upload a file named config.json as input data.
-      const uploadDirectory=path.join(workspace,'uploads'),target=path.join(uploadDirectory,parts[1]);
+      const uploadDirectory=path.join(workspace,'uploads'),target=resolveWorkspacePath(workspace,relative,{internalAccess:true}).target;
       for(const directory of [workspace,uploadDirectory]){
         const stat=fs.lstatSync(directory);
         if(stat.isSymbolicLink()||!stat.isDirectory())throw new Error('Linked or invalid upload directory.');
@@ -638,6 +670,9 @@ async function handleChat(req,res,isDemo) {
   const language=replyLanguage(body.message,sess,{source});
   sess.language=language;
   run.emit({type:'user',text:body.message||'',...(attachments.length?{attachments}:{}),language,source:upload?'upload':isDemo?'demo':'user',timestamp:Date.now()});
+  sess.title=sessionDisplayTitle(sess,selectedLanguage(cfg));
+  run.emit({type:'session_title',title:sess.title,title_source:sess.title_source||'auto'});
+  run.flush();
   refreshMemory(sess);
   const push=event=>run.emit({timestamp:Date.now(),...(event.type==='error'?{...event,raw_message:event.message,message:localizedError(event.message,language)}:event)});
   push({type:'language',language});
@@ -650,6 +685,8 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
   let agent=null, failure=null, stopAgent=null, phase='request_preparation';
   const initialCount=sess.messages.length;
   const literalTags=/<\/?think>/i.test(body.message||'')||sess.messages.some(m=>m.role==='user'&&/<\/?think>/i.test(JSON.stringify(m.content)));
+  let textStream=createPublicTextStream();
+  const toolFailures=new Map();
   const persistMessages=()=>{
     if(agent) sess.messages=agent.state.messages.map((message,index)=>cfg.builtin&&index>=initialCount?cleanAssistantReply(message,literalTags):message);
   };
@@ -662,16 +699,16 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
       if(cfg.builtin) {
         phase='local_model_preparation';
         push({type:'status',text:language==='zh'
-          ?`正在准备本地模型的 ${cfg.context_length.toLocaleString()} 词元上下文，并核验实际分配容量…`
-          :`Preparing the local model with ${cfg.context_length.toLocaleString()} context tokens and verifying the actual allocation…`});
+          ?'正在准备本地模型…'
+          :'Preparing the local model…'});
         const runtime=await ensureBuiltinLoaded(cfg.context_length,{signal:run.signal});
         push({type:'runtime',...runtime});
       }
       run.signal.throwIfAborted();
       phase='model_request';
       push({type:'status',text:language==='zh'
-        ?`正在请求${cfg.builtin?'本地':''}语言模型（上下文上限 ${cfg.context_length.toLocaleString()} 个词元）。首次加载或较长对话可能需要等待。`
-        :`Requesting the ${cfg.builtin?'local ':''}language model (${cfg.context_length.toLocaleString()} token context limit). Initial loading or a long conversation may take a while.`});
+        ?'正在处理请求…'
+        :'Working on your request…'});
       const memoryEnabled=cfg.memory_enabled!==false&&sess.memory?.enabled!==false;
       // Notes and explicit user requirements share one source-aware ordering rule.
       const explicit=buildSessionMemory(sess,{workspaceRoot:path.join(WORKSPACES_ROOT,session),includeNotes:memoryEnabled}).geometry;
@@ -684,17 +721,24 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
       }:{})});
       stopAgent=()=>agent.abort();
       run.signal.addEventListener('abort',stopAgent,{once:true});
-      agent.subscribe(async event=>{
-        if(event.type==='message_update'){
+      agent.subscribe(event=>{
+        if(event.type==='message_start'&&event.message?.role==='assistant'){
+          textStream=createPublicTextStream();
+        } else if(event.type==='message_update'){
           const item=event.assistantMessageEvent;
-          if(item?.type==='text_delta') push({type:'llm_delta',text:item.delta});
+          if(item?.type==='text_delta'){const text=textStream.write(item.delta);if(text)push({type:'llm_delta',text});}
         } else if(event.type==='message_end'){
           persistMessages();
           if(event.message?.role==='assistant'){
+            const tail=textStream.write('',true);if(tail)push({type:'llm_delta',text:tail});
             const clean=cfg.builtin?cleanAssistantReply(event.message,literalTags):event.message;
-            if(clean!==event.message) push({type:'llm_replace',text:clean.content.filter(c=>c.type==='text').map(c=>c.text).join('')});
+            if(clean!==event.message) push({type:'llm_replace',text:createPublicTextStream().write(clean.content.filter(c=>c.type==='text').map(c=>c.text).join(''),true)});
             if(event.message.stopReason==='error'&&!run.signal.aborted){
               failure=event.message.errorMessage||'The model request failed.'; push({type:'error',message:failure,diagnostics:agent.lastModelDiagnostic||{phase}});
+            }
+            if(['length','aborted'].includes(event.message.stopReason)&&!run.signal.aborted){
+              failure=event.message.stopReason==='length'?'The model response reached its output token limit.':'The model response ended before completion.';
+              push({type:'error',message:failure,diagnostics:{phase,code:'MODEL_RESPONSE_INCOMPLETE'}});
             }
             const usage=event.message.usage;
             const input=Number(usage?.input||0)+Number(usage?.cacheRead||0)+Number(usage?.cacheWrite||0);
@@ -702,16 +746,19 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
           }
         } else if(event.type==='tool_execution_start'){
           phase='tool_execution:'+event.toolName;
-          push({type:'tool_call',name:event.toolName,arguments:JSON.stringify(event.args??{})});
+          push({type:'tool_call',name:event.toolName,call_id:event.toolCallId,arguments:JSON.stringify(event.args??{})});
         } else if(event.type==='tool_execution_update'&&event.partialResult?.details?.progress){
-          push({type:'status',text:localizeProgress(event.partialResult.details.progress,language),raw_text:event.partialResult.details.progress});
+          push({type:'status',call_id:event.toolCallId,text:localizeProgress(event.partialResult.details.progress,language),raw_text:event.partialResult.details.progress});
         } else if(event.type==='tool_execution_end'){
           phase='model_request';
           const details=event.result?.details??{};
           const summary=(event.result?.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(' ');
           const localSummary=event.toolName==='memory_search'?(language==='zh'?'已检索本会话历史记忆。':'Searched this conversation memory.'):
             localizedToolSummary(event.toolName,details,language,summary,event.isError);
-          push({type:'tool_result',name:event.toolName,result:details,summary:localSummary,raw_summary:summary,isError:!!event.isError});
+          const incomplete=event.isError||event.toolName==='relax_structure'&&details.converged===false;
+          if(incomplete&&!run.signal.aborted)toolFailures.set(event.toolCallId,{name:event.toolName,error:localSummary});
+          push({type:'tool_result',name:event.toolName,call_id:event.toolCallId,result:details,summary:localSummary,raw_summary:summary,isError:!!incomplete,
+            ...(run.signal.aborted?{status:'cancelled'}:{})});
           refreshMemory(sess);
         }
       });
@@ -719,6 +766,7 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
       if(run.signal.aborted) agent.abort();
       await request;
       if(agent.executionFailure)throw agent.executionFailure;
+      if(toolFailures.size&&!failure)failure=[...toolFailures.values()].map(item=>item.error).join('\n');
       persistMessages();
       run.signal.throwIfAborted();
       const events=sess.events.slice(turnStart);
@@ -734,9 +782,11 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
     if(!run.signal.aborted){failure=String(error?.message||error);push({type:'error',message:failure,diagnostics:errorDiagnostics(error,phase)});}
   } finally {
     if(stopAgent)run.signal.removeEventListener('abort',stopAgent);
-    refreshMemory(sess);
-    sess.updated=Date.now();
-    run.finish(run.signal.aborted?'cancelled':failure?'failed':'completed',failure?localizedError(failure,language):null);
+    try{refreshMemory(sess);}catch(error){failure ||= String(error?.message||error);}
+    finally{
+      sess.updated=Date.now();
+      run.finish(run.signal.aborted?'cancelled':failure?'failed':'completed',failure?localizedError(failure,language):null);
+    }
   }
 }
 
@@ -778,8 +828,7 @@ async function yield_demo(channel, session, example, language = 'en', signal, cf
     `**Relaxation**: Perfumer relax model ran ${relax.phases[0].steps} optimizer steps (${relax.ai_step_mode}). ` +
     `Quantum ESPRESSO PBE relax converged to max atomic force ${relax.fmax_final_ev_per_A} eV/Å. ` +
     `Perfumer relax model ΔE=${relax.ai_energy_change_ev} eV; QE ΔE=${relax.qe_energy_change_ev} eV (separate energy references).\n\n` +
-    `**Bands**: ${band.model_version||bandModelIdentity().label} predicts 12 bands under the ${band.convention} convention; predicted gap ≈ ` +
-    `**${a.band_gap_ev} eV** (metallic = ${a.is_metallic_by_prediction}); ` +
+    `**Bands**: ${band.model_version||bandModelIdentity().label} predicts 12 outputs under the ${band.convention} convention. ${bandAnalysisSummary(a,'en')} ` +
     `most dispersive band #${a.most_dispersive_band} ` +
     `(span ${a.band_dispersion_ev[a.most_dispersive_band]} eV).\n\n` +
     `The right-hand panel shows the interactive band chart and the structure. ` +
@@ -789,8 +838,8 @@ async function yield_demo(channel, session, example, language = 'en', signal, cf
     `**弛豫**：Perfumer relax model 已完成 ${relax.phases[0].steps} 个优化步（${relax.ai_step_mode === 'fixed' ? '固定步数' : '最多步数'}）。` +
     `Quantum ESPRESSO 已收敛，最终最大原子力为 ${relax.fmax_final_ev_per_A} eV/Å。` +
     `Perfumer relax model 能量变化 ${relax.ai_energy_change_ev} eV；QE 能量变化 ${relax.qe_energy_change_ev} eV，两阶段能量基准不同。\n\n` +
-    `**能带**：${band.model_version||bandModelIdentity().label} 预测 ${band.eigenvalues_ev[0][0].length} 条能带，带隙约为 **${a.band_gap_ev} eV**。` +
-    `使用 QE 弛豫后的结构；这不是 QE 能带计算，不含显式 SOC。`;
+    `**能带**：${band.model_version||bandModelIdentity().label} 预测 ${band.eigenvalues_ev[0][0].length} 条输出。${bandAnalysisSummary(a,'zh')}` +
+    `使用 QE 弛豫后的结构；能量零点为模型参考。`;
   channel.push({ type: "llm_delta", text: (language === 'zh' ? chinese : english) +
     downloadsMarkdown(collectDownloads([
       {type:'tool_result',result:relax}, {type:'tool_result',result:band}

@@ -1,7 +1,9 @@
 """Export standard files from recorded results; never rerun a calculation."""
 import csv
 import json
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ase.io import write
 from structures import to_atoms
 from atomic_motion import analyze_result, qe_verified
@@ -94,6 +96,20 @@ def export_result(tool, result, workspace, export_id):
             if result.get('artifacts', {}).get(key):
                 add(ws / result['artifacts'][key], label, description)
     elif tool == 'predict_band_structure':
+        # Re-exports derive current semantics from the available samples, never
+        # repeat historical fixed-column/clamped gap claims.
+        from band_analysis import analyse_bands
+        source = result.get('raw_eigenvalues_ev') or result.get('eigenvalues_ev')
+        if source and not (result.get('smoothed') and not result.get('raw_eigenvalues_ev')):
+            result['analysis'] = analyse_bands(source, result.get('convention', 'vb'))
+            result['band_axis_semantics'] = 'predicted_nominal_energy_rank_columns'
+            result['intended_band_axis_semantics'] = 'energy_rank_at_each_k'
+            result['analysis_source'] = 'unmodified stored model predictions at sampled k points; current consistency checks'
+            result['note'] = ('Analysis uses available raw samples and nominal model rank columns, which can violate energy order. '
+                'Stored arrays have not been sorted, shifted or clipped. Model reference zero is not an independently calculated Fermi level; '
+                'nominal band-group separation does not establish occupations or metallicity.')
+            if 'spin_channels' in result['analysis']:
+                result['analysis_by_spin'] = result['analysis']['spin_channels']
         reused_input = result.pop('library_model_input', None)
         if reused_input is not None:
             save_json('reused_model_input.json', reused_input, '复用的材料库输入 JSON',
