@@ -35,7 +35,7 @@ function copyTree(relative){
 }
 function copy(relative){const out=path.join(stage,relative);fs.mkdirSync(path.dirname(out),{recursive:true});fs.copyFileSync(path.join(root,relative),out);}
 for(const tree of trees)copyTree(tree);
-for(const file of ['agent/perfumer/package.json','agent/perfumer/package-lock.json','agent/perfumer/requirements.txt','agent/perfumer/config.example.json','agent/perfumer/qe-config.example.json','material-assets.example.json','MODEL_MANIFEST.json','DESKTOP-INSTALL.md','INSTALL.md','MODELS.md','THIRD_PARTY_NOTICES.md'])copy(file);
+for(const file of ['agent/perfumer/package.json','agent/perfumer/package-lock.json','agent/perfumer/requirements.txt','agent/perfumer/config.example.json','agent/perfumer/qe-config.example.json','material-assets.example.json','MODEL_MANIFEST.json','DESKTOP-INSTALL.md','INSTALL.md','MODELS.md','OFFLINE-MODELS.txt','THIRD_PARTY_NOTICES.md'])copy(file);
 // Publishing a model channel is deliberate. Ship only its validated public
 // configuration; a missing channel leaves model updates disabled in Settings.
 if(fs.existsSync(path.join(root,'MODEL-UPDATE-SOURCE.json'))){
@@ -75,5 +75,5 @@ async function inventory(directory){for(const entry of fs.readdirSync(directory,
   const file=path.join(directory,entry.name);if(entry.isDirectory())await inventory(file);else files.push({path:path.relative(stage,file).replaceAll('\\','/'),size:fs.statSync(file).size,sha256:await sha256(file)});
 }}
 await inventory(stage);
-fs.writeFileSync(path.join(stage,'PACKAGED-FILES.json'),JSON.stringify({version,baseline:'d213303',files},null,2)+'\n');
+fs.writeFileSync(path.join(stage,'PACKAGED-FILES.json'),JSON.stringify({version,baseline:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8',windowsHide:true}).trim(),files},null,2)+'\n');
 console.log(`Staged ${files.length} files; ${dependencies.length} runtime npm packages. Two scientific models and portable Python included; no personal data or chat LLM weights.`);
