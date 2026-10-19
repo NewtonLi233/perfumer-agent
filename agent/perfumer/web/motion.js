@@ -67,7 +67,7 @@
       `Arrows only: ${scale}×. Positions, values and curves retain their actual scale.`);
   }
   function unavailable(){
-    el('motion-content').hidden=true;el('motion-empty').hidden=false;
+    el('motion-content').hidden=true;el('motion-empty').hidden=false;el('motion-description').hidden=true;
     let message=motion===undefined?text('完成结构弛豫后，可在此查看原子位移。','Atomic displacements appear here after a structure relaxation.'):
       motion===null?text('历史结果未记录原子位移，需要从保存的初末态结构补算。','This historical result did not record atomic displacements. Recompute them from the saved initial and final structures.'):
       text('当前结果无法进行可靠的逐原子位移比较。请查看保存的结构或重新计算。','This result cannot support a reliable per-atom displacement comparison. Review the saved structures or recompute it.');
@@ -218,7 +218,7 @@
     labels();const available=stages();
     if(!available.length){unavailable();return;}
     const stage=current();stageId=stage.id;
-    el('motion-empty').hidden=true;el('motion-content').hidden=false;
+    el('motion-empty').hidden=true;el('motion-content').hidden=false;el('motion-description').hidden=false;
     const select=el('motion-stage');select.replaceChildren();available.forEach(value=>option(select,stageName(value),value.id));select.value=stageId;
     el('motion-scale').value=String(scale);
     el('motion-status').textContent=stageName(stage)+' · '+(stage.verified===true?

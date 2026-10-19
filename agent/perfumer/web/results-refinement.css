@@ -1,0 +1,30 @@
+/* Results share one readable label/value rhythm; identifiers remain available on demand. */
+#resultPicker #resultSelectLabel{font:600 16px/1.5 var(--sans);color:var(--ink2);margin-bottom:8px}
+#resultIdentity{font:14px/1.6 var(--sans);color:var(--ink2);max-height:none;overflow:visible;margin-top:12px}
+#resultIdentity .result-identity-fields{display:grid;grid-template-columns:minmax(70px,max-content) minmax(0,1fr);column-gap:14px;row-gap:5px;margin:0}
+#resultIdentity dt,#resultIdentity dd{font:inherit;margin:0;min-width:0;overflow-wrap:anywhere}
+#resultIdentity dt{color:var(--dim)}
+#resultIdentity dd{color:var(--ink2)}
+#resultIdentity .result-record-details{margin-top:7px}
+#resultIdentity summary{font:inherit;color:var(--dim);cursor:pointer;width:fit-content}
+#resultIdentity details[open] .result-identity-fields{margin-top:7px}
+#resultDownloads:empty{display:none}
+#resultDownloads{margin-top:9px}
+#band-display-note:empty{display:none}
+
+/* Use the same centered empty state as the other result panes. */
+#rescol #motion-empty{padding:24px 40px;margin:0;color:var(--faint);text-align:center;min-height:340px;height:100%;display:flex;align-items:center;justify-content:center}
+#rescol #motion-empty[hidden],#motion-description[hidden]{display:none}
+
+/* A white background must never inherit the global white button foreground. */
+#renameDialog button{font:600 15px/1.5 var(--sans);min-width:84px;min-height:42px;color:#333;background:#fff;border-color:#ccc}
+#renameDialog #renameSave{color:#fff;background:#292929;border-color:#292929}
+#renameDialog #renameCancel:hover{background:#f2f2f2;filter:none}
+#renameDialog #renameSave:hover{background:#404040;filter:none}
+#renameDialog button:focus-visible{outline:2px solid #707070;outline-offset:3px}
+#renameDialog button:disabled{opacity:.65}
+
+@media(max-width:760px){
+  #resultIdentity .result-identity-fields{grid-template-columns:minmax(62px,max-content) minmax(0,1fr);column-gap:10px}
+  #rescol #motion-empty{padding:24px;min-height:290px}
+}

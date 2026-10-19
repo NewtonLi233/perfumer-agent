@@ -100,7 +100,7 @@ try{
   await page.keyboard.press('Escape');await page.waitForFunction(()=>document.activeElement.id==='llmStat');
   assert.equal(await page.locator('#modal').isVisible(),false);pass('Local existing-service preset, localized connection error, settings focus trap and Escape restore work');
   await page.locator('#btnModelSettings').click();await page.waitForFunction(()=>document.activeElement.id==='cf_provider');
-  await page.locator('[data-ui="appearanceSettings"]').click();await page.locator('#cf_ui_language').selectOption('zh');
+  await page.locator('#settings-tab-language').click();await page.locator('#cf_ui_language').selectOption('zh');
   assert.equal(await page.locator('#settingsTitle').textContent(),'设置');assert.equal(await page.locator('#cfClose').getAttribute('aria-label'),'关闭');
   assert.equal(await page.locator('#cfLocalService').textContent(),'已有本机服务');
   await page.locator('#cfClose').click();await page.waitForFunction(()=>document.documentElement.lang==='en');

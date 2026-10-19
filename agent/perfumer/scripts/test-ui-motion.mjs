@@ -17,12 +17,12 @@ function harness({language='zh',visible=true,initial}={}){
   const nodes=new Map(),viewers=[],charts=[],warnings=[];
   function node(tag='div'){
     const classes=new Set();let content='';
-    return {tagName:tag.toUpperCase(),children:[],style:{},hidden:false,value:'',attributes:{},clientWidth:640,clientHeight:360,
+    return {tagName:tag.toUpperCase(),children:[],style:{},dataset:{},hidden:false,value:'',attributes:{},clientWidth:640,clientHeight:360,
       classList:{add:key=>classes.add(key),remove:key=>classes.delete(key),contains:key=>classes.has(key),
         toggle(key,on){if(on??!classes.has(key))classes.add(key);else classes.delete(key);}},
       get textContent(){return content;},set textContent(value){content=String(value);this.children=[];},
       get innerHTML(){return content;},set innerHTML(value){content=String(value);this.children=[];},
-      appendChild(child){this.children.push(child);return child;},replaceChildren(...children){this.children=children;content='';},
+      get childElementCount(){return this.children.length;},append(...children){this.children.push(...children);},appendChild(child){this.children.push(child);return child;},replaceChildren(...children){this.children=children;content='';},
       setAttribute(key,value){this.attributes[key]=value;},querySelectorAll(){return [];},querySelector(selector){return get(selector);},remove(){},
       click(){return this.onclick?.();}};
   }

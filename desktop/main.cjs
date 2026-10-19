@@ -117,6 +117,10 @@ function hardStop(child) {
 }
 function secure(win,allowed) {
   win.webContents.on('dom-ready',()=>{void win.webContents.insertCSS(fs.readFileSync(path.join(__dirname,'chrome.css'),'utf8'));});
+  win.webContents.on('context-menu',(_event,params)=>{
+    if(!params.selectionText||params.inputFieldType==='password')return;
+    Menu.buildFromTemplate([{id:'copy-selection',label:t('copy'),role:'copy',enabled:params.editFlags?.canCopy!==false}]).popup({window:win});
+  });
   const follow=url=>{
     try{
       const parsed=new URL(url);

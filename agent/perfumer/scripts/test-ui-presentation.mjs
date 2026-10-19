@@ -148,9 +148,11 @@ test('smooth connections render interpolated curves through exact raw knots and 
   const point=data=>({data,marker:'',seriesName:'Band 0'});
   assert(chart.tooltip.formatter([point(chart.series[0].data.find(p=>p[2]>=0))]).includes('Original prediction point'));
   assert(chart.tooltip.formatter([point(chart.series[0].data.find(p=>p[2]===-1&&p[1]!==null))]).includes('Curve interpolation (display only)'));
-  assert.match(h.$('#band-display-note').textContent,/model reference zero/);
+  assert.equal(h.$('#band-display-note').textContent,'');
+  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Model reference zero/);
   h.$('#bandSmoothing').checked=false;await h.$('#bandSmoothing').onchange();assert.equal(h.config.band_smoothing,false);assert.equal(JSON.stringify(res),original);
-  assert.match(h.$('#band-display-note').textContent,/model reference zero/);
+  assert.equal(h.$('#band-display-note').textContent,'');
+  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Model reference zero/);
   const straight=h.charts.at(-1).option.series[0].data.filter(p=>p[1]!==null);assert.equal(straight.length,res.kpath_x.length);
   for(const [x,y,k] of straight){assert.equal(x,res.kpath_x[k]);assert.equal(y,res.eigenvalues_ev[0][k][0]);}
   h.run('drawBand({eigenvalues_ev:[],kpath_x:[]})');assert(h.$('#bandchart').textContent.includes('cannot be plotted'));
@@ -165,7 +167,8 @@ test('disconnected paths retain the full axis range when a later segment resets 
 
 test('legacy filtered results without raw samples are not labelled as original predictions',()=>{
   const h=harness();h.context.res={eigenvalues_ev:[[[0],[2],[1]]],kpath_x:[0,1,2],smoothed:true};h.run('drawBand(res)');
-  assert.equal(h.$('#bandSmoothing').disabled,true);assert(h.$('#band-display-note').textContent.includes('cannot be restored'));
+  assert.equal(h.$('#bandSmoothing').disabled,true);assert.equal(h.$('#band-display-note').textContent,'');
+  assert(h.$('#bandProvenanceData').children.some(node=>node.textContent.includes('cannot be restored')));
   const chart=h.charts.at(-1).option,point={data:chart.series[0].data[0],marker:'',seriesName:'Band 0'};
   assert(chart.tooltip.formatter([point]).includes('Historical saved values'));
 });

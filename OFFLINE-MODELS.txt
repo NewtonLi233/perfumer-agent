@@ -1,4 +1,4 @@
-Perfumer 1.4.1 — Offline model key import
+Perfumer 1.4.2 — Offline model key import
 
 Windows users
 1. Install Perfumer and open File > Dependencies and models.

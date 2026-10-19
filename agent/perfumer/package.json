@@ -1,6 +1,6 @@
 {
   "name": "perfumer-agent",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Local materials agent with real QE relaxation, ML band prediction and portable memory",
   "main": "src/server.mjs",
   "scripts": {

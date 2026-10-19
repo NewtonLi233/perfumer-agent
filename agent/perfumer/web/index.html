@@ -294,6 +294,9 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
 <link rel="stylesheet" href="/web/perfumer-theme.css">
 <link rel="stylesheet" href="/web/relax-display.css">
 <link rel="stylesheet" href="/web/downloads-display.css">
+<link rel="stylesheet" href="/web/settings-refinement.css">
+<link rel="stylesheet" href="/web/results-refinement.css">
+<link rel="stylesheet" href="/web/research-sources.css">
 </head>
 <body>
 <aside id="sidebar">
@@ -398,7 +401,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
       </div>
       <div class="pane" id="p-motion">
         <div id="motion-description" class="subtitle"></div>
-        <div id="motion-empty"></div>
+        <div id="motion-empty" class="pane-empty"></div>
         <div id="motion-content" hidden>
           <div class="motion-controls">
             <label><span id="motion-stage-label"></span><select id="motion-stage"></select></label>
@@ -431,9 +434,9 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
     <span class="bt-name" data-ui="builtin">Local model</span>
     <span class="bt-meta" id="cfBtMeta"></span>
   </button>
-  <button class="ghost" id="cfEndpointToggle" style="margin-top:8px">改用自定义接口</button>
+  <button class="ghost settings-secondary" id="cfEndpointToggle" type="button">改用自定义接口</button>
   <div id="cfCustom">
-    <button class="ghost local-service-button" id="cfLocalService" type="button" data-ui="existingLocalService">Existing local service</button>
+    <button class="ghost local-service-button settings-secondary" id="cfLocalService" type="button" data-ui="existingLocalService">Existing local service</button>
     <div class="sub" data-ui="existingLocalHelp">Connect Ollama or another running OpenAI-compatible service. Enter its existing model ID below.</div>
     <label for="cf_provider" data-ui="provider">Provider</label><select id="cf_provider"><option value="custom" data-ui="customProvider">Custom / OpenAI-compatible</option><option value="openai">OpenAI</option><option value="anthropic">Claude / Anthropic</option><option value="deepseek">DeepSeek</option></select>
     <label for="cf_base" data-ui="baseURL">Base URL</label><input id="cf_base" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
@@ -444,7 +447,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
       <label><input id="cf_usage" type="checkbox" checked><span data-ui="usage">请求流式用量统计</span></label>
     </div>
   </div>
-  <button class="secondary-button" id="cfTest" type="button" data-ui="testConnection">Test connection</button>
+  <button class="secondary-button settings-secondary" id="cfTest" type="button" data-ui="testConnection">Test connection</button>
   <div class="sub" data-ui="testConnectionHelp">Sends one short test message using these settings. It may incur a small API charge. No conversation or files are sent.</div>
   <div id="cf_test_status" class="sub" role="status" aria-live="polite"></div>
   <label for="cf_context_mode" data-ui="contextMode">Context mode</label>
@@ -493,20 +496,19 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <details class="settings-advanced"><summary data-ui="materialLibrary">材料输入库</summary>
     <div id="cf_library" class="sub" role="status"></div>
   </details>
-  <details class="settings-advanced"><summary data-ui="appearanceSettings">界面与绘图</summary>
+  <div class="settings-section" id="settingsLanguage" data-ui="languageSettings">Language</div>
   <label for="cf_ui_language" data-ui="uiLanguage">Interface language</label>
   <select id="cf_ui_language"><option value="en" data-ui="english">English</option><option value="zh" data-ui="chinese">Chinese</option></select>
-  <div class="sub" data-ui="replyLanguageHelp"></div>
+  <div class="settings-section" id="settingsDataDisplay" data-ui="plotDisplay">Plot display</div>
   <label><input id="cf_band_smoothing" type="checkbox" checked> <span data-ui="smoothing">Smooth curve connections</span></label>
   <div class="sub" data-ui="smoothingHelp"></div>
-  </details>
   <div id="cfDataFolder" class="settings-data-folder" hidden>
     <div class="settings-section" data-ui="personalDataFolder">Personal data folder</div>
     <output id="cfDataPath" dir="auto"></output>
-    <div class="folder-actions"><button class="secondary-button" id="cfOpenDataFolder" type="button" data-ui="openFolder">Open folder</button><button class="secondary-button" id="cfChangeDataFolder" type="button" data-ui="changeFolder">Change folder</button></div>
+    <div class="folder-actions"><button class="secondary-button settings-secondary" id="cfOpenDataFolder" type="button" data-ui="openFolder">Open folder</button><button class="secondary-button settings-secondary" id="cfChangeDataFolder" type="button" data-ui="changeFolder">Change folder</button></div>
     <div id="cfDataFolderStatus" class="sub" role="status" aria-live="polite"></div>
   </div>
-  <div class="desktop-settings" id="desktopSettings" hidden><button class="ghost" id="cfOnboarding" type="button" data-ui="firstSetup">First-time setup</button><button class="ghost" id="cfAbout" type="button" data-ui="about">About Perfumer</button></div>
+  <div class="desktop-settings" id="desktopSettings" hidden><button class="ghost settings-secondary" id="cfOnboarding" type="button" data-ui="firstSetup">First-time setup</button><button class="ghost settings-secondary" id="cfAbout" type="button" data-ui="about">About Perfumer</button></div>
   <div id="cf_error" role="alert" style="color:#b42318"></div>
   </fieldset>
   <div class="row"><button id="cfCancel" class="ghost" style="border:1px solid var(--line2)" data-ui="cancel">Cancel</button><button id="cfSave" data-ui="save">Save</button></div>
@@ -539,6 +541,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
 </div>
 <script src="/web/result-store.js"></script>
 <script src="/web/selection-state.js"></script>
+<script src="/web/research-sources.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const msgs=$("#msgs");
@@ -662,6 +665,7 @@ function addToolStep(name,summary,args,callId){
   d.querySelector('.tname').textContent=prettyName(name);
   d.querySelector('.tsum').textContent=summary||'';
   d.querySelector('.targs').textContent=(args||'').slice(0,1000);
+  window.PerfumerResearch?.setup(d,args);
   msgs.appendChild(d); followLatest(follow);
   openTools[callId||name]=d; return d; }
 function addProgress(value){
@@ -718,13 +722,13 @@ function renderBandProvenance(res){
   const box=$('#bandProvenance'),body=$('#bandProvenanceData');
   body.replaceChildren();
   const p=res.model_provenance||{},checkpoint=p.checkpoint||{};
-  box.hidden=!(res.model_version||p.model_version||res.provenance?.model_version||res.structure_fingerprint||checkpoint.sha256);
+  box.hidden=!(res.model_version||p.model_version||res.provenance?.model_version||res.structure_fingerprint||checkpoint.sha256||res.eigenvalues_ev?.length||res.raw_eigenvalues_ev?.length);
   if(box.hidden)return;
   box.querySelector('summary').textContent=ui('模型与结构来源','Model and geometry provenance');
   const source=String(res.geometry_source||'');
   const geometry=res.material_library?.reused?ui('材料库原始输入（MP/VASP）','Original material-library input (MP/VASP)'):source.toLowerCase()==='qe-relaxed'?ui('已通过 QE 验证的弛豫结构','QE-verified relaxed geometry'):
     source.includes('unrelaxed')?ui('未经弛豫的输入结构','Unrelaxed input geometry'):ui('历史或未经验证的结构','Historical or unverified geometry');
-  const convention=ui('模型参考零点（非独立计算的费米能级）','Model reference zero (not an independently calculated Fermi level)');
+  const convention=ui('0 eV：模型参考零点；未独立验证费米能级或电子占据。','0 eV: Model reference zero; Fermi level and occupations are not independently verified.');
   const entries=[
     [ui('模型版本','Model version'),resultModelLabel(res)],
     [ui('几何来源','Geometry source'),geometry],
@@ -776,13 +780,21 @@ function drawBand(res){
   $('#bandSmoothing').checked=currentConfig.band_smoothing!==false;
   const legacy=display.reason==='legacy_smoothed_raw_unavailable';
   $('#bandSmoothing').disabled=legacy;
-  $('#band-display-note').textContent=legacy?ui('此历史结果已平滑且未保存原始值，无法恢复原始曲线。','This historical result is already smoothed and has no saved raw values; its raw curve cannot be restored.'):
-    '';
+  $('#band-display-note').textContent='';
   const assessment=window.PerfumerBandDisplay?.assess(res),notes=[];
+  if(legacy)notes.push(ui('此历史结果已平滑且未保存原始值，无法恢复原始曲线。','This historical result is already smoothed and has no saved raw values; its raw curve cannot be restored.'));
   if(assessment?.status==='rank_inconsistent')notes.push(ui('预测带序存在冲突；保留原始曲线，带隙与金属性无法确定。','Predicted band ordering is inconsistent. Raw curves are preserved; gap and metallicity are indeterminate.'));
-  if(['vb','vbm'].includes(res.convention)&&Number.isFinite(assessment?.nominalGap))notes.push(ui(`全部名义价带/导带组间隔：${Number(assessment.nominalGap.toPrecision(6))} eV。负值表示名义带组重叠，不能单凭此判为金属。`,`All nominal valence/conduction group separation: ${Number(assessment.nominalGap.toPrecision(6))} eV. Negative values indicate nominal overlap and do not establish metallicity.`));
-  notes.push(ui('0 eV 为模型参考零点；未独立验证费米能级或电子占据。','0 eV is the model reference zero; Fermi level and occupations are not independently verified.'));
-  $('#band-display-note').textContent=[$('#band-display-note').textContent,...notes].filter(Boolean).join(' ');
+  if(['vb','vbm'].includes(res.convention)&&Number.isFinite(assessment?.nominalGap)){
+    const term=document.createElement('dt'),definition=document.createElement('dd');
+    term.textContent=ui('名义带组间隔','Nominal band-group separation');
+    definition.textContent=ui(`${Number(assessment.nominalGap.toPrecision(6))} eV。负值表示名义带组重叠，不能单凭此判为金属。`,`${Number(assessment.nominalGap.toPrecision(6))} eV. Negative values indicate nominal overlap and do not establish metallicity.`);
+    $('#bandProvenanceData').append(term,definition);$('#bandProvenance').hidden=false;
+  }
+  if(notes.length){
+    const term=document.createElement('dt'),definition=document.createElement('dd');
+    term.textContent=ui('数据状态','Data status');definition.textContent=notes.join(' ');
+    $('#bandProvenanceData').append(term,definition);$('#bandProvenance').hidden=false;
+  }
   const X=res.kpath_x, xmax=Math.max(...X)||1;
   const plotX=display.curveX?.length?display.curveX:X;
   const plotValues=display.curveValues?.length?display.curveValues:S;
@@ -954,11 +966,32 @@ $('#relaxMetric').onchange=()=>{relaxView.metric=$('#relaxMetric').value;if(last
 /* ---------- tool results -> artifacts panel ---------- */
 function resultStatus(status){return ({completed:ui('已完成','Completed'),failed:ui('失败','Failed'),cancelled:ui('已取消','Cancelled'),interrupted:ui('已中断','Interrupted'),unconverged:ui('未收敛','Not converged')})[status]||status;}
 function resultLabel(record){return `${record.sequence}. ${record.name||record.formula||ui('结构','Structure')} · ${prettyName(record.tool)} · ${resultStatus(record.status)}`;}
+function renderResultIdentity(record){
+  const host=$('#resultIdentity'),expanded=host.querySelector('details')?.open||false;
+  host.replaceChildren();if(!record)return;
+  const fields=(entries,className)=>{
+    const list=document.createElement('dl');list.className=className;
+    for(const [label,value] of entries){
+      if(value===undefined||value===null||value==='')continue;
+      const term=document.createElement('dt'),definition=document.createElement('dd');
+      term.textContent=label;definition.textContent=String(value);list.append(term,definition);
+    }
+    return list;
+  };
+  host.append(fields([[ui('材料','Material'),record.formula||record.name],[ui('来源','Source'),record.source]],'result-identity-fields'));
+  const technical=fields([[ui('调用编号','Call ID'),record.callId],[ui('结构指纹','Structure fingerprint'),record.fingerprint]],'result-identity-fields');
+  if(technical.childElementCount){
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    details.className='result-record-details';details.open=expanded;summary.textContent=ui('计算记录详情','Calculation record details');details.append(summary,technical);host.append(details);
+  }
+}
 function refreshResultPicker(){
   $('#resultPicker').hidden=!resultStore.records.length;
   $('#resultSelectLabel').textContent=ui('选择计算结果','Select calculation result');
   $('#resultSelect').replaceChildren(...resultStore.records.map(record=>new Option(resultLabel(record),record.id)));
   $('#resultSelect').value=selectedResult?.id||'';
+  renderResultIdentity(selectedResult);
+  $('#resultDownloads').querySelectorAll('[data-download-label]').forEach(link=>link.textContent=downloadLabel(link.dataset.downloadLabel));
 }
 function resetResultViews(){
   lastBand=null;lastRelax=null;lastStruct=null;lastMotion=undefined;clearStructureView();
@@ -972,11 +1005,10 @@ function selectResult(id,changePane=true){
   resetResultViews();selectedResult=record;
   lastBand=record.band;lastRelax=record.relax;lastStruct=record.structure;lastMotion=record.motion;
   $('#jsonview').textContent=JSON.stringify(record.result,null,2).slice(0,400000);
-  $('#resultIdentity').textContent=[record.formula||record.name,record.source?ui('来源：','Source: ')+record.source:'',ui('调用：','Call: ')+record.callId,record.fingerprint?ui('结构：','Geometry: ')+record.fingerprint:''].filter(Boolean).join(' · ');
   $('#resultDownloads').replaceChildren();
   for(const [label,url] of Object.entries(record.artifacts)){
     if(typeof url!=='string'||!/^\/artifacts\/(?!\/)/.test(url)||/[\\\x00-\x20]/.test(url))continue;
-    const link=document.createElement('a');link.href=url;link.textContent=/\.[a-z0-9]+$/i.test(label)?label:downloadLabel(label);link.target='_blank';link.rel='noopener noreferrer';$('#resultDownloads').append(link);
+    const link=document.createElement('a');link.href=url;link.textContent=/\.[a-z0-9]+$/i.test(label)?label:downloadLabel(label);if(!/\.[a-z0-9]+$/i.test(label))link.dataset.downloadLabel=label;link.target='_blank';link.rel='noopener noreferrer';$('#resultDownloads').append(link);
   }
   if(lastBand)drawBand(lastBand);if(lastRelax)drawRelax(lastRelax);
   if(lastStruct){drawStruct3D(lastStruct);updateStructTable(lastStruct);}window.perfumerMotionResult?.(lastMotion);
@@ -999,36 +1031,19 @@ async function loadCandidateBand(record){
   finally{record.bandLoading=false;}
 }
 $('#resultSelect').onchange=()=>selectResult($('#resultSelect').value);
-function safeResearchURL(value){try{const url=new URL(value);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password?url:null;}catch{return null;}}
-function showResearchSources(row,details){
-  if(!row)return;
-  const sources=(details.results||details.sources||[]).filter(source=>safeResearchURL(source.url)).slice(0,12);
-  const cards=document.createElement('div');cards.className='research-cards';
-  for(const source of sources){
-    const url=safeResearchURL(source.url),card=document.createElement('article');card.className='research-card';
-    const link=document.createElement('a');link.className='research-source';link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=String(source.title||url.hostname);
-    const domain=document.createElement('span');domain.className='research-domain';domain.textContent=url.hostname;
-    const snippet=document.createElement('p');snippet.textContent=String(source.snippet||source.description||source.excerpt||'').slice(0,420);
-    card.append(link,domain);if(snippet.textContent)card.append(snippet);
-    // Preview is inert text supplied by search. Remote pages are never embedded.
-    if(source.content||source.text){const preview=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('p');summary.textContent=ui('预览摘要','Preview excerpt');body.textContent=String(source.content||source.text).slice(0,2000);preview.append(summary,body);card.append(preview);}
-    cards.append(card);
-  }
-  if(cards.childElementCount)row.append(cards);
-  for(const html of (details.search_suggestions||[]).filter(value=>typeof value==='string').slice(0,2)){
-    const frame=document.createElement('iframe');frame.title=ui('Google Search 建议','Google Search suggestions');frame.className='search-suggestions';frame.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');frame.referrerPolicy='no-referrer';
-    frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><base target="_blank">'+DOMPurify.sanitize(html,{FORBID_TAGS:['script','iframe','form','input','style','img'],FORBID_ATTR:['style','src','srcset']});row.append(frame);
-  }
-}
-function handleToolResult(ev){
+function handleToolResult(ev,resolvedRow){
   const r=ev.result||{};
   $("#jsonview").textContent=JSON.stringify(r,null,2).slice(0,400000);
-  const toolRow=[...msgs.querySelectorAll('.msg.tool')].filter(row=>ev.call_id?row.dataset.callId===ev.call_id:row.dataset.tool===ev.name).at(-1);
-  const toolDetail=toolRow?.querySelector('.tool-detail');
-  if(toolDetail&&!ev.isError&&ev.name==='web_search'){
-    const details=r.details||r;
-    showResearchSources(toolRow,details);
+  const callId=ev.call_id||ev.tool_call_id;
+  let toolRow=resolvedRow||(callId?openTools[callId]:Object.values(openTools).find(row=>row.dataset.tool===ev.name))||[...msgs.querySelectorAll('.msg.tool')].filter(row=>callId&&row.dataset.callId===String(callId)&&row.dataset.tool===ev.name).at(-1);
+  if(!toolRow&&window.PerfumerResearch?.isResearch(ev.name)){
+    // Imported histories can contain only results. Give each result its own disclosure.
+    toolRow=addToolStep(ev.name,'','',callId||'research-result-'+(ev.seq??crypto.randomUUID()));
+    toolRow.toolResult=ev;
+    finishToolStep(ev.name,window.PerfumerUI?.toolSummary(ev)||ev.summary,ev.isError,toolRow.dataset.callId,ev.status);
   }
+  const toolDetail=toolRow?.querySelector('.tool-detail');
+  window.PerfumerResearch?.render(toolRow,ev);
   if(toolDetail) for(const [label,url] of Object.entries(r.artifact_urls||{})){
     if(typeof url!=='string'||!/^\/artifacts\/(?!\/)/.test(url)||/[\\\x00-\x20]/.test(url)) continue;
     const link=document.createElement('a'); link.href=url;
@@ -1071,12 +1086,12 @@ function handleEvent(ev){
     agentEl.querySelector(".body").classList.add("streaming");
   } else if(ev.type==="tool_call"){
     stopStream(agentEl); agentEl=null; agentAcc="";
-    const callId=resultStore.noteCall(ev);addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments,ev.call_id||callId);
+    const callId=resultStore.noteCall(ev);addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments,ev.call_id||ev.tool_call_id||callId);
   } else if(ev.type==="tool_result"){
-    const row=toolRowFor(ev.name,ev.call_id);if(row)row.toolResult=ev;
+    const row=toolRowFor(ev.name,ev.call_id||ev.tool_call_id);if(row)row.toolResult=ev;
     const outcome=ev.status&&ev.status!=='completed'?ev.status:(['relax_structure','continue_relax'].includes(ev.name)&&!ev.isError&&ev.result?.converged!==true?'unconverged':ev.status);
-    finishToolStep(ev.name, window.PerfumerUI?.toolSummary(ev)||ev.summary, ev.isError,ev.call_id,outcome);
-    handleToolResult(ev);
+    finishToolStep(ev.name, window.PerfumerUI?.toolSummary(ev)||ev.summary, ev.isError,ev.call_id||ev.tool_call_id,outcome);
+    handleToolResult(ev,row);
   } else if(ev.type==="status"){
     addProgress(ev.text);
   } else if(ev.type==="error"){
@@ -1417,10 +1432,14 @@ $('#sessionMenuArchive').onclick=()=>{
 };
 let renamingSession=null,renameSaving=false;
 function closeRename(){if(renameSaving)return;$('#renameDialog').close();renamingSession=null;sessionAction=false;syncInteractionState();}
+function refreshRenameDialogLanguage(){
+  $('#renameTitle').textContent=ui('重命名会话','Rename conversation');$('#renameLabel').textContent=ui('会话名称','Conversation title');$('#renameCancel').textContent=ui('取消','Cancel');$('#renameSave').textContent=ui('保存','Save');
+}
+window.addEventListener('perfumer:language',()=>{refreshResultPicker();refreshRenameDialogLanguage();});
 $('#sessionMenuRename').onclick=()=>{
   const selected=sessionMenuState;if(!selected||sessionActionBlocked(selected.session))return;
   renamingSession={...selected.session};closeSessionMenu();sessionAction=true;syncInteractionState();
-  $('#renameTitle').textContent=ui('重命名会话','Rename conversation');$('#renameLabel').textContent=ui('会话名称','Conversation title');$('#renameCancel').textContent=ui('取消','Cancel');$('#renameSave').textContent=ui('保存','Save');$('#renameError').textContent='';$('#renameInput').value=renamingSession.title||'';
+  refreshRenameDialogLanguage();$('#renameError').textContent='';$('#renameInput').value=renamingSession.title||'';
   $('#renameDialog').showModal();$('#renameInput').focus();$('#renameInput').select();
 };
 $('#renameCancel').onclick=closeRename;$('#renameDialog').addEventListener('cancel',event=>{event.preventDefault();closeRename();});

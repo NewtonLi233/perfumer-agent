@@ -7,10 +7,10 @@
     [body.querySelector('label[for="cf_context_mode"]'),'context'],
     [document.getElementById('settingsWeb'),'web'],
     [body.querySelector('[data-ui="calculationSettings"]'),'calculation'],
-    [body.querySelector('[data-ui="appearanceSettings"]').parentElement,'appearance'],
-    [document.getElementById('cfDataFolder'),'data']
+    [document.getElementById('settingsLanguage'),'language'],
+    [document.getElementById('settingsDataDisplay'),'data']
   ]);
-  const labels={connection:['模型接入','Connection'],context:['会话','Conversation'],web:['搜索','Research'],calculation:['计算','Calculation'],appearance:['显示','Appearance'],data:['数据','Data']};
+  const labels={connection:['模型接入','Connection'],context:['会话','Conversation'],web:['搜索','Research'],calculation:['计算','Calculation'],language:['语言','Language'],data:['数据','Data']};
   const panels=new Map();let panel;
   for(const node of [...body.children]){
     if(node.id==='cf_error')continue;
@@ -21,7 +21,6 @@
     panel?.append(node);
   }
   for(const id of ['settingsContext'])document.getElementById(id).open=true;
-  body.querySelector('[data-ui="appearanceSettings"]').parentElement.open=true;
   let current='connection';
   function select(id){
     if(!panels.has(id))id='connection';current=id;
