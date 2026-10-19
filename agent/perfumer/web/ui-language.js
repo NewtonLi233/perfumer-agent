@@ -2,6 +2,8 @@
 (() => {
   const pick=(zh,en)=>uiLanguage==='zh'?chineseText(zh):en;
   const labels={
+    materialsProject:['Materials Project','Materials Project'],materialsProjectEnabled:['启用 Materials Project API','Enable Materials Project API'],materialsProjectKey:['Materials Project API 密钥','Materials Project API key'],materialsProjectClear:['删除已保存的 Materials Project API 密钥','Remove saved Materials Project API key'],materialsProjectTest:['测试 Materials Project','Test Materials Project'],
+    materialsProjectHelp:['按化学式或 mp-ID 查询公开晶体结构。测试使用当前输入或已保存的密钥读取 mp-149，不发送对话与文件。保存不会测试 API。启用后可按要求进行在线查询。','Queries public structures by formula or mp-ID. Test reads mp-149 using the entered or saved key; no conversation or files are sent. Saving does not test the API. Enable this service for requested online lookups.'],
     webTools:['可选网络研究','Optional web research'],webToolsHelp:['按需启用任一服务。两项均可跳过，稍后再配置。','Enable either service when useful. You can skip both and configure them later.'],
     webSearch:['Google Search（使用 Google API）','Google Search (using the Google API)'],googleKey:['Google API 密钥','Google API key'],googleClear:['删除已保存的 Google API 密钥','Remove saved Google API key'],googleAdvanced:['Google Search 模型','Google Search model'],googleModel:['Gemini 模型 ID','Gemini model ID'],webFetch:['读取公开网页','Read public web pages'],
     webPermission:['启用后，助手可在对话研究中调用对应服务。Google Search 使用单独的 API 密钥，可能产生费用。保存不会发起网络测试；当前请求明确要求离线时不联网。','Enabling a service permits research during chats. Google Search uses its own API key and may incur charges. Saving does not send a network test; an explicit offline request stays offline.'],
@@ -62,6 +64,7 @@
     window.PerfumerSettingsTabs?.refresh();
     if(typeof refreshResultPicker==='function')refreshResultPicker();
     if(typeof refreshGoogleKeyStatus==='function')refreshGoogleKeyStatus();
+    if(typeof refreshMaterialsProjectKeyStatus==='function')refreshMaterialsProjectKeyStatus();
   }
   function brandText(value,language=uiLanguage){
     const branded=String(value).replace(/(?<![\w./\\-])pooled_point[\w.-]*(?![\w./\\-])/gi,'Perfumer-band model v1.0').replace(/(?<![\w./\\-])(?:AI[- /]?MACE|MACE)(?:\s*\/\s*FIRE)?(?:\s+(?:model|模型))?(?![\w./\\-])/gi,'Perfumer relax model v1.0')
@@ -100,6 +103,8 @@
     if(event.name==='screen_material_candidates')return pick('候选能带比较已完成；这是模型预测，结果见记录。','Candidate band comparison completed; these are model predictions. See the record.');
     if(event.name==='search_material_library')return pick(`找到 ${r.total??0} 条候选输入。`,`Found ${r.total??0} candidate inputs.`);
     if(event.name==='load_material_library_structure')return pick('结构已载入当前会话。','Structure loaded into this conversation.');
+    if(event.name==='search_materials_project')return pick(`Materials Project：找到 ${(r.details||r).results?.length??0} 个结构。`,`Materials Project: found ${(r.details||r).results?.length??0} structures.`);
+    if(event.name==='import_materials_project_structure')return pick(`Materials Project 结构 ${(r.details||r).material_id||''} 已载入当前会话。`,`Materials Project structure ${(r.details||r).material_id||''} imported into this conversation.`);
     if(event.name==='web_search')return pick(`找到 ${(r.details||r).results?.length??0} 条网页来源。`,`Found ${(r.details||r).results?.length??0} web sources.`);
     if(event.name==='fetch_web_page')return pick('已读取网页，来源见详情。','Web page read; source is in the details.');
     const relaxLabel=brandText(r.model?.model_version||r.phases?.[0]?.name||'Perfumer relax model v1.0');

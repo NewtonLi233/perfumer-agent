@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {webcrypto} from 'node:crypto';
 import {test} from 'node:test';
 
 const html=fs.readFileSync(new URL('../web/index.html',import.meta.url),'utf8').replace(/\r\n/g,'\n');
@@ -10,6 +11,11 @@ const app=scripts.find(match=>! /\bsrc\s*=/i.test(match[1])&&/^\s*const \$=/.tes
 const module=fs.readFileSync(new URL('../web/motion.js',import.meta.url),'utf8');
 assert(app);new vm.Script(app);new vm.Script(module);
 const toolHandler=app.slice(app.indexOf('function resultStatus('),app.indexOf('/* ---------- event stream handling'));
+// Result-only imported histories now create their original tool disclosure.
+// Load those real helpers too, rather than replacing that production path.
+const toolSteps=app.slice(app.indexOf('function addToolStep('),app.indexOf('/* ---------- tabs'));
+const followScroll=app.slice(app.indexOf('function nearLatest('),app.indexOf('function addUser('));
+const modelLabels=app.slice(app.indexOf('function bandModelLabel('),app.indexOf('function renderBandProvenance('));
 const clearArtifacts=app.slice(app.indexOf('function clearArtifacts('),app.indexOf('function newChat('));
 const plain=value=>JSON.parse(JSON.stringify(value));
 
@@ -47,7 +53,7 @@ function harness({language='zh',visible=true,initial}={}){
   const echarts={init(host){const chart={host,disposed:false,resizes:0,
     setOption(option){this.option=option;},dispose(){this.disposed=true;},resize(){this.resizes++;}};charts.push(chart);return chart;}};
   const window={$3Dmol:mol,echarts};
-  const context=vm.createContext({window,document:{getElementById:get,createElement:node},
+  const context=vm.createContext({window,crypto:webcrypto,document:{getElementById:get,createElement:node},
     localStorage:{setItem(){}},Option:class{constructor(text,value){this.text=text;this.value=value;}},downloadLabel:value=>value,prettyName:value=>value,
     console:{warn:(...args)=>warnings.push(args)},initial,language,chineseText:value=>value,
     $:selector=>get(selector.replace(/^#/,'')),msgs:node(),
@@ -57,7 +63,7 @@ function harness({language='zh',visible=true,initial}={}){
   vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;
   vm.runInContext("let resultStore=PerfumerResultStore.create('fixture'),selectedResult=null,curSession='fixture',_mol=null;",context);
   vm.runInContext("let replyLanguage=language,uiLanguage=language,lastMotion=initial,lastRelax=null,lastBand=null,lastStruct=null;let _bandChart=null,_relaxChart=null;const openTools={};let looseLog=null;const currentConfig={band_smoothing:true};const ui=(zh,en)=>uiLanguage==='zh'?zh:en;",context);
-  vm.runInContext(module,context);vm.runInContext(toolHandler+'\n'+clearArtifacts,context);
+  vm.runInContext(module,context);vm.runInContext(followScroll+'\n'+toolSteps+'\n'+modelLabels+'\n'+toolHandler+'\n'+clearArtifacts,context);
   return {get,window,context,viewers,charts,warnings,run:code=>vm.runInContext(code,context),
     set:result=>window.perfumerMotionResult(result),
     change(id,value){get(id).value=String(value);get(id).onchange();},

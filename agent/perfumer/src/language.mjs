@@ -115,6 +115,8 @@ export function localizedToolSummary(name, result, language, fallback, isError =
   const n = value => typeof value === 'number' ? Number(value.toPrecision(6)) : (zh ? '未获得' : 'unavailable');
   if(name==='search_material_library')return zh?`找到 ${result.total??0} 条候选输入。`:`Found ${result.total??0} candidate inputs.`;
   if(name==='load_material_library_structure')return zh?'结构已载入当前会话。':'Structure loaded into this conversation.';
+  if(name==='search_materials_project')return zh?`Materials Project：找到 ${result.results?.length??0} 个结构。`:`Materials Project: found ${result.results?.length??0} structures.`;
+  if(name==='import_materials_project_structure')return zh?`Materials Project 结构 ${result.material_id||''} 已载入当前会话。`:`Materials Project structure ${result.material_id||''} imported into this conversation.`;
   if(name==='generate_material_candidates')return zh?`已生成 ${result.candidate_count??0} 个虚拟结构，已完成 ${result.screening?.filter(item=>item.screen_status==='predicted').length??0} 项能带预测；稳定性尚未验证。`:`Generated ${result.candidate_count??0} virtual structures with ${result.screening?.filter(item=>item.screen_status==='predicted').length??0} band predictions; stability is unverified.`;
   if(name==='web_search')return zh?`找到 ${result.results?.length??0} 条网页来源。`:`Found ${result.results?.length??0} web sources.`;
   if(name==='fetch_web_page')return zh?'已读取网页，来源见详情。':'Web page read; source is in the details.';

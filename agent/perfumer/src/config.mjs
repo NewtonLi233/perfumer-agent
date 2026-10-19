@@ -38,6 +38,8 @@ export const DEFAULT_CONFIG = {
   web_fetch_enabled: false,
   google_search_api_key: '',
   google_search_model: 'gemini-3.8-flash',
+  materials_project_enabled: false,
+  materials_project_api_key: '',
 };
 
 /** Effective config: when builtin is on, the endpoint fields resolve to BUILTIN. */

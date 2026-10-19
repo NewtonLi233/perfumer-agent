@@ -27,6 +27,7 @@ import {isUploadArchive,parseUploadArchive,extractUploadArchive} from './upload-
 import {resolveWorkspacePath} from './workspace-boundary.mjs';
 import {bandAnalysisSummary} from './band-summary.mjs';
 import {UIStateStore} from './ui-state.mjs';
+import {materialsProjectConfig,searchMaterialsProject} from './materials-project.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
@@ -39,6 +40,7 @@ if (!['127.0.0.1', '::1', 'localhost'].includes(HOST)) throw new Error('Perfumer
 const runs = new RunManager({sessionsRoot:SESSIONS, saveSession});
 const activeSessions = {has:id=>runs.isActive(id)};
 let connectionTestRunning=false;
+let materialsProjectTestRunning=false;
 
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
@@ -224,6 +226,9 @@ const server = createServer(async (req, res) => {
         google_search_model: raw.google_search_model,
         google_search_api_key: '',
         google_search_api_key_set: !!raw.google_search_api_key,
+        materials_project_enabled: raw.materials_project_enabled === true,
+        materials_project_api_key: '',
+        materials_project_api_key_set: !!raw.materials_project_api_key,
         custom_base_url: raw.base_url,
         custom_model: raw.model,
         api_key: "",
@@ -231,6 +236,18 @@ const server = createServer(async (req, res) => {
         builtin_available: process.env.PERFUMER_DESKTOP==='1' ? false : await builtinAvailable(),
         builtin_label: BUILTIN.label,
       });
+    }
+    if(req.method==='POST'&&url.pathname==='/api/materials-project/test'){
+      if(materialsProjectTestRunning)return json(res,409,{error:'A Materials Project connection test is already running.'});
+      const body=await readBody(req);
+      if(!body||typeof body!=='object'||Array.isArray(body))return json(res,400,{error:'Materials Project settings must be an object.'});
+      const config=materialsProjectConfig(body,loadConfigRaw()),controller=new AbortController();
+      const stop=()=>{if(!res.writableEnded)controller.abort();};res.once('close',stop);materialsProjectTestRunning=true;
+      try{
+        const result=await searchMaterialsProject({query:'mp-149',limit:1},{config,signal:controller.signal});
+        if(!result.results.some(item=>item.material_id==='mp-149'))return json(res,502,{error:'Materials Project did not return the test record.',code:'MP_TEST_RECORD'});
+        return json(res,200,{ok:true,source:'Materials Project',material_id:'mp-149',tested_at:new Date().toISOString()});
+      }finally{materialsProjectTestRunning=false;res.off('close',stop);}
     }
     if(req.method==='POST'&&url.pathname==='/api/connection/context'){
       const body=await readBody(req),saved=loadConfigRaw();
@@ -272,6 +289,7 @@ const server = createServer(async (req, res) => {
       if(process.env.PERFUMER_DESKTOP==='1'&&body.builtin===true)return json(res,400,{error:'Desktop connects to existing services. Choose a provider or a custom endpoint.'});
       const cfg = loadConfigRaw();
       const previous = {...cfg};
+      Object.assign(cfg,materialsProjectConfig(body,cfg));
       for(const key of ['web_search_enabled','web_fetch_enabled'])if(body[key]!==undefined){
         if(typeof body[key]!=='boolean')return json(res,400,{error:'Invalid '+key});
         cfg[key]=body[key];

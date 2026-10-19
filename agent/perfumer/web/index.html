@@ -299,6 +299,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
 <link rel="stylesheet" href="/web/research-sources.css">
 <link rel="stylesheet" href="/web/focus-refinement.css">
 <link rel="stylesheet" href="/web/conversation-timing.css">
+<link rel="stylesheet" href="/web/activity-feed.css">
 </head>
 <body>
 <aside id="sidebar">
@@ -487,6 +488,15 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <details class="settings-advanced"><summary data-ui="googleAdvanced">Google Search model</summary><label for="cf_google_model" data-ui="googleModel">Gemini model ID</label><input id="cf_google_model" type="text" spellcheck="false"></details>
   <label class="check"><input id="cf_web_fetch" type="checkbox"><span data-ui="webFetch">Read public web pages</span></label>
   <p class="sub" data-ui="webPermission">Enabling a service permits requested research during chats. Google Search uses its own API key and may incur charges. Saving does not send a network test.</p>
+  <div class="settings-section" data-ui="materialsProject">Materials Project</div>
+  <label class="check"><input id="cf_mp_enabled" type="checkbox"><span data-ui="materialsProjectEnabled">Enable Materials Project API</span></label>
+  <label for="cf_mp_key" data-ui="materialsProjectKey">Materials Project API key</label>
+  <input id="cf_mp_key" type="password" autocomplete="new-password" spellcheck="false">
+  <div id="cf_mp_key_status" class="sub"></div>
+  <label class="check"><input id="cf_mp_clear" type="checkbox"><span data-ui="materialsProjectClear">Remove saved Materials Project API key</span></label>
+  <button id="cf_mp_test" type="button" class="settings-secondary" data-ui="materialsProjectTest">Test Materials Project</button>
+  <div id="cf_mp_test_status" class="sub" role="status" aria-live="polite"></div>
+  <p class="sub" data-ui="materialsProjectHelp">Queries public structures by formula or mp-ID. Test reads mp-149 using the entered or saved key; no conversation or files are sent. Saving does not test the API. Enable this service for requested online lookups.</p>
   <div class="settings-section" data-ui="calculationSettings">计算协议</div>
   <label for="cf_steps" data-ui="steps">Perfumer relax model v1.0 步数（1–500）</label>
   <input id="cf_steps" type="number" min="1" max="500" step="1" value="100">
@@ -546,6 +556,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
 <script src="/web/research-sources.js"></script>
 <script src="/web/focus-refinement.js"></script>
 <script src="/web/conversation-timing.js"></script>
+<script src="/web/activity-feed.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const msgs=$("#msgs");
@@ -641,7 +652,7 @@ function nearLatest(){ return msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight
 function followLatest(follow){ if(follow) msgs.scrollTop=msgs.scrollHeight; }
 function addUser(text,attachments=[],event){ const d=document.createElement("div"); d.className="msg user";
   const b=document.createElement("div"); b.className="body"; b.textContent=[text,...attachments.map(path=>'📎 '+path)].filter(Boolean).join('\n');
-  d.appendChild(b); msgs.appendChild(d);window.PerfumerConversation?.add(msgs,d,event,uiLanguage); msgs.scrollTop=msgs.scrollHeight; return d; }
+  d.appendChild(b); msgs.appendChild(d);window.PerfumerConversation?.add(msgs,d,event,uiLanguage);window.PerfumerActivity?.begin(msgs,d,event,uiLanguage); msgs.scrollTop=msgs.scrollHeight; return d; }
 function addAgent(language=replyLanguage){ const follow=nearLatest(); const d=document.createElement("div"); d.className="msg agent";
   if(['zh','en'].includes(language))d.dataset.replyLanguage=language;
   d.innerHTML=`<div class="col"><div class="body md"></div></div>`;
@@ -670,7 +681,7 @@ function addToolStep(name,summary,args,callId){
   d.querySelector('.tsum').textContent=summary||'';
   d.querySelector('.targs').textContent=(args||'').slice(0,1000);
   window.PerfumerResearch?.setup(d,args);
-  msgs.appendChild(d); followLatest(follow);
+  if(window.PerfumerActivity)window.PerfumerActivity.add(msgs,d,uiLanguage);else msgs.appendChild(d); followLatest(follow);
   openTools[callId||name]=d; return d; }
 function addProgress(value){
   let row=Object.values(openTools).at(-1);
@@ -682,6 +693,7 @@ function addProgress(value){
   line.dataset.progress=String(value||'');line.textContent=window.PerfumerUI?.progress(value)||ui('任务正在执行。','Task in progress.');
   row.querySelector('.log-lines').replaceChildren(line);
   row.querySelector('.tsum').textContent=line.textContent;row.querySelector('.tsum').title=line.textContent;
+  window.PerfumerActivity?.refresh(row);
   followLatest(follow);
 }
 function toolRowFor(name,callId){return callId?openTools[callId]:Object.values(openTools).find(row=>row.dataset.tool===name);}
@@ -694,9 +706,9 @@ function finishToolStep(name,summary,isError=false,callId,status){
     if(t) t.textContent=isError?'×':status==='unconverged'?'!':status==='cancelled'?'−':'✓';
     if(isError) line.style.color='#b42318'; }
   const s=row.querySelector(".tsum"); if(s&&summary){ s.textContent=summary; s.title=summary; }
-  delete openTools[row.dataset.callId]; }
+  delete openTools[row.dataset.callId];window.PerfumerActivity?.refresh(row); }
 function prettyName(n){
-  const research={generate_material_candidates:['生成并比较假设候选晶体','Generate and compare hypothetical crystals'],screen_material_candidates:['比较候选材料能带','Compare candidate bands'],search_material_library:['检索材料库','Search material library'],load_material_library_structure:['载入材料库结构','Load library structure'],web_search:['Google Search','Google Search'],fetch_web_page:['读取网页','Read web page']};
+  const research={generate_material_candidates:['生成并比较假设候选晶体','Generate and compare hypothetical crystals'],screen_material_candidates:['比较候选材料能带','Compare candidate bands'],search_material_library:['检索材料库','Search material library'],load_material_library_structure:['载入材料库结构','Load library structure'],search_materials_project:['查询 Materials Project','Search Materials Project'],import_materials_project_structure:['导入 Materials Project 结构','Import Materials Project structure'],web_search:['Google Search','Google Search'],fetch_web_page:['读取网页','Read web page']};
   if(research[n])return ui(...research[n]);
   if(n==='runtime')return ui('运行日志','Run log'); if(uiLanguage==='zh') return ({relax_structure:'Perfumer relax model v1.0 → Quantum ESPRESSO',continue_relax:'继续结构弛豫',inspect_structure:'检查实际原子数与层数',prepare_structure:'提取并验证单层',predict_band_structure:'Perfumer 能带模型',memory_search:'检索本会话记忆',bash:'执行命令',read:'读取文件',write:'写入文件',edit:'编辑文件'})[n]||n;
   return n==="relax_structure"?"Perfumer relax model v1.0 → Quantum ESPRESSO":
@@ -969,7 +981,10 @@ $('#relaxMetric').onchange=()=>{relaxView.metric=$('#relaxMetric').value;if(last
 
 /* ---------- tool results -> artifacts panel ---------- */
 function resultStatus(status){return ({completed:ui('已完成','Completed'),failed:ui('失败','Failed'),cancelled:ui('已取消','Cancelled'),interrupted:ui('已中断','Interrupted'),unconverged:ui('未收敛','Not converged')})[status]||status;}
-function resultLabel(record){return `${record.sequence}. ${record.name||record.formula||ui('结构','Structure')} · ${prettyName(record.tool)} · ${resultStatus(record.status)}`;}
+function resultLabel(record){
+  const action=({predict_band_structure:ui('能带预测','Band prediction'),relax_structure:ui('结构弛豫','Structure relaxation'),continue_relax:ui('继续弛豫','Continued relaxation')})[record.tool]||prettyName(record.tool);
+  return `${record.sequence}. ${PerfumerResultStore.materialLabel(record)||ui('结构','Structure')} · ${action} · ${resultStatus(record.status)}`;
+}
 function renderResultIdentity(record){
   const host=$('#resultIdentity'),expanded=host.querySelector('details')?.open||false;
   host.replaceChildren();if(!record)return;
@@ -982,8 +997,8 @@ function renderResultIdentity(record){
     }
     return list;
   };
-  host.append(fields([[ui('材料','Material'),record.formula||record.name],[ui('来源','Source'),record.source]],'result-identity-fields'));
-  const technical=fields([[ui('调用编号','Call ID'),record.callId],[ui('结构指纹','Structure fingerprint'),record.fingerprint]],'result-identity-fields');
+  host.append(fields([[ui('材料','Material'),PerfumerResultStore.materialLabel(record)],[ui('化学式','Formula'),record.formula&&record.formula!==record.name?record.formula:''],[ui('来源','Source'),record.source]],'result-identity-fields'));
+  const technical=fields([[ui('模型','Model'),record.model?bandModelLabel(record.model):record.band?resultModelLabel(record.band):''],[ui('调用编号','Call ID'),record.callId],[ui('结构指纹','Structure fingerprint'),record.fingerprint]],'result-identity-fields');
   if(technical.childElementCount){
     const details=document.createElement('details'),summary=document.createElement('summary');
     details.className='result-record-details';details.open=expanded;summary.textContent=ui('计算记录详情','Calculation record details');details.append(summary,technical);host.append(details);
@@ -1040,14 +1055,15 @@ function handleToolResult(ev,resolvedRow){
   $("#jsonview").textContent=JSON.stringify(r,null,2).slice(0,400000);
   const callId=ev.call_id||ev.tool_call_id;
   let toolRow=resolvedRow||(callId?openTools[callId]:Object.values(openTools).find(row=>row.dataset.tool===ev.name))||[...msgs.querySelectorAll('.msg.tool')].filter(row=>callId&&row.dataset.callId===String(callId)&&row.dataset.tool===ev.name).at(-1);
-  if(!toolRow&&window.PerfumerResearch?.isResearch(ev.name)){
+  if(!toolRow&&ev.name){
     // Imported histories can contain only results. Give each result its own disclosure.
-    toolRow=addToolStep(ev.name,'','',callId||'research-result-'+(ev.seq??crypto.randomUUID()));
+    toolRow=addToolStep(ev.name,'','',callId||'tool-result-'+(ev.seq??crypto.randomUUID()));
     toolRow.toolResult=ev;
     finishToolStep(ev.name,window.PerfumerUI?.toolSummary(ev)||ev.summary,ev.isError,toolRow.dataset.callId,ev.status);
   }
   const toolDetail=toolRow?.querySelector('.tool-detail');
   window.PerfumerResearch?.render(toolRow,ev);
+  if(toolRow)window.PerfumerActivity?.refresh(toolRow);
   if(toolDetail) for(const [label,url] of Object.entries(r.artifact_urls||{})){
     if(typeof url!=='string'||!/^\/artifacts\/(?!\/)/.test(url)||/[\\\x00-\x20]/.test(url)) continue;
     const link=document.createElement('a'); link.href=url;
@@ -1071,6 +1087,7 @@ function handleEvent(ev){
     lastEventSeq=ev.seq;
   }
   window.PerfumerConversation?.observe(msgs,ev,uiLanguage);
+  window.PerfumerActivity?.observe(msgs,ev,uiLanguage);
   if(ev.type==='session_title'){
     setChatTitle(ev.title||ui('新对话','New conversation'));void refreshChatlist();
   } else if(ev.type==='user'){
@@ -1083,13 +1100,16 @@ function handleEvent(ev){
   } else if(ev.type==='context'){
     updateContext(ev);
   } else if(ev.type==='llm_replace'){
+    window.PerfumerActivity?.answer(msgs,ev,uiLanguage);
     if(!agentEl) agentEl=addAgent();
     agentAcc=ev.text; setAgent(agentEl,agentAcc);
   } else if(ev.type==="llm_delta"){
+    window.PerfumerActivity?.answer(msgs,ev,uiLanguage);
     if(!agentEl){ agentEl=addAgent(); agentAcc=""; }
     agentAcc+=ev.text; setAgent(agentEl,agentAcc);
     agentEl.querySelector(".body").classList.add("streaming");
   } else if(ev.type==="tool_call"){
+    window.PerfumerActivity?.prepare(msgs,agentEl,ev,uiLanguage);
     stopStream(agentEl); agentEl=null; agentAcc="";
     const callId=resultStore.noteCall(ev);addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments,ev.call_id||ev.tool_call_id||callId);
   } else if(ev.type==="tool_result"){
@@ -1122,6 +1142,7 @@ function closePendingTools(status){
 }
 function paintRunTime(){
   window.PerfumerConversation?.update(msgs,currentRun,uiLanguage);
+  window.PerfumerActivity?.update(msgs,currentRun,uiLanguage);
   const disconnected=runActive(currentRun)&&!$('#btnReconnect').hidden;
   $('#runBar').hidden=!disconnected;
   $('#runText').textContent=disconnected?ui('连接已断开；请重新连接查看任务状态。','Connection lost; reconnect to check the task.'):'';
@@ -1645,6 +1666,7 @@ async function loadSession(id){
   if(restoreResult)selectResult(restoreResult);
   if(!s.run)closePendingTools('interrupted');
   if(!runActive(s.run)){ stopStream(agentEl); agentEl=null; agentAcc=""; }
+  window.PerfumerActivity?.replayed(msgs,s.run,uiLanguage);
   msgs.classList.remove("replay");
   syncSelectedSession();
   msgs.scrollTop=msgs.scrollHeight;
@@ -1820,6 +1842,8 @@ async function loadConfig(isCurrent=()=>true){
   $('#cf_provider').value=c.provider||'custom';
   $('#cf_web_search').checked=c.web_search_enabled===true;$('#cf_web_fetch').checked=c.web_fetch_enabled===true;
   $('#cf_google_key').value='';$('#cf_google_clear').checked=false;$('#cf_google_model').value=c.google_search_model||'gemini-3.8-flash';
+  $('#cf_mp_enabled').checked=c.materials_project_enabled===true;$('#cf_mp_key').value='';$('#cf_mp_clear').checked=false;
+  cancelMaterialsProjectTest();$('#cf_mp_test_status').textContent='';refreshMaterialsProjectKeyStatus();
   refreshGoogleKeyStatus();
   $('#cf_context_mode').value=c.context_mode||'manual';
   window.PerfumerConnection?.load(c);
@@ -1832,6 +1856,25 @@ function modelDisplayLabel(label){
 function refreshGoogleKeyStatus(){
   $('#cf_google_key_status').textContent=currentConfig.google_search_api_key_set?ui('已保存密钥；留空即可保留。','A key is saved; leave blank to keep it.'):ui('尚未保存密钥。Google Search 需要单独的 Google API 密钥。','No key saved. Google Search requires a separate Google API key.');
 }
+function refreshMaterialsProjectKeyStatus(){
+  $('#cf_mp_key_status').textContent=currentConfig.materials_project_api_key_set?ui('已保存 Materials Project API 密钥；留空即可保留。','A Materials Project API key is saved; leave blank to keep it.'):ui('尚未保存 Materials Project API 密钥。','No Materials Project API key saved.');
+}
+let materialsProjectTestController=null;
+function cancelMaterialsProjectTest(){materialsProjectTestController?.abort();materialsProjectTestController=null;$('#cf_mp_test').disabled=false;}
+$('#cf_mp_test').onclick=async()=>{
+  if(materialsProjectTestController)return;
+  const controller=new AbortController();materialsProjectTestController=controller;
+  $('#cf_mp_test').disabled=true;$('#cf_mp_test_status').textContent=ui('正在读取 Materials Project 测试记录…','Reading the Materials Project test record…');
+  try{
+    const response=await fetch('/api/materials-project/test',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({materials_project_api_key:$('#cf_mp_key').value.trim(),materials_project_api_key_clear:$('#cf_mp_clear').checked})});
+    const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Connection failed'),{code:result.code});
+    if(materialsProjectTestController===controller)$('#cf_mp_test_status').textContent=ui('连接成功，已读取 mp-149。当前输入尚未保存。','Connected; mp-149 was retrieved. Current edits are not saved yet.');
+  }catch(error){if(materialsProjectTestController===controller&&!controller.signal.aborted){
+    const messages={MP_KEY_REQUIRED:['请先填写 Materials Project API 密钥。','Enter your Materials Project API key first.'],MP_AUTH:['Materials Project 拒绝了此密钥，请检查密钥与账户权限。','Materials Project rejected the key. Check your key and account access.'],MP_RATE_LIMIT:['请求达到 Materials Project 限流，请稍后重试。','Materials Project rate limit reached. Retry later.'],MP_TIMEOUT:['Materials Project 连接超时，请稍后重试。','Materials Project timed out. Retry later.']};
+    $('#cf_mp_test_status').textContent=messages[error.code]?ui(...messages[error.code]):ui('Materials Project 测试失败，请检查网络与 API 密钥后重试。','Materials Project test failed. Check your connection and API key, then retry.');
+  }}finally{if(materialsProjectTestController===controller){materialsProjectTestController=null;$('#cf_mp_test').disabled=false;}}
+};
+for(const id of ['cf_mp_key','cf_mp_clear','cf_mp_enabled'])$('#'+id).oninput=()=>{cancelMaterialsProjectTest();$('#cf_mp_test_status').textContent='';};
 function refreshModelLabels(){
   const c=currentConfig;
   $('#cfBtMeta').textContent=modelDisplayLabel(c.builtin_label)+' · '+(c.builtin_available?ui('在线','online'):ui('离线','offline'));
@@ -1874,7 +1917,7 @@ $('#cfClose').onclick=()=>{if(!settingsSaving)$('#cfCancel').click();};
 $('#cfCancel').onclick=()=>{
   if(settingsSaving)return;
   settingsRequest++;configLoadRevision++;settingsLoading=false;settingsReady=false;
-  window.PerfumerConnection?.cancelTest();uiLanguage=currentConfig.ui_language;refreshUILanguage();$('#modal').style.display='none';syncSettingsState();
+  window.PerfumerConnection?.cancelTest();cancelMaterialsProjectTest();uiLanguage=currentConfig.ui_language;refreshUILanguage();$('#modal').style.display='none';syncSettingsState();
 };
 $("#cf_ui_language").onchange=()=>{uiLanguage=$("#cf_ui_language").value==='zh'?'zh':'en';refreshUILanguage();refreshRuntime();};
 $("#cfBuiltin").onclick=()=>{ setBuiltin(!$("#cfBuiltin").classList.contains("on")); refreshRuntime(); };
@@ -1882,12 +1925,15 @@ $('#cfEndpointToggle').onclick=()=>$('#cfBuiltin').click();
 $("#cfSave").onclick=async()=>{ if(settingsLoading||settingsSaving||!settingsReady)return;const builtin=$("#cfBuiltin").classList.contains("on");
   const body={builtin,ui_language:$('#cf_ui_language').value,band_smoothing:$('#cf_band_smoothing').checked,ai_steps:Number($('#cf_steps').value),ai_step_mode:$('#cf_mode').value,
     web_search_enabled:$('#cf_web_search').checked,web_fetch_enabled:$('#cf_web_fetch').checked,google_search_model:$('#cf_google_model').value.trim(),google_search_api_key_clear:$('#cf_google_clear').checked,
+    materials_project_enabled:$('#cf_mp_enabled').checked,materials_project_api_key_clear:$('#cf_mp_clear').checked,
     context_length:Number($('#cf_context').value),context_mode:builtin?'manual':$('#cf_context_mode').value,max_output_tokens:Number($('#cf_output').value),auto_compact:$('#cf_compact').checked,
     memory_enabled:$('#cf_memory').checked,stream_usage:$('#cf_usage').checked,max_tokens_field:$('#cf_token_field').value};
   if(!Number.isInteger(body.ai_steps)||body.ai_steps<1||body.ai_steps>500){ $('#cf_error').textContent=ui('请输入 1–500 之间的整数。','Enter an integer from 1 to 500.'); return; }
   if(body.context_mode==='manual'&&body.context_length-body.max_output_tokens<10240){ $('#cf_error').textContent=ui('当前输出上限占用过多空间。请增大上下文，或降低单次回答上限。','The output limit leaves too little input space. Increase context length or reduce the response limit.'); return; }
   if(!builtin){ body.provider=$('#cf_provider').value; body.base_url=$("#cf_base").value; body.api_key=$("#cf_key").value; body.model=$("#cf_model").value; }
   if($('#cf_google_key').value.trim())body.google_search_api_key=$('#cf_google_key').value.trim();
+  if($('#cf_mp_key').value.trim())body.materials_project_api_key=$('#cf_mp_key').value.trim();
+  cancelMaterialsProjectTest();
   window.PerfumerConnection?.cancelTest();
   settingsSaving=true;syncSettingsState();$('#cf_error').textContent='';
   try {

@@ -31,7 +31,7 @@ export function createToolLoopGuard({limit=3,language='en',onTrip=()=>{}}={}) {
       if(!isError&&['write','edit'].includes(toolCall.name)) {
         for(const [savedKey,item] of results)if(item.readOnly)results.delete(savedKey);
       }
-      results.set(key,{signature,count,readOnly:['read','inspect_structure','search_material_library','memory_search','web_search','fetch_web_page'].includes(toolCall.name)});
+      results.set(key,{signature,count,readOnly:['read','inspect_structure','search_material_library','search_materials_project','memory_search','web_search','fetch_web_page'].includes(toolCall.name)});
       if(count<limit)return;
       failure=new Error(reason(toolCall.name));failure.code='TOOL_LOOP_GUARD';failure.phase='tool_execution';
       failure.tool_name=toolCall.name;failure.repeat_count=count;failure.call_key=key;
