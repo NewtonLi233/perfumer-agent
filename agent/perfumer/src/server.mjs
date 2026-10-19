@@ -846,17 +846,16 @@ async function yield_demo(channel, session, example, language = 'en', signal, cf
     `**Relaxation**: Perfumer relax model ran ${relax.phases[0].steps} optimizer steps (${relax.ai_step_mode}). ` +
     `Quantum ESPRESSO PBE relax converged to max atomic force ${relax.fmax_final_ev_per_A} eV/Å. ` +
     `Perfumer relax model ΔE=${relax.ai_energy_change_ev} eV; QE ΔE=${relax.qe_energy_change_ev} eV (separate energy references).\n\n` +
-    `**Bands**: ${band.model_version||bandModelIdentity().label} predicts 12 outputs under the ${band.convention} convention. ${bandAnalysisSummary(a,'en')} ` +
+    `**Bands**: ${band.model_version||bandModelIdentity().label} predicts 12 outputs under the ${band.convention} convention. ${bandAnalysisSummary(band,'en')} ` +
     `most dispersive band #${a.most_dispersive_band} ` +
     `(span ${a.band_dispersion_ev[a.most_dispersive_band]} eV).\n\n` +
     `The right-hand panel shows the interactive band chart and the structure. ` +
-    `Energies are on the model's own reference scale; this is an ML prediction ` +
-    `meant for screening — certify with DFT before drawing conclusions.`;
+    `Energies are in eV on the model reference scale.`;
   const chinese = `### ${example} 计算结果\n\n` +
     `**弛豫**：Perfumer relax model 已完成 ${relax.phases[0].steps} 个优化步（${relax.ai_step_mode === 'fixed' ? '固定步数' : '最多步数'}）。` +
     `Quantum ESPRESSO 已收敛，最终最大原子力为 ${relax.fmax_final_ev_per_A} eV/Å。` +
     `Perfumer relax model 能量变化 ${relax.ai_energy_change_ev} eV；QE 能量变化 ${relax.qe_energy_change_ev} eV，两阶段能量基准不同。\n\n` +
-    `**能带**：${band.model_version||bandModelIdentity().label} 预测 ${band.eigenvalues_ev[0][0].length} 条输出。${bandAnalysisSummary(a,'zh')}` +
+    `**能带**：${band.model_version||bandModelIdentity().label} 预测 ${band.eigenvalues_ev[0][0].length} 条输出。${bandAnalysisSummary(band,'zh')}` +
     `使用 QE 弛豫后的结构；能量零点为模型参考。`;
   channel.push({ type: "llm_delta", text: (language === 'zh' ? chinese : english) +
     downloadsMarkdown(collectDownloads([

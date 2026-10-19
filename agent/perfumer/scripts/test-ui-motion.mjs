@@ -21,6 +21,7 @@ const plain=value=>JSON.parse(JSON.stringify(value));
 
 function harness({language='zh',visible=true,initial}={}){
   const nodes=new Map(),viewers=[],charts=[],warnings=[];
+  let activePane='p-motion';
   function node(tag='div'){
     const classes=new Set();let content='';
     return {tagName:tag.toUpperCase(),children:[],style:{},dataset:{},hidden:false,value:'',attributes:{},clientWidth:640,clientHeight:360,
@@ -58,10 +59,11 @@ function harness({language='zh',visible=true,initial}={}){
     console:{warn:(...args)=>warnings.push(args)},initial,language,chineseText:value=>value,
     $:selector=>get(selector.replace(/^#/,'')),msgs:node(),
     drawRelax(){},drawBand(){},drawStruct3D(){},updateStructTable(){},openArtifacts(){},closeArtifactsPanel(){},clearStructureView(){},stopStream(){},agentEl:null,agentAcc:'',
+    activateResultPane(id){activePane=id;get('p-motion').classList.toggle('on',id==='p-motion');},activeResultPane:()=>activePane,persistedSessions:new Set(),
     showPane(id){get('p-motion').classList.toggle('on',id==='p-motion');if(id==='p-motion')window.perfumerMotionShow?.();},
   });
   vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;
-  vm.runInContext("let resultStore=PerfumerResultStore.create('fixture'),selectedResult=null,curSession='fixture',_mol=null;",context);
+  vm.runInContext("let resultStore=PerfumerResultStore.create('fixture'),selectedResult=null,resultPaneSelections={},curSession='fixture',_mol=null;",context);
   vm.runInContext("let replyLanguage=language,uiLanguage=language,lastMotion=initial,lastRelax=null,lastBand=null,lastStruct=null;let _bandChart=null,_relaxChart=null;const openTools={};let looseLog=null;const currentConfig={band_smoothing:true};const ui=(zh,en)=>uiLanguage==='zh'?zh:en;",context);
   vm.runInContext(module,context);vm.runInContext(followScroll+'\n'+toolSteps+'\n'+modelLabels+'\n'+toolHandler+'\n'+clearArtifacts,context);
   return {get,window,context,viewers,charts,warnings,run:code=>vm.runInContext(code,context),
@@ -261,17 +263,22 @@ test('actual tool wiring isolates motion by selected result and restores earlier
   assert(h.run('lastMotion.available'));assert.equal(h.get('motion-content').hidden,false);
   const earlier=h.run('selectedResult.id');
   h.tool({name:'predict_band_structure',result:{eigenvalues_ev:[[[0]]],input_structure:structure}});
+  assert.equal(h.run('selectedResult.id'),earlier,'A background result does not steal the active relaxation.');h.run('selectResult(resultStore.records.at(-1).id)');
   assert.equal(h.run('lastMotion'),undefined);assert.equal(h.get('motion-content').hidden,true);
   h.context.earlier=earlier;h.run('selectResult(earlier)');assert(h.run('lastMotion.available'));assert.equal(h.get('motion-content').hidden,false);
   h.tool({name:'inspect_structure',result:{structure}});
+  h.run('selectResult(resultStore.records.at(-1).id)');
   assert.equal(h.run('lastMotion'),undefined);assert.equal(h.get('motion-content').hidden,true);
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
   h.tool({name:'prepare_structure',result:{structure}});
+  h.run('selectResult(resultStore.records.at(-1).id)');
   assert.equal(h.get('motion-content').hidden,true);
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
   h.tool({name:'relax_structure',result:{trajectory:[],relaxed_structure:structure}});
+  h.run('selectResult(resultStore.records.at(-1).id)');
   assert.equal(h.run('lastMotion'),null);assert(h.get('motion-empty').textContent.includes('历史结果'));
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
+  h.run('selectResult(resultStore.records.at(-1).id)');
   const valid=h.run('selectedResult.id');
   h.tool({name:'relax_structure',isError:true,result:{error:'failed'}});
   assert.equal(h.run('selectedResult.id'),valid,'An empty failed call must not replace the explicitly selected valid result.');

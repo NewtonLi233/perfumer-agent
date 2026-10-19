@@ -137,7 +137,7 @@ export function localizedToolSummary(name, result, language, fallback, isError =
       : `Perfumer relax model v1.0 completed ${steps} steps; QE ${result.converged ? 'converged' : 'convergence not verified'}; final maximum force ${n(result.fmax_final_ev_per_A)} eV/Å.`)+movement;
   }
   if (name === 'predict_band_structure') {
-    return recordedBandLabel(result.model_version)+(zh?'：':': ')+bandAnalysisSummary(result.analysis,language);
+    return recordedBandLabel(result.model_version)+(zh?'：':': ')+bandAnalysisSummary(result,language);
   }
   return language === 'zh' ? '工具执行完成，详细数据见结果。' : 'The tool completed; see the result for details.';
 }

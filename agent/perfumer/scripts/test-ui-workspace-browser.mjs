@@ -175,7 +175,7 @@ try{
   const originalBand=JSON.stringify(band.eigenvalues_ev);
   await page.evaluate(({band,structure})=>{
     band.model_version='pooled_point_lr1e4_final';band.model_provenance={checkpoint:{path:'models/pooled_point_lr1e4_final.pth',sha256:'fixture-checksum'}};
-    lastBand=band;lastStruct=structure;openArtifacts();showPane('p-band');addProgress('Preparing real QE');
+    const record=resultStore.add({name:'predict_band_structure',call_id:'workspace-band',result:{...band,input_structure:structure}});selectResult(record.id);addProgress('Preparing real QE');
   },{band,structure});
   await page.waitForFunction(()=>document.querySelector('#hslabels')?.children.length>0);
   await page.waitForTimeout(500);

@@ -1,5 +1,6 @@
 /* Bounded model context; the saved transcript remains complete and unchanged. */
 import {conservativeTextTokens,createTextTokenCounter} from './token-counting.mjs';
+import {bandAnalysisForResult,bandAnalysisSummary} from './band-summary.mjs';
 const RESERVED_TOKENS = 4096; // pi-ai 0.85.1 buildBaseOptions safety reserve.
 const EMPTY_USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
@@ -36,14 +37,16 @@ const SUMMARY_FIELDS = ['formula', 'n_atoms', 'layer_count', 'periodic_dimension
   'structure_path', 'cif_path', 'converged', 'ai_converged', 'refinement_run',
   'ai_steps_requested', 'ai_step_mode', 'fmax_final_ev_per_A', 'energy_change_ev',
   'ai_energy_change_ev', 'qe_energy_change_ev', 'geometry_source', 'band_engine',
-  'band_gap_ev', 'is_metallic_by_prediction', 'n_bands_crossing_fermi', 'error'];
+  'band_gap_ev', 'band_overlap_ev', 'nominal_indirect_gap_ev', 'classification', 'analysis_source',
+  'energy_reference', 'n_channels_crossing_model_zero', 'is_metallic_by_prediction', 'n_bands_crossing_fermi', 'error'];
 
 function smallToolSummary(message) {
   const text = textContent(message);
   let data = message.details;
   if (!data && text.length < 262144) { try { data = JSON.parse(text); } catch {} }
   const fields = {};
-  for (const candidate of [data, data?.analysis, data?.inspection]) {
+  const analysis=message.toolName==='predict_band_structure'?bandAnalysisForResult(data||{}):data?.analysis;
+  for (const candidate of [data, analysis, data?.inspection]) {
     if (!candidate || typeof candidate !== 'object') continue;
     for (const key of SUMMARY_FIELDS) {
       const value = candidate[key];
@@ -54,6 +57,25 @@ function smallToolSummary(message) {
   if (Object.keys(fields).length) return { source: 'tool_result', tool: message.toolName, fields };
   const summary = excerpt(text, 220);
   return summary ? { source: 'tool_result_excerpt', tool: message.toolName, text: summary } : null;
+}
+
+// Rebuild legacy band-tool text for the model request only. Persisted messages
+// and downloadable scientific records remain unchanged.
+function refreshHistoricalBands(messages,language){
+  let changed=false;
+  const output=messages.map(message=>{
+    if(message.role!=='toolResult'||message.toolName!=='predict_band_structure'||message.isError)return message;
+    let data=message.details;
+    if(!data){const text=textContent(message);if(text.length<262144)try{data=JSON.parse(text);}catch{}}
+    if(!data||typeof data!=='object'||data.analysis?.schema_version==='perfumer-band-analysis-v3')return message;
+    const analysis=bandAnalysisForResult(data),result={...data,analysis};
+    const geometry=data.material_library?.reused?'input geometry':data.geometry_source;
+    const text=bandAnalysisSummary(result,language)+` Analysis: ${JSON.stringify(analysis)}.`
+      +(geometry?` Geometry: ${geometry}.`:'')+(data.model_version?` Model: ${data.model_version}.`:'');
+    changed=true;
+    return {...message,details:result,content:[{type:'text',text},...(Array.isArray(message.content)?message.content.filter(block=>block.type!=='text'):[])]};
+  });
+  return changed?output:messages;
 }
 
 function buildMemory(messages, tokenLimit, language,count=textTokens) {
@@ -170,6 +192,7 @@ export function createContextManager({ contextLength, maxOutputTokens, autoCompa
   async function transform(messages, signal) {
     signal?.throwIfAborted();
     if (!Array.isArray(messages)) throw new TypeError('Context messages must be an array.');
+    messages=refreshHistoricalBands(messages,language);
     const memoryText = typeof persistentMemory === 'function' ? await persistentMemory() : persistentMemory;
     remembered = memoryText ? {role:'user',content:String(memoryText),timestamp:Date.now()} : null;
     prefixTokens = basePrefixTokens + (remembered ? messageTokens(remembered,count) : 0);

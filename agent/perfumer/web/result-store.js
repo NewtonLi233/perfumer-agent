@@ -9,6 +9,20 @@
   const hasRelaxation=r=>recordedSteps(r.trajectory)||recordedSteps(r.qe?.trajectory)||(r.atomic_motion?.available===true&&Array.isArray(r.atomic_motion.stages)&&r.atomic_motion.stages.some(stage=>Array.isArray(stage.atoms)&&stage.atoms.some(atom=>vector(atom?.start_cart_A)&&vector(atom?.end_unwrapped_cart_A)&&vector(atom?.displacement_cart_A))));
   const pendingStatus=status=>['pending','queued','running','cancelling'].includes(status);
   const failedStatus=status=>['failed','cancelled','interrupted'].includes(status);
+  const panes=['p-band','p-struct','p-relax','p-motion','p-json'];
+  function matchesPane(record,pane){
+    if(!record)return false;
+    if(pane==='p-band')return !!(record.band||record.bandUrl);
+    if(pane==='p-relax'||pane==='p-motion')return !!record.relax;
+    if(pane==='p-struct')return !!record.structure;
+    return pane==='p-json';
+  }
+  const forPane=(records,pane)=>records.filter(record=>matchesPane(record,pane));
+  const defaultPane=record=>record?.band||record?.bandUrl?'p-band':record?.relax?'p-relax':record?.structure?'p-struct':'p-json';
+  function chooseForPane(records,pane,remembered,current){
+    const available=forPane(records,pane);
+    return available.find(record=>record.id===remembered)||available.find(record=>record.id===current)||available.findLast(record=>!failedStatus(record.status))||available.at(-1)||null;
+  }
   function parseArgs(value){try{return typeof value==='string'?JSON.parse(value):value||{};}catch{return {};}}
   const text=value=>typeof value==='string'?value.trim():'';
   const sourceMaterialId=value=>text(value).replaceAll('\\','/').match(/(?:^|\/)materials_project\/(mp-\d+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/i)?.[1]||'';
@@ -75,6 +89,6 @@
     }
     return {session,records,noteCall,add};
   }
-  root.PerfumerResultStore={create,structureOf,materialIdentity,materialLabel,hasRelaxation,failedStatus};
+  root.PerfumerResultStore={create,structureOf,materialIdentity,materialLabel,hasRelaxation,failedStatus,panes,matchesPane,forPane,defaultPane,chooseForPane};
   if(typeof module==='object')module.exports=root.PerfumerResultStore;
 })(typeof window==='object'?window:globalThis);

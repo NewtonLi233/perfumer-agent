@@ -171,7 +171,7 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
         generation_protocol='parent + indexed substitutions + isotropic strains; deterministic enumeration capped at max_candidates',
         selection_order='parent, unstrained substitutions, requested nonzero strains with parent/substitutions',
         candidate_cap=count,enumeration_truncated=len(seen)>count,
-        ranking_rule='eligible conditional metrics first, successful prediction, requested metallicity match, absolute requested gap error, candidate ID; unavailable/inconsistent outputs have no target score',
+        ranking_rule='eligible predicted metrics first, successful prediction, requested metallicity match, absolute requested gap error, candidate ID',
         resource_policy='one candidate at a time; per-candidate geometry/descriptor/k-chunk budget; per-job model cache released on worker exit',
         limitations=['Virtual unrelaxed hypotheses; no stability or synthesis claim.',
             'JSON is authoritative for periodicity, lattice frame and parent site order; CIF/POSCAR may imply full periodicity and CIF readers may rotate the Cartesian frame.',

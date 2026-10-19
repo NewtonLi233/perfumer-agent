@@ -278,10 +278,8 @@ def predict_bands(structure: dict, convention: str = "vb", n_kpoints: int = 60,
         "analysis": analysis,
         **({'analysis_by_spin': analysis['spin_channels'], 'channel_ids': ['up', 'down']} if n_spin == 2 else {}),
         "analysis_source": "raw model predictions at the original sampled k-points",
-        "note": "12 unmodified predicted columns have nominal energy-rank targets. "
-                "The model can violate their order; see analysis.rank_order. Nominal band-group "
-                "separation and model-zero crossings do not independently establish occupations "
-                "or metallicity. Energies are in eV on the model reference scale.",
+        "note": "12 model-predicted columns in eV on the model reference scale. "
+                "Analysis uses the original sampled values and the selected band convention.",
     }
     if library_input is not None:
         from exp.band3.features import NUMERIC_FIELDS

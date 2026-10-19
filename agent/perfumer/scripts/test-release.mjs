@@ -6,8 +6,12 @@ import os from 'node:os';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tests=[
   "test-band-display.mjs",
+  "test-band-analysis.mjs",
+  "test-band-memory.mjs",
   "test-material-identity.mjs",
   "test-result-lifecycle.mjs",
+  "test-result-panes.mjs",
+  "test-ui-selection-state.mjs",
   "test-symmetry-label-layout.mjs",
   "test-context.mjs",
   "test-memory.mjs",

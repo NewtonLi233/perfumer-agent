@@ -33,7 +33,7 @@ let state;
 const update=async patch=>(state=await api('/api/ui-state',{body:{expected_revision:state.revision,...patch}}));
 try{
   await start();
-  state=await api('/api/ui-state');assert.deepEqual(state,{selectedSession:null,selectedResults:{},revision:0});
+  state=await api('/api/ui-state');assert.deepEqual(state,{selectedSession:null,selectedResults:{},selectedResultViews:{},revision:0});
   await api('/api/ui-state',{authenticated:false,status:403});
   await api('/api/ui-state',{authenticated:false,body:{expected_revision:0,selectedSession:null},status:403});
   const a=await api('/api/sessions',{body:{title:'材料 A'},status:201}),b=await api('/api/sessions',{body:{title:'材料 B'},status:201});
@@ -81,7 +81,7 @@ try{
   pass('Archive, restore, permanent deletion, result clearing and explicit New chat remain correct after restart');
 
   const isolatedRoot=path.join(root,'isolated'),sessionsRoot=path.join(isolatedRoot,'sessions');fs.mkdirSync(sessionsRoot,{recursive:true});
-  const isolated=new UIStateStore({dataRoot:isolatedRoot,sessionsRoot});assert.deepEqual(isolated.get(),{selectedSession:null,selectedResults:{},revision:0});
+  const isolated=new UIStateStore({dataRoot:isolatedRoot,sessionsRoot});assert.deepEqual(isolated.get(),{selectedSession:null,selectedResults:{},selectedResultViews:{},revision:0});
   const patch={};for(let i=0;i<=MAX_UI_SELECTIONS;i++){const id='selection'+i;fs.writeFileSync(path.join(sessionsRoot,id+'.json'),'{}');patch[id]='r'+i;}
   assert.throws(()=>isolated.update({expected_revision:0,selectedResults:patch}),/Too many/);assert.equal(isolated.get().revision,0);
   fs.writeFileSync(path.join(sessionsRoot,'__proto__.json'),'{}');

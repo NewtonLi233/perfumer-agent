@@ -69,7 +69,8 @@ test('saved UI language stays independent of old Chinese conversation and model 
   assert.equal(h.run('replyLanguage'),'zh');
   h.event({type:'language',language:'en'});assert.equal(h.run('uiLanguage'),'zh');
   const metals=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:{convention:'fermi',analysis:{n_bands_crossing_fermi:3}}});
-  assert(metals.includes('金属性未验证'),'Legacy zero crossings must not imply an independent Fermi level or metallicity.');
+  assert(metals.includes('能带预测已完成'),'Historical output without original samples or current metrics keeps a concise completion summary.');
+  assert(!metals.includes('金属'),'A historical field must not imply independently established metallicity.');
 });
 
 test('only real tool progress is collapsed and coalesced with a truthful final summary',()=>{
@@ -167,10 +168,23 @@ test('disconnected paths retain the full axis range when a later segment resets 
   const chart=h.charts.at(-1).option;assert.equal(chart.xAxis.max,8);assert(chart.series[0].data.some(p=>p[0]===1&&p[1]===null));
 });
 
+test('spin headers recompute each raw channel instead of repeating stale historical gaps',()=>{
+  const h=harness(),row=[-4,-3,-2,-1,.4,.1,.8,.3,.5,.6,.7,.9];
+  const raw=[[row.slice(),row.slice()],[row.map((value,index)=>index<6?value-2:value),row.map((value,index)=>index<6?value-2:value)]];
+  const res={convention:'vb',raw_eigenvalues_ev:raw,eigenvalues_ev:structuredClone(raw),kpath_x:[0,1],highsym_labels:{G:[0],X:[1]},analysis_by_spin:[{band_gap_ev:7},{band_gap_ev:8}]};
+  const before=JSON.stringify(res);h.context.res=res;h.run('drawBand(res)');
+  assert.match(h.$('#band-spin-note').textContent,/Predicted band-group overlap in this channel: 0.1 eV/);
+  assert.doesNotMatch(h.$('#band-spin-note').textContent,/7 eV/);
+  h.run("uiLanguage='zh';bandView.spin=1;drawBand(res)");
+  assert.match(h.$('#band-spin-note').textContent,/本通道预测带隙：1.9 eV/);
+  assert.doesNotMatch(h.$('#band-spin-note').textContent,/8 eV/);
+  assert.equal(JSON.stringify(res),before);
+});
+
 test('legacy filtered results without raw samples are not labelled as original predictions',()=>{
   const h=harness();h.context.res={eigenvalues_ev:[[[0],[2],[1]]],kpath_x:[0,1,2],smoothed:true};h.run('drawBand(res)');
   assert.equal(h.$('#bandSmoothing').disabled,true);assert.equal(h.$('#band-display-note').textContent,'');
-  assert(h.$('#bandProvenanceData').children.some(node=>node.textContent.includes('cannot be restored')));
+  assert(h.$('#bandProvenanceData').children.some(node=>node.textContent.includes('saved smoothed curves')));
   const chart=h.charts.at(-1).option,point={data:chart.series[0].data[0],marker:'',seriesName:'Band 0'};
   assert(chart.tooltip.formatter([point]).includes('Historical saved values'));
 });

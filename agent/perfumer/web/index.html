@@ -561,7 +561,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
 const $=s=>document.querySelector(s);
 const msgs=$("#msgs");
 let lastBand=null,lastRelax=null,lastStruct=null;
-let resultStore=PerfumerResultStore.create(null),selectedResult=null;
+let resultStore=PerfumerResultStore.create(null),selectedResult=null,resultPaneSelections={};
 let navigationRevision=0;const persistedSessions=new Set();
 let lastMotion=undefined;
 let _bandChart=null,_relaxChart=null,_mol=null;
@@ -719,16 +719,20 @@ function prettyName(n){
   n==="write"?"Wrote a file":n==="edit"?"Edited a file":n; }
 
 /* ---------- tabs ---------- */
-document.querySelectorAll(".atab").forEach(t=>t.onclick=()=>{
-  document.querySelectorAll(".atab").forEach(x=>x.classList.remove("on"));
+function activateResultPane(id){
+  document.querySelectorAll('.atab').forEach(tab=>{const selected=tab.dataset.pane===id;tab.classList.toggle('on',selected);tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;});
   document.querySelectorAll(".pane").forEach(x=>x.classList.remove("on"));
-  t.classList.add("on"); $("#"+t.dataset.pane).classList.add("on");
-  if(t.dataset.pane==="p-band"&&lastBand) drawBand(lastBand);
-  if(t.dataset.pane==="p-relax"&&lastRelax) drawRelax(lastRelax);
-  if(t.dataset.pane==="p-struct"&&lastStruct) drawStruct3D(lastStruct);
-  if(t.dataset.pane==="p-motion") window.perfumerMotionShow?.();
-});
-function showPane(id){ document.querySelectorAll(".atab").forEach(t=>{ if(t.dataset.pane===id) t.click(); }); }
+  $('#'+id).classList.add('on');
+}
+const activeResultPane=()=>document.querySelector('.atab.on')?.dataset.pane||'p-band';
+document.querySelectorAll('.atab').forEach(tab=>tab.onclick=()=>showPane(tab.dataset.pane));
+function showPane(id){
+  if(!PerfumerResultStore.panes.includes(id))return;
+  const record=PerfumerResultStore.chooseForPane(resultStore.records,id,resultPaneSelections[id],selectedResult?.id);
+  activateResultPane(id);
+  if(record)selectResult(record.id,false);else{clearSelectedResult();rememberResultView();}
+  if(id==='p-motion')window.perfumerMotionShow?.();
+}
 
 /* ---------- band chart (ECharts) ---------- */
 function bandModelLabel(value){return /pooled_point[\w.-]*/i.test(String(value||''))?'Perfumer-band model v1.0':value;}
@@ -743,7 +747,7 @@ function renderBandProvenance(res){
   const source=String(res.geometry_source||'');
   const geometry=res.material_library?.reused?ui('材料库原始输入（MP/VASP）','Original material-library input (MP/VASP)'):source.toLowerCase()==='qe-relaxed'?ui('已通过 QE 验证的弛豫结构','QE-verified relaxed geometry'):
     source.includes('unrelaxed')?ui('未经弛豫的输入结构','Unrelaxed input geometry'):ui('历史或未经验证的结构','Historical or unverified geometry');
-  const convention=ui('0 eV：模型参考零点；未独立验证费米能级或电子占据。','0 eV: Model reference zero; Fermi level and occupations are not independently verified.');
+  const convention=ui('0 eV：模型参考零点。','0 eV: Model reference zero.');
   const entries=[
     [ui('模型版本','Model version'),resultModelLabel(res)],
     [ui('几何来源','Geometry source'),geometry],
@@ -756,7 +760,7 @@ function renderBandProvenance(res){
     [ui('结构指纹','Structure fingerprint'),res.structure_fingerprint],
     [ui('材料库记录','Material library record'),res.material_library?.reused?res.material_library.selected_record.record_id:null],
     [ui('MP 编号','MP ID'),res.material_library?.reused?res.material_library.selected_record.mp_id:null],
-    [ui('输入来源','Input provenance'),res.material_library?.reused?ui('复用原始完整 k 路径和已知条件；未读取参考能带答案；不是 QE 输入文件','Original full k path and known conditions; no reference band answers; not a QE input deck'):null],
+    [ui('输入来源','Input provenance'),res.material_library?.reused?ui('材料库的完整 k 路径与计算条件','Complete k path and calculation settings from the material library'):null],
     [ui('输入校验值','Input SHA256'),res.material_library?.reused?res.material_library.selected_record.input_sha256:null],
   ];
   for(const [label,value]of entries){
@@ -779,10 +783,15 @@ function drawBand(res){
   spinSelect.value=String(bandView.spin);spinSelect.setAttribute('aria-label',ui('自旋通道','Spin channel'));
   spinNote.hidden=spinCount<2;
   const spinLabel=bandSpinLabel(bandView.spin,spinCount);
-  const spinAnalysis=Array.isArray(res.analysis_by_spin)?res.analysis_by_spin[bandView.spin]:res.analysis_by_spin?.[res.channel_ids?.[bandView.spin]||(bandView.spin===0?'up':'down')];
+  const spinAnalysis=(Array.isArray(res.analysis_by_spin)?res.analysis_by_spin[bandView.spin]:res.analysis_by_spin?.[res.channel_ids?.[bandView.spin]||(bandView.spin===0?'up':'down')])||res.analysis?.spin_channels?.[bandView.spin];
+  const spinAssessment=window.PerfumerBandDisplay?.assess({...res,analysis:spinAnalysis||{},
+    eigenvalues_ev:res.eigenvalues_ev?.[bandView.spin]?[res.eigenvalues_ev[bandView.spin]]:undefined,
+    raw_eigenvalues_ev:res.raw_eigenvalues_ev?.[bandView.spin]?[res.raw_eigenvalues_ev[bandView.spin]]:undefined});
   let spinSummary='';
-  if(Number.isFinite(spinAnalysis?.band_gap_ev))spinSummary=ui(` 本通道预测带隙：${Number(spinAnalysis.band_gap_ev.toPrecision(6))} eV。`,` Predicted gap in this channel: ${Number(spinAnalysis.band_gap_ev.toPrecision(6))} eV.`);
-  else if(Number.isFinite(spinAnalysis?.n_channels_crossing_model_zero))spinSummary=ui(` 本通道有 ${spinAnalysis.n_channels_crossing_model_zero} 条曲线穿过模型参考零点。`,` ${spinAnalysis.n_channels_crossing_model_zero} channels cross the model reference zero.`);
+  if(Number.isFinite(spinAssessment?.bandGap))spinSummary=ui(` 本通道预测带隙：${Number(spinAssessment.bandGap.toPrecision(6))} eV。`,` Predicted gap in this channel: ${Number(spinAssessment.bandGap.toPrecision(6))} eV.`);
+  else if(Number.isFinite(spinAssessment?.bandOverlap))spinSummary=ui(` 本通道预测带组重叠：${Number(spinAssessment.bandOverlap.toPrecision(6))} eV。`,` Predicted band-group overlap in this channel: ${Number(spinAssessment.bandOverlap.toPrecision(6))} eV.`);
+  else if(Number.isFinite(spinAssessment?.nominalGap))spinSummary=ui(` 本通道预测带组间隔：${Number(spinAssessment.nominalGap.toPrecision(6))} eV（近零）。`,` Predicted band-group separation in this channel: ${Number(spinAssessment.nominalGap.toPrecision(6))} eV (near zero).`);
+  else if(Number.isFinite(spinAssessment?.crossings))spinSummary=ui(` 本通道有 ${spinAssessment.crossings} 条曲线穿过模型参考零点。`,` ${spinAssessment.crossings} channels cross the model reference zero.`);
   spinNote.textContent=spinCount>1?ui(`当前显示：${spinLabel}。完整下载包含全部 ${spinCount} 个自旋通道的原始预测。`,`Showing ${spinLabel}. Complete downloads include raw predictions for all ${spinCount} spin channels.`)+spinSummary:'';
   const display=window.PerfumerBandDisplay?.compute(res,currentConfig.band_smoothing!==false,bandView.spin)||{values:res.eigenvalues_ev?.[bandView.spin],smoothed:false,reason:'display_module_unavailable'};
   const S=display.values;
@@ -797,12 +806,12 @@ function drawBand(res){
   $('#bandSmoothing').disabled=legacy;
   $('#band-display-note').textContent='';
   const assessment=window.PerfumerBandDisplay?.assess(res),notes=[];
-  if(legacy)notes.push(ui('此历史结果已平滑且未保存原始值，无法恢复原始曲线。','This historical result is already smoothed and has no saved raw values; its raw curve cannot be restored.'));
-  if(assessment?.status==='rank_inconsistent')notes.push(ui('预测带序存在冲突；保留原始曲线，带隙与金属性无法确定。','Predicted band ordering is inconsistent. Raw curves are preserved; gap and metallicity are indeterminate.'));
+  if(legacy)notes.push(ui('此历史记录显示已保存的平滑曲线。','This historical record displays its saved smoothed curves.'));
   if(['vb','vbm'].includes(res.convention)&&Number.isFinite(assessment?.nominalGap)){
     const term=document.createElement('dt'),definition=document.createElement('dd');
-    term.textContent=ui('名义带组间隔','Nominal band-group separation');
-    definition.textContent=ui(`${Number(assessment.nominalGap.toPrecision(6))} eV。负值表示名义带组重叠，不能单凭此判为金属。`,`${Number(assessment.nominalGap.toPrecision(6))} eV. Negative values indicate nominal overlap and do not establish metallicity.`);
+    const overlap=assessment.nominalGap < -1e-6,nearZero=Math.abs(assessment.nominalGap)<=1e-6;
+    term.textContent=overlap?ui('预测带组重叠','Predicted band-group overlap'):nearZero?ui('预测带组间隔（近零）','Predicted band-group separation (near zero)'):ui('预测带隙','Predicted band gap');
+    definition.textContent=`${Number((overlap?-assessment.nominalGap:assessment.nominalGap).toPrecision(6))} eV`;
     $('#bandProvenanceData').append(term,definition);$('#bandProvenance').hidden=false;
   }
   if(notes.length){
@@ -1007,10 +1016,14 @@ function renderResultIdentity(record){
   }else host.append(downloads);
 }
 function refreshResultPicker(){
+  const pane=activeResultPane(),records=PerfumerResultStore.forPane(resultStore.records,pane),select=$('#resultSelect');
   $('#resultPicker').hidden=!resultStore.records.length;
-  $('#resultSelectLabel').textContent=ui('选择计算结果','Select calculation result');
-  $('#resultSelect').replaceChildren(...resultStore.records.map(record=>new Option(resultLabel(record),record.id)));
-  $('#resultSelect').value=selectedResult?.id||'';
+  const labels={'p-band':['选择能带结果','Select band result'],'p-relax':['选择弛豫结果','Select relaxation result'],'p-motion':['选择弛豫结果','Select relaxation result'],'p-struct':['选择结构结果','Select structure result'],'p-json':['选择计算结果','Select calculation result']};
+  $('#resultSelectLabel').textContent=ui(...labels[pane]);
+  select.replaceChildren(...records.map(record=>new Option(resultLabel(record),record.id)));
+  select.disabled=!records.length;
+  if(!records.length&&resultStore.records.length)select.append(new Option(ui('此视图暂无结果','No results for this view'),''));
+  select.value=records.some(record=>record===selectedResult)?selectedResult.id:'';
   renderResultIdentity(selectedResult);
   $('#resultDownloads').querySelectorAll('[data-download-label]').forEach(link=>link.textContent=downloadLabel(link.dataset.downloadLabel));
 }
@@ -1021,9 +1034,19 @@ function resetResultViews(){
   $('#bandswrap #hslabels')?.remove();$('#bandProvenance').hidden=true;$('#bandSpinControl').hidden=true;$('#band-spin-note').hidden=true;$('#band-display-note').textContent='';
   $('#structtable').textContent='';$('#relaxinfo').textContent='';$('#relaxsummary').hidden=true;$('#relaxcontrols').hidden=true;window.perfumerMotionClear?.();
 }
+function rememberResultView(){
+  window.PerfumerSelection?.setResultView(curSession,{pane:activeResultPane(),selections:resultPaneSelections},persistedSessions.has(curSession));
+}
+function clearSelectedResult(){
+  selectedResult=null;resetResultViews();$('#resultDownloads').replaceChildren();
+  $('#jsonview').textContent=ui('此视图暂无结果。','There are no results for this view.');refreshResultPicker();
+}
 function selectResult(id,changePane=true){
   const record=resultStore.records.find(item=>item.id===id);if(!record)return;
+  if(changePane)activateResultPane(PerfumerResultStore.defaultPane(record));
+  else if(!PerfumerResultStore.matchesPane(record,activeResultPane()))return;
   resetResultViews();selectedResult=record;
+  resultPaneSelections[activeResultPane()]=record.id;
   lastBand=record.band;lastRelax=record.relax;lastStruct=record.structure;lastMotion=record.motion;
   $('#jsonview').textContent=JSON.stringify(record.result,null,2).slice(0,400000);
   $('#resultDownloads').replaceChildren();
@@ -1033,10 +1056,10 @@ function selectResult(id,changePane=true){
   }
   if(lastBand)drawBand(lastBand);if(lastRelax)drawRelax(lastRelax);
   if(lastStruct){drawStruct3D(lastStruct);updateStructTable(lastStruct);}window.perfumerMotionResult?.(lastMotion);
-  if(changePane)showPane(lastBand||record.bandUrl?'p-band':lastRelax?'p-relax':'p-struct');
   refreshResultPicker();openArtifacts();
   try{localStorage.setItem('perfumer.result.'+curSession,record.id);}catch{}
   window.PerfumerSelection?.setResult(curSession,record.id,persistedSessions.has(curSession));
+  rememberResultView();
   if(record.bandUrl&&!record.band){
     $('#bandchart').textContent=record.bandLoadError?ui('能带文件未能读取；可重新选择此结果以重试，原始下载保留。','The band file could not be read. Select this result again to retry; original downloads are preserved.'):ui('正在读取此候选的已保存能带…','Loading this candidate’s saved bands…');
     if(!record.bandLoading)void loadCandidateBand(record);
@@ -1051,7 +1074,7 @@ async function loadCandidateBand(record){
   }catch{record.bandLoadError=true;if(selectedResult===record)$('#bandchart').textContent=ui('能带文件未能读取或结构不匹配；重新选择可重试。原始下载保留。','The band file is unavailable or its geometry does not match. Select again to retry; original downloads are preserved.');}
   finally{record.bandLoading=false;}
 }
-$('#resultSelect').onchange=()=>selectResult($('#resultSelect').value);
+$('#resultSelect').onchange=()=>selectResult($('#resultSelect').value,false);
 function handleToolResult(ev,resolvedRow){
   const r=ev.result||{};
   $("#jsonview").textContent=JSON.stringify(r,null,2).slice(0,400000);
@@ -1074,12 +1097,14 @@ function handleToolResult(ev,resolvedRow){
     link.target='_blank'; link.rel='noopener'; link.style.cssText='display:inline-block;margin:6px 12px 4px 0';
     toolDetail.appendChild(link);
   }
-  const record=resultStore.add(ev),replaying=msgs.classList.contains('replay');
-  if(record&&(!selectedResult||!PerfumerResultStore.failedStatus(record.status))){
-    if(replaying)selectedResult=record;else selectResult(record.id);
-  }else{
-    if(record&&!replaying)refreshResultPicker();
+  const hadResults=resultStore.records.length>0,record=resultStore.add(ev),replaying=msgs.classList.contains('replay');
+  if(replaying){if(record&&(!selectedResult||!PerfumerResultStore.failedStatus(record.status)))selectedResult=record;return;}
+  if(record&&!hadResults)selectResult(record.id);
+  else if(record&&!selectedResult&&PerfumerResultStore.matchesPane(record,activeResultPane()))selectResult(record.id,false);
+  else{
+    if(record)refreshResultPicker();
     if(selectedResult)$('#jsonview').textContent=JSON.stringify(selectedResult.result,null,2).slice(0,400000);
+    else if(hadResults)$('#jsonview').textContent=ui('此视图暂无结果。','There are no results for this view.');
   }
 }
 
@@ -1347,7 +1372,7 @@ function restorePendingAttachments(session,events){
   if(curSession===session)renderComposerAttachments();
 }
 function clearArtifacts(){
-  resultStore=PerfumerResultStore.create(curSession);selectedResult=null;refreshResultPicker();clearStructureView();
+  resultStore=PerfumerResultStore.create(curSession);selectedResult=null;resultPaneSelections={};refreshResultPicker();clearStructureView();
   for(const key of Object.keys(openTools))delete openTools[key];
   lastBand=null; lastRelax=null; lastStruct=null;
   bandView={result:null,spin:0};$('#bandSpinControl').hidden=true;$('#bandSpin').replaceChildren();$('#band-spin-note').hidden=true;$('#band-spin-note').textContent='';
@@ -1648,13 +1673,14 @@ async function loadSession(id){
   sessionAction=true; syncInteractionState();
   let s; try{ const response=await fetch('/api/sessions/'+encodeURIComponent(id));
     if(!response.ok) throw new Error((await response.json()).error||response.statusText);
-    s=await response.json(); }
+    s=await response.json();await window.PerfumerSelection?.load(); }
   catch(error){ addStatus(uiError('载入会话失败，原始错误见结果数据。','Could not load the conversation.',error)); return; }
   finally { if(navigation===navigationRevision){sessionAction=false; syncInteractionState();} }
   if(navigation!==navigationRevision)return;
   curSession=id;
   persistedSessions.add(id);
   let savedResult=window.PerfumerSelection?.result(id)||null;try{savedResult??=localStorage.getItem('perfumer.result.'+id);}catch{}
+  const savedView=window.PerfumerSelection?.resultView(id);
   restorePendingAttachments(id,s.events||[]);
   rememberSelection();
   lastEventSeq=0;
@@ -1672,7 +1698,11 @@ async function loadSession(id){
     else { try{ handleEvent(ev); }catch(e){ console.warn("replay:",e); } }
   }
   const restoreResult=savedResult&&resultStore.records.some(record=>record.id===savedResult)?savedResult:selectedResult?.id;
-  if(restoreResult)selectResult(restoreResult);
+  if(savedView&&PerfumerResultStore.panes.includes(savedView.pane)){
+    for(const [pane,resultId] of Object.entries(savedView.selections||{}))if(resultStore.records.some(record=>record.id===resultId&&PerfumerResultStore.matchesPane(record,pane)))resultPaneSelections[pane]=resultId;
+    // Old single selections seed only compatible views; stale IDs cannot bind another material.
+    showPane(savedView.pane);
+  }else if(restoreResult)selectResult(restoreResult);
   if(!s.run)closePendingTools('interrupted');
   if(!runActive(s.run)){ stopStream(agentEl); agentEl=null; agentAcc=""; }
   window.PerfumerActivity?.replayed(msgs,s.run,uiLanguage);

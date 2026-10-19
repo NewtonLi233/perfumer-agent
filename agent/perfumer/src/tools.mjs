@@ -114,8 +114,8 @@ return [
       bandModelIdentity().label+": given a crystal structure, predict 12 bands along the stored or " +
       "automatically generated k path (eV). convention: vb = semiconductor training reference, " +
       "fermi = metal E_F training reference. Predicted energies remain on the model scale; " +
-      "the nominal band edge is not forced to zero. Returns conditional gap and rank-validity " +
-      "analysis, per-rank-slot dispersion, and the raw energy table. Slots are energy ranks at each k, not tracked eigenstates. " +
+      "the nominal band edge is not forced to zero. Returns predicted band-group gap or overlap, " +
+      "rank-order diagnostics, per-slot dispersion, and the raw energy table. Slots are nominal rank targets at each k. " +
       "A matched material-library input reuses its original structure, full k path, reference convention and known physical conditions. Omit convention and n_kpoints to retain that input. Explicit relaxation requests take precedence. No reference energies are read.",
     parameters: Type.Object({
       structure_spec: Type.String({ description: structureSpec.description }),
@@ -136,7 +136,7 @@ return [
       const result = await execute("predict_band_structure", params, onUpdate, _signal);
       const a = result.analysis;
       const text = (result.model_version||bandModelIdentity().label)+': ' +
-        bandAnalysisSummary(a,'en') +
+        bandAnalysisSummary(result,'en') +
         ` Most dispersive energy-rank slot: zero-based index ${a.most_dispersive_band} (position ${a.most_dispersive_band + 1} of 12) ` +
         `(span ${a.band_dispersion_ev[a.most_dispersive_band]} eV). ` +
         (result.n_spin>1?` Most-dispersive spin channel: ${a.most_dispersive_spin}; complete per-spin analysis: ${JSON.stringify(a.spin_channels)}. `:'') +

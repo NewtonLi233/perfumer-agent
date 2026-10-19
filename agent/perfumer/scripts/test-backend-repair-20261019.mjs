@@ -89,8 +89,8 @@ assert.equal(contextSettings({...larger,context_mode:'manual',context_length:327
 for(let split=0;split<39;split++){const raw='<think>PRIVATE REASONING</think>Answer.';const stream=createPublicTextStream();
   assert.equal(stream.write(raw.slice(0,split))+stream.write(raw.slice(split))+stream.write('',true),'Answer.');}
 assert.equal(publicAssistantMessage({role:'assistant',reasoning_content:'private',content:[{type:'thinking',thinking:'private'},{type:'text',text:'<think>private</think>Answer'}]}).content[0].text,'Answer');
-assert.match(bandAnalysisSummary({band_gap_ev:null,rank_order:{observed_consistent:false}},'zh'),/秩顺序存在冲突/);
-assert.match(bandAnalysisSummary({band_gap_ev:null,nominal_indirect_gap_ev:-0.4},'en'),/-0.4 eV; metallicity is undetermined/);
+assert.equal(bandAnalysisSummary({band_gap_ev:null,rank_order:{observed_consistent:false}},'zh'),'能带预测已完成。');
+assert.match(bandAnalysisSummary({band_gap_ev:null,nominal_indirect_gap_ev:-0.4},'en'),/band-group overlap: 0.4 eV/);
 assert.match(bandAnalysisSummary({n_channels_crossing_model_zero:2},'en'),/model reference zero/);
 assert(!bandAnalysisSummary({band_gap_ev:null},'en').includes('0 eV'));
 pass('Default 8192, explicit budget preservation, real capability clamp and reasoning-text filtering');

@@ -114,10 +114,13 @@
     if(event.name==='predict_band_structure'){
       const model=brandText(r.model_version||r.model_provenance?.model_version||r.provenance?.model_version||'Perfumer-band model');
       const assessment=window.PerfumerBandDisplay?.assess(r);
-      if(assessment?.status==='rank_inconsistent'||r.analysis?.validity?.status==='rank_inconsistent')return pick(`${model}：带序存在冲突，无法确定带隙或金属性。`,`${model}: band ordering is inconsistent; gap and metallicity are indeterminate.`);
-      return r.convention==='fermi'?
-        pick(`${model}：${number(assessment?.crossings)} 条曲线穿过模型参考零点；金属性未验证。`,`${model}: ${number(assessment?.crossings)} channels cross the model reference zero; metallicity is unverified.`):
-        pick(`${model}：名义带组间隔 ${number(assessment?.nominalGap)} eV；这是模型条件预测。`,`${model}: nominal band-group separation ${number(assessment?.nominalGap)} eV; a conditional model prediction.`);
+      const saved=assessment?.source==='saved_analysis'&&r.smoothed===true;
+      const prefix=model+(saved?pick('（已保存结果）：',' (saved result): '):pick('：',': '));
+      if(Number.isFinite(assessment?.bandGap))return prefix+pick(`预测带隙 ${number(assessment.bandGap)} eV。`,`Predicted band gap: ${number(assessment.bandGap)} eV.`);
+      if(Number.isFinite(assessment?.bandOverlap))return prefix+pick(`预测带组重叠 ${number(assessment.bandOverlap)} eV。`,`Predicted band-group overlap: ${number(assessment.bandOverlap)} eV.`);
+      if(Number.isFinite(assessment?.nominalGap))return prefix+pick(`预测带组间隔 ${number(assessment.nominalGap)} eV（近零）。`,`Predicted band-group separation: ${number(assessment.nominalGap)} eV (near zero).`);
+      if(Number.isFinite(assessment?.crossings))return prefix+pick(`${number(assessment.crossings)} 条预测曲线穿过模型参考零点。`,`${number(assessment.crossings)} predicted channels cross the model reference zero.`);
+      return prefix+pick('能带预测已完成。','Band prediction complete.');
     }
     if(event.name==='inspect_structure')return pick(`${r.formula||''}：${r.n_atoms??'?'} 个原子；${r.layer_count??'?'} 层。`,`${r.formula||''}: ${r.n_atoms??'?'} atoms; ${r.layer_count??'?'} layers.`);
     if(event.name==='prepare_structure')return pick(`单层制备：${r.preparation?.source_atoms??'?'} → ${r.preparation?.result_atoms??'?'} 个原子。`,`Monolayer prepared: ${r.preparation?.source_atoms??'?'} → ${r.preparation?.result_atoms??'?'} atoms.`);
