@@ -119,7 +119,7 @@ function secure(win,allowed) {
   win.webContents.on('dom-ready',()=>{void win.webContents.insertCSS(fs.readFileSync(path.join(__dirname,'chrome.css'),'utf8'));});
   win.webContents.on('context-menu',(_event,params)=>{
     const items=[];
-    if(params.selectionText&&params.inputFieldType!=='password')items.push({id:'copy-selection',label:t('copy'),role:'copy',enabled:params.editFlags?.canCopy!==false});
+    if(params.selectionText&&params.editFlags?.canCopy!==false)items.push({id:'copy-selection',label:t('copy'),role:'copy',enabled:true});
     if(params.isEditable)items.push({id:'paste-text',label:t('paste'),role:'paste',enabled:params.editFlags?.canPaste!==false});
     if(items.length)Menu.buildFromTemplate(items).popup({window:win});
   });
