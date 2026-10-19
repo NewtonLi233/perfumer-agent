@@ -18,7 +18,7 @@ const eventStart=html.indexOf('let agentEl=null'),eventEnd=html.indexOf('/* ----
 assert(eventStart>=0&&eventEnd>eventStart,'Find the event handler before the stream consumer, independently of optional demo UI');
 const eventCode=html.slice(eventStart,eventEnd);
 let shown='';
-const scope=vm.createContext({replyLanguage:'en',addAgent:()=>({querySelector:()=>({classList:{add(){}}})}),
+const scope=vm.createContext({window:{},replyLanguage:'en',addAgent:()=>({querySelector:()=>({classList:{add(){}}})}),
   setAgent:(_element,text)=>{shown=text;},stopStream(){},updateArchiveLabels(){},updateContext(){}});
 vm.runInContext(eventCode,scope);
 vm.runInContext('handleEvent({type:"llm_delta",text:"OK\\n</think>\\nOK"}); handleEvent({type:"llm_replace",text:"OK"}); handleEvent({type:"llm_delta",text:"\\nDownload"})',scope);
