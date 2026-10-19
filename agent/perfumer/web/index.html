@@ -377,7 +377,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
-      <div id="resultPicker" hidden><label for="resultSelect" id="resultSelectLabel">计算结果</label><select id="resultSelect"></select><div id="resultIdentity"></div><div id="resultDownloads"></div></div>
+      <div id="resultPicker" hidden><label for="resultSelect" id="resultSelectLabel">计算结果</label><select id="resultSelect"></select><div id="resultIdentity"></div><div id="resultDownloads" hidden></div></div>
       <div class="pane on" id="p-band">
         <div class="band-controls"><label><input type="checkbox" id="bandSmoothing" checked> <span data-ui="smoothing">Smooth curve connections</span></label><label id="bandSpinControl" hidden><span data-ui="bandSpin">Spin channel</span><select id="bandSpin" aria-label="Spin channel"></select></label></div>
         <div class="subtitle" id="band-spin-note" aria-live="polite" hidden></div>
@@ -668,9 +668,8 @@ function stopStream(el){ el?.querySelector(".body")?.classList.remove("streaming
 function addStatus(text){ const follow=nearLatest(); const d=document.createElement("div"); d.className="status"; d.textContent=text;
   msgs.appendChild(d); followLatest(follow); return d; }
 
-const openTools={};let looseLog=null;
-function addToolStep(name,summary,args,callId){
-  if(name!=='runtime'&&looseLog){looseLog.querySelector('.stepline').classList.remove('working');looseLog.logState='recorded';looseLog.querySelector('.tsum').textContent=ui('已保存运行详情','Recorded run details');looseLog=null;}
+const openTools={};
+function addToolStep(name,summary,args,callId,event){
   const follow=nearLatest();
   const d=document.createElement("div"); d.className="msg tool";
   d.dataset.tool=name;
@@ -679,16 +678,16 @@ function addToolStep(name,summary,args,callId){
     <span class="tsum"></span></summary><div class="tool-detail"><div class="input-label">${ui('输入','Input')}</div><pre class="targs"></pre><div class="log-lines"></div></div></details>`;
   d.querySelector('.tname').textContent=prettyName(name);
   d.querySelector('.tsum').textContent=summary||'';
-  d.querySelector('.targs').textContent=(args||'').slice(0,1000);
+  d.querySelector('.targs').textContent=(typeof args==='string'?args:JSON.stringify(args||{})).slice(0,1000);
   window.PerfumerResearch?.setup(d,args);
-  if(window.PerfumerActivity)window.PerfumerActivity.add(msgs,d,uiLanguage);else msgs.appendChild(d); followLatest(follow);
+  if(window.PerfumerActivity)window.PerfumerActivity.add(msgs,d,uiLanguage,event);else msgs.appendChild(d); followLatest(follow);
   openTools[callId||name]=d; return d; }
-function addProgress(value){
-  let row=Object.values(openTools).at(-1);
-  if(!row){
-    if(!looseLog){looseLog=addToolStep('runtime','','');delete openTools.runtime;looseLog.querySelector('.input-label').hidden=true;looseLog.querySelector('.targs').hidden=true;}
-    row=looseLog;
-  }
+function addProgress(value,event={}){
+  const callId=event.call_id||event.tool_call_id,rows=Object.values(openTools);
+  // General runtime notices do not represent a tool. Without a call ID only
+  // a single pending tool can be associated with progress unambiguously.
+  const row=callId?openTools[callId]:rows.length===1?rows[0]:null;
+  if(!row)return;
   const follow=nearLatest(),line=row.querySelector('.log-lines .status')||document.createElement('div');line.className='status';
   line.dataset.progress=String(value||'');line.textContent=window.PerfumerUI?.progress(value)||ui('任务正在执行。','Task in progress.');
   row.querySelector('.log-lines').replaceChildren(line);
@@ -986,8 +985,10 @@ function resultLabel(record){
   return `${record.sequence}. ${PerfumerResultStore.materialLabel(record)||ui('结构','Structure')} · ${action} · ${resultStatus(record.status)}`;
 }
 function renderResultIdentity(record){
-  const host=$('#resultIdentity'),expanded=host.querySelector('details')?.open||false;
-  host.replaceChildren();if(!record)return;
+  const host=$('#resultIdentity'),downloads=$('#resultDownloads');
+  const expanded=host.dataset.recordId===record?.id&&host.querySelector('.result-record-details')?.open===true;
+  host.replaceChildren();host.dataset.recordId=record?.id||'';
+  if(!record){downloads.replaceChildren();downloads.hidden=true;host.append(downloads);return;}
   const fields=(entries,className)=>{
     const list=document.createElement('dl');list.className=className;
     for(const [label,value] of entries){
@@ -999,10 +1000,11 @@ function renderResultIdentity(record){
   };
   host.append(fields([[ui('材料','Material'),PerfumerResultStore.materialLabel(record)],[ui('化学式','Formula'),record.formula&&record.formula!==record.name?record.formula:''],[ui('来源','Source'),record.source]],'result-identity-fields'));
   const technical=fields([[ui('模型','Model'),record.model?bandModelLabel(record.model):record.band?resultModelLabel(record.band):''],[ui('调用编号','Call ID'),record.callId],[ui('结构指纹','Structure fingerprint'),record.fingerprint]],'result-identity-fields');
-  if(technical.childElementCount){
+  downloads.hidden=!downloads.childElementCount;
+  if(technical.childElementCount||!downloads.hidden){
     const details=document.createElement('details'),summary=document.createElement('summary');
-    details.className='result-record-details';details.open=expanded;summary.textContent=ui('计算记录详情','Calculation record details');details.append(summary,technical);host.append(details);
-  }
+    details.className='result-record-details';details.open=expanded;summary.textContent=ui('计算记录详情','Calculation record details');details.append(summary,technical,downloads);host.append(details);
+  }else host.append(downloads);
 }
 function refreshResultPicker(){
   $('#resultPicker').hidden=!resultStore.records.length;
@@ -1057,7 +1059,8 @@ function handleToolResult(ev,resolvedRow){
   let toolRow=resolvedRow||(callId?openTools[callId]:Object.values(openTools).find(row=>row.dataset.tool===ev.name))||[...msgs.querySelectorAll('.msg.tool')].filter(row=>callId&&row.dataset.callId===String(callId)&&row.dataset.tool===ev.name).at(-1);
   if(!toolRow&&ev.name){
     // Imported histories can contain only results. Give each result its own disclosure.
-    toolRow=addToolStep(ev.name,'','',callId||'tool-result-'+(ev.seq??crypto.randomUUID()));
+    stopStream(agentEl);agentEl=null;agentAcc='';
+    toolRow=addToolStep(ev.name,'','',callId||'tool-result-'+(ev.seq??crypto.randomUUID()),ev);
     toolRow.toolResult=ev;
     finishToolStep(ev.name,window.PerfumerUI?.toolSummary(ev)||ev.summary,ev.isError,toolRow.dataset.callId,ev.status);
   }
@@ -1071,8 +1074,13 @@ function handleToolResult(ev,resolvedRow){
     link.target='_blank'; link.rel='noopener'; link.style.cssText='display:inline-block;margin:6px 12px 4px 0';
     toolDetail.appendChild(link);
   }
-  const record=resultStore.add(ev);if(record){if(msgs.classList.contains('replay'))selectedResult=record;else selectResult(record.id);}
-  else if(selectedResult)$('#jsonview').textContent=JSON.stringify(selectedResult.result,null,2).slice(0,400000);
+  const record=resultStore.add(ev),replaying=msgs.classList.contains('replay');
+  if(record&&(!selectedResult||!PerfumerResultStore.failedStatus(record.status))){
+    if(replaying)selectedResult=record;else selectResult(record.id);
+  }else{
+    if(record&&!replaying)refreshResultPicker();
+    if(selectedResult)$('#jsonview').textContent=JSON.stringify(selectedResult.result,null,2).slice(0,400000);
+  }
 }
 
 /* ---------- event stream handling ---------- */
@@ -1104,6 +1112,7 @@ function handleEvent(ev){
     if(!agentEl) agentEl=addAgent();
     agentAcc=ev.text; setAgent(agentEl,agentAcc);
   } else if(ev.type==="llm_delta"){
+    if(!ev.text)return;
     window.PerfumerActivity?.answer(msgs,ev,uiLanguage);
     if(!agentEl){ agentEl=addAgent(); agentAcc=""; }
     agentAcc+=ev.text; setAgent(agentEl,agentAcc);
@@ -1111,14 +1120,14 @@ function handleEvent(ev){
   } else if(ev.type==="tool_call"){
     window.PerfumerActivity?.prepare(msgs,agentEl,ev,uiLanguage);
     stopStream(agentEl); agentEl=null; agentAcc="";
-    const callId=resultStore.noteCall(ev);addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments,ev.call_id||ev.tool_call_id||callId);
+    const callId=resultStore.noteCall(ev);addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments,ev.call_id||ev.tool_call_id||callId,ev);
   } else if(ev.type==="tool_result"){
     const row=toolRowFor(ev.name,ev.call_id||ev.tool_call_id);if(row)row.toolResult=ev;
     const outcome=ev.status&&ev.status!=='completed'?ev.status:(['relax_structure','continue_relax'].includes(ev.name)&&!ev.isError&&ev.result?.converged!==true?'unconverged':ev.status);
     finishToolStep(ev.name, window.PerfumerUI?.toolSummary(ev)||ev.summary, ev.isError,ev.call_id||ev.tool_call_id,outcome);
     handleToolResult(ev,row);
   } else if(ev.type==="status"){
-    addProgress(ev.text);
+    addProgress(ev.text,ev);
   } else if(ev.type==="error"){
     $('#jsonview').textContent=JSON.stringify(ev,null,2);
     stopStream(agentEl);
@@ -1128,7 +1137,6 @@ function handleEvent(ev){
   } else if(ev.type==="done"){
     if(ev.run) updateRun(ev.run);
     closePendingTools(ev.run?.status||'interrupted');
-    if(looseLog){looseLog.logState='recorded';looseLog.querySelector('.stepline').classList.remove('working');looseLog.querySelector('.tsum').textContent=ui('已保存运行详情','Recorded run details');looseLog=null;}
     stopStream(agentEl);
     agentEl=null; agentAcc="";
   }
@@ -1175,13 +1183,14 @@ function updateRun(run){
   syncComposerAction();
   syncComposerAttachmentState();
   if(run&&!active){
-    for(const row of [...Object.values(openTools),...(looseLog?[looseLog]:[])]){
+    for(const row of Object.values(openTools)){
       row.querySelector('.stepline').classList.remove('working');
       row.logState=run.status==='completed'?'interrupted':run.status;
       row.dataset.outcome=row.logState;
       row.querySelector('.tsum').textContent=run.status==='completed'?ui('未收到计算结果','No calculation result received'):(labels[run.status]||run.status);
+      window.PerfumerActivity?.refresh(row);
     }
-    for(const key of Object.keys(openTools))delete openTools[key];looseLog=null;
+    for(const key of Object.keys(openTools))delete openTools[key];
   }
   window.perfumerMemoryRunChanged?.();
 }
@@ -1339,7 +1348,7 @@ function restorePendingAttachments(session,events){
 }
 function clearArtifacts(){
   resultStore=PerfumerResultStore.create(curSession);selectedResult=null;refreshResultPicker();clearStructureView();
-  for(const key of Object.keys(openTools))delete openTools[key];looseLog=null;
+  for(const key of Object.keys(openTools))delete openTools[key];
   lastBand=null; lastRelax=null; lastStruct=null;
   bandView={result:null,spin:0};$('#bandSpinControl').hidden=true;$('#bandSpin').replaceChildren();$('#band-spin-note').hidden=true;$('#band-spin-note').textContent='';
   $('#bandProvenance').hidden=true;$('#bandProvenanceData').replaceChildren();
@@ -1655,7 +1664,7 @@ async function loadSession(id){
   msgs.innerHTML=""; agentEl=null; agentAcc="";
   clearArtifacts();
   setChatTitle(s.title||ui("对话","Conversation"));
-  if((s.events||[]).some(e=>e.type==='tool_result'&&e.name==='relax_structure'&&!e.result?.qe))
+  if((s.events||[]).some(e=>e.type==='tool_result'&&e.name==='relax_structure'&&!e.result?.qe&&(PerfumerResultStore.structureOf(e.result||{})||PerfumerResultStore.hasRelaxation(e.result||{}))))
     addStatus(uiLanguage==='zh'?'此会话包含历史机器学习弛豫结果，未通过 QE 验证，也可能尚未完成请求的单层转换。':'Historical ML-only relaxation present. These earlier results are not verified QE calculations; requested monolayer conversion may also be missing.');
   if(s.imported_from) addStatus(uiLanguage==='zh'?'此会话由迁移包导入。历史计算结果保留，但尚未在本机重新验证。':'This conversation was imported. Historical calculation results are preserved and have not been revalidated on this host.');
   for(const ev of (s.events||[])){

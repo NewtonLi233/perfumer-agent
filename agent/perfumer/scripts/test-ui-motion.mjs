@@ -57,7 +57,7 @@ function harness({language='zh',visible=true,initial}={}){
     localStorage:{setItem(){}},Option:class{constructor(text,value){this.text=text;this.value=value;}},downloadLabel:value=>value,prettyName:value=>value,
     console:{warn:(...args)=>warnings.push(args)},initial,language,chineseText:value=>value,
     $:selector=>get(selector.replace(/^#/,'')),msgs:node(),
-    drawRelax(){},drawBand(){},drawStruct3D(){},updateStructTable(){},openArtifacts(){},closeArtifactsPanel(){},clearStructureView(){},
+    drawRelax(){},drawBand(){},drawStruct3D(){},updateStructTable(){},openArtifacts(){},closeArtifactsPanel(){},clearStructureView(){},stopStream(){},agentEl:null,agentAcc:'',
     showPane(id){get('p-motion').classList.toggle('on',id==='p-motion');if(id==='p-motion')window.perfumerMotionShow?.();},
   });
   vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;
@@ -256,24 +256,26 @@ test('a selected tab inside a closed artifact panel waits for real dimensions be
 });
 
 test('actual tool wiring isolates motion by selected result and restores earlier motion on selection',()=>{
-  const h=harness();
+  const h=harness(),structure={formula:'Si',lattice:[[4,0,0],[0,4,0],[0,0,4]],sites:[{element:'Si',frac:[0,0,0]}]};
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
   assert(h.run('lastMotion.available'));assert.equal(h.get('motion-content').hidden,false);
   const earlier=h.run('selectedResult.id');
-  h.tool({name:'predict_band_structure',result:{eigenvalues_ev:[[[0]]],input_structure:{sites:[]}}});
+  h.tool({name:'predict_band_structure',result:{eigenvalues_ev:[[[0]]],input_structure:structure}});
   assert.equal(h.run('lastMotion'),undefined);assert.equal(h.get('motion-content').hidden,true);
   h.context.earlier=earlier;h.run('selectResult(earlier)');assert(h.run('lastMotion.available'));assert.equal(h.get('motion-content').hidden,false);
-  h.tool({name:'inspect_structure',result:{structure:{sites:[]}}});
+  h.tool({name:'inspect_structure',result:{structure}});
   assert.equal(h.run('lastMotion'),undefined);assert.equal(h.get('motion-content').hidden,true);
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
-  h.tool({name:'prepare_structure',result:{structure:{sites:[]}}});
+  h.tool({name:'prepare_structure',result:{structure}});
   assert.equal(h.get('motion-content').hidden,true);
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
-  h.tool({name:'relax_structure',result:{trajectory:[]}});
+  h.tool({name:'relax_structure',result:{trajectory:[],relaxed_structure:structure}});
   assert.equal(h.run('lastMotion'),null);assert(h.get('motion-empty').textContent.includes('历史结果'));
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
+  const valid=h.run('selectedResult.id');
   h.tool({name:'relax_structure',isError:true,result:{error:'failed'}});
-  assert.equal(h.get('motion-content').hidden,true,'A failed new relaxation must not show stale vectors.');
+  assert.equal(h.run('selectedResult.id'),valid,'An empty failed call must not replace the explicitly selected valid result.');
+  assert.equal(h.get('motion-content').hidden,false,'The selected valid result keeps its own motion data.');
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});h.run('clearArtifacts()');
   assert.equal(h.run('lastMotion'),undefined);assert.equal(h.get('motion-content').hidden,true);
 });

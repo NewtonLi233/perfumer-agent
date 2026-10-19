@@ -7,6 +7,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tests=[
   "test-band-display.mjs",
   "test-material-identity.mjs",
+  "test-result-lifecycle.mjs",
   "test-symmetry-label-layout.mjs",
   "test-context.mjs",
   "test-memory.mjs",

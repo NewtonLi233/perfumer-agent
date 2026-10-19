@@ -8,8 +8,9 @@
 #resultIdentity .result-record-details{margin-top:7px}
 #resultIdentity summary{font:inherit;color:var(--dim);cursor:pointer;width:fit-content}
 #resultIdentity details[open] .result-identity-fields{margin-top:7px}
-#resultDownloads:empty{display:none}
-#resultDownloads{margin-top:9px}
+#resultDownloads:empty,#resultDownloads[hidden]{display:none}
+#resultDownloads{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+#resultDownloads a{max-width:100%;overflow-wrap:anywhere}
 #band-display-note:empty{display:none}
 
 /* Use the same centered empty state as the other result panes. */

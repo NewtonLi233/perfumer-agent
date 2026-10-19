@@ -16,7 +16,6 @@
 .activity-current.working .activity-mark::after{content:'';width:9px;height:9px;border:1.5px solid var(--line2);border-top-color:var(--ink2);border-radius:50%;animation:spin 1s linear infinite;}
 .activity-history{display:flex;flex-direction:column;gap:12px;margin-top:12px;padding:0 0 2px 12px;border-left:1px solid var(--line);min-width:0;}
 .activity-history>.msg{min-width:0;max-width:100%;}
-.activity-history>.msg.agent .body{color:var(--dim);font-size:13px;}
 .activity-process[open]>.activity-summary .activity-latest{display:none;}
 .activity-summary:hover .activity-label{color:var(--ink);}
 .activity-summary:focus-visible{outline:2px solid var(--acc);outline-offset:4px;border-radius:4px;}

@@ -34,7 +34,7 @@ function harness({language='en'}={}){
         if(!queries.has(selector))queries.set(selector,node());return queries.get(selector);},
       querySelectorAll(selector){return this===$('#sessionMenu')&&selector==='button:not(:disabled)'?
         [$('#sessionMenuArchive'),$('#sessionMenuDelete')].filter(button=>!button.disabled):[];},
-      appendChild(child){this.children.push(child);return child;},
+      appendChild(child){this.children.push(child);return child;},append(...children){this.children.push(...children);},
       replaceChildren(...children){this.children=children;text='';markup='';},add(option){this.options.push(option);},remove(){this.isConnected=false;},
     };
     Object.defineProperties(item,{

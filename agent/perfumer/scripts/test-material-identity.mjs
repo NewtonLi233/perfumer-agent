@@ -7,13 +7,13 @@ const fixture=JSON.parse(fs.readFileSync(new URL('./fixtures/material-identity-l
 const structure=(formula,name)=>({formula,name,lattice:[[4,0,0],[0,4,0],[0,0,4]],sites:[{element:formula,frac:[0,0,0]}]});
 const band=(formula,name)=>({input_structure:structure(formula,name),model_version:'Perfumer-band model v1.0',eigenvalues_ev:[[[-1,1],[-.5,2]]],analysis:{band_gap_ev:1.5}});
 
-test('latest real PdSe2/CuFeS2 failed records retain their own material identity',()=>{
+test('latest real PdSe2/CuFeS2 empty failures do not become calculation results',()=>{
   const store=Store.create('latest');
   for(const event of fixture.events)event.type==='tool_call'?store.noteCall(event):store.add(event);
-  assert.deepEqual(store.records.map(r=>r.name),['PdSe2.cif','CuFeS2.cif','PdSe2.cif']);
-  assert.deepEqual(store.records.map(r=>r.status),['failed','failed','cancelled']);
-  assert.notEqual(store.records[0].callId,store.records[1].callId);
-  assert(store.records.every(r=>!Store.materialLabel(r).includes('Perfumer')));
+  assert.equal(store.records.length,0);
+  const identities=fixture.events.filter(event=>event.type==='tool_call').map(event=>Store.materialIdentity({},null,event.arguments.structure_spec));
+  assert.deepEqual(identities.map(record=>record.name),['PdSe2.cif','CuFeS2.cif','PdSe2.cif']);
+  assert(identities.every(record=>!Store.materialLabel(record).includes('Perfumer')));
 });
 test('model brands and generated input identifiers never override material formulas',()=>{
   for(const name of ['Perfumer-band model','Perfumer-band model v1.0','pooled_point_lr1e4_final','input-d3160541-0626-419b-a5b7-af0dd7ccfcc3']){

@@ -1,4 +1,4 @@
-Perfumer 1.4.4 — Included offline scientific models
+Perfumer 1.4.5 — Included offline scientific models
 
 Windows users
 The bundled Perfumer-band and Perfumer relax models are ready to use after

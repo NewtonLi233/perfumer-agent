@@ -72,16 +72,18 @@ test('saved UI language stays independent of old Chinese conversation and model 
   assert(metals.includes('金属性未验证'),'Legacy zero crossings must not imply an independent Fermi level or metallicity.');
 });
 
-test('tool progress is collapsed and coalesced with a visible truthful final summary',()=>{
+test('only real tool progress is collapsed and coalesced with a truthful final summary',()=>{
   const h=harness();h.event({type:'status',text:'Requesting the local language model…'});
-  assert(h.$('#msgs').children[0].innerHTML.includes('<details class="tool-log">'));
+  assert.equal(h.$('#msgs').children.length,0,'A runtime notice must not create a fake Actions tool');
   h.event({type:'tool_call',name:'relax_structure',arguments:'{"steps":100}'});
-  assert.equal(h.$('#msgs').children[0].querySelector('.tsum').textContent,'Recorded run details');
+  assert.equal(h.$('#msgs').children.length,1);assert(h.$('#msgs').children[0].innerHTML.includes('<details class="tool-log">'));
   const row=h.$('#msgs').children.at(-1);for(let n=1;n<=100;n++)h.event({type:'status',text:`Perfumer relax model: ${n}/100 steps (fixed), max force .02 eV/A.`});
   assert.equal(row.querySelector('.log-lines').children.length,1);
   assert(!/<details[^>]*\bopen\b/.test(row.innerHTML));assert(row.querySelector('.tsum').textContent.includes('100/100 steps'));
   h.event({type:'tool_result',name:'relax_structure',isError:true,result:{error:'failed'}});
   assert(row.querySelector('.tsum').textContent.startsWith('Failed'));assert.equal(row.querySelector('.stepline').querySelector('.tick').textContent,'×');
+  h.event({type:'status',text:'Waiting for the final answer…'});assert.equal(h.$('#msgs').children.length,1);
+  assert(row.querySelector('.tsum').textContent.startsWith('Failed'),'An unassociated notice must not overwrite a completed tool outcome');
 });
 
 test('branding changes assistant prose only, preserving code, links, filenames and input strings',()=>{
