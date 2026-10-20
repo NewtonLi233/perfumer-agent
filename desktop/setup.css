@@ -1,5 +1,15 @@
 :root{font:16px/1.6 'Segoe UI','Microsoft YaHei',sans-serif;color:#252525;background:#fafafa;color-scheme:light}
 body{margin:0}
+#onboarding{border:2px solid #b8cbd7;background:#f7fbfd}
+.eyebrow{font-size:13px;font-weight:700;color:#305b74;margin-top:18px}
+#guide-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.guide-check{display:flex;flex-direction:column;gap:8px;border:1px solid #d6e0e6;border-top:4px solid #be8843;border-radius:8px;background:#fff;padding:14px}
+.guide-check[data-ready=true]{border-top-color:#3c7a63}.guide-check strong{font-size:14px}.guide-check span{font-size:13px;color:#52616a}
+.next-action{padding:16px 18px;background:#e9f2f8;border-radius:8px;margin:16px 0}.next-action strong,.next-action-text{font-weight:650;color:#234e68}.next-action p{margin:5px 0 12px}
+#qe-section[data-state=working]{border-color:#779db5}#qe-section[data-state=restart-required],#qe-section[data-state=failed]{border-color:#be8843}
+#qe-status{font-size:15px;font-weight:600;color:#263c4b}#qe-progress{height:12px;accent-color:#315e7b}#qe-progress::-webkit-progress-value{background:#315e7b}
+#qe-detail{white-space:pre-wrap;border-left:3px solid #c5d5df;padding-left:12px}#qe-error-code:empty,#qe-next-action:empty{display:none}
+@media(max-width:700px){#guide-summary{grid-template-columns:1fr}}
 #setup-tabs{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:0;z-index:3;background:#fff;border-bottom:1px solid #e5e5e5;padding:12px max(24px,calc((100vw - 1000px)/2))}
 #setup-tabs button{border:0;font-size:14px;padding:8px 12px;color:#666}#setup-tabs button[aria-selected=true]{background:#ededed;color:#222;font-weight:600}
 header{display:flex;align-items:center;gap:18px;padding:28px 40px;background:#fff;border-bottom:1px solid #e8e8e8}

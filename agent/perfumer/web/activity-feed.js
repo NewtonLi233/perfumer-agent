@@ -46,7 +46,7 @@
     group.element.dataset.phase=group.phase;group.element.dataset.status=group.status;
     if(turn.runId)group.element.dataset.runId=turn.runId;
     const failed=group.rows.filter(row=>['failed','interrupted'].includes(row.dataset.outcome)).length;
-    const outcome={failed:words(language,'执行失败 · ','Failed · '),cancelled:words(language,'已取消 · ','Cancelled · '),interrupted:words(language,'运行中断 · ','Interrupted · ')}[group.status]||(failed?words(language,`${failed} 项失败 · `,`${failed} failed · `):'');
+    const outcome={failed:words(language,'执行失败 · ','Failed · '),cancelled:words(language,'已取消 · ','Cancelled · '),interrupted:words(language,'运行中断 · ','Interrupted · '),budget_stopped:words(language,'预算已用完 · 已停止 · ','Budget reached · Stopped · ')}[group.status]||(failed?words(language,`${failed} 项失败 · `,`${failed} failed · `):'');
     group.label.textContent=outcome+(compact?words(language,'查看过程','View activity'):words(language,'运行过程','Activity'));
     group.count.textContent=group.rows.length?words(language,`${group.rows.length} 项`,`${group.rows.length} ${group.rows.length===1?'step':'steps'}`):'';
     group.latest.replaceChildren();

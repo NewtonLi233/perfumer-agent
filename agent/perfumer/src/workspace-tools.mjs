@@ -5,7 +5,7 @@ const result=(text,details={})=>({content:[{type:'text',text}],details});
 export function createWorkspaceFileTools(workspace) {
   return [{
     name:'read',label:'Read a conversation file',
-    description:'Read a UTF-8 text file inside this conversation workspace. Host files and linked paths are refused. Optional offset and limit select lines; scientific file contents are authoritative only in the original file. Use inspect_structure for uploaded geometry.',
+    description:'Read a UTF-8 text file inside this conversation workspace. Host files and linked paths are refused. Optional offset and limit select lines; use 200–2000 line batches for long files, never repeated one-line scans. Prefer the structured calculation summary when available. Scientific file contents are authoritative only in the original file. Use inspect_structure for uploaded geometry.',
     parameters:Type.Object({path:Type.String(),offset:Type.Optional(Type.Integer({minimum:1})),limit:Type.Optional(Type.Integer({minimum:1,maximum:2000}))},{additionalProperties:false}),
     async execute(_id,{path,offset=1,limit=2000},signal) {
       signal?.throwIfAborted();

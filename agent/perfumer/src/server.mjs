@@ -28,6 +28,7 @@ import {resolveWorkspacePath} from './workspace-boundary.mjs';
 import {bandAnalysisSummary} from './band-summary.mjs';
 import {UIStateStore} from './ui-state.mjs';
 import {materialsProjectConfig,searchMaterialsProject} from './materials-project.mjs';
+import {prepareRunBudget,createRunBudget} from './run-budget.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
@@ -680,8 +681,15 @@ async function handleChat(req,res,isDemo) {
   if(fs.existsSync(path.join(SESSIONS,'archive',session+'.json'))) return json(res,409,{error:'Restore this archived conversation before continuing.'});
   const cfg=loadConfig(), sess=loadSession(session)||newSession(session,body.message||body.example||'demo');
   const attachments=validatedChatAttachments(sess,body.attachments);
-  if(!isDemo&&!body.message.trim()&&!attachments.length)return json(res,400,{error:'A message is required.'});
-  const run=runs.start(sess);
+  if(isDemo&&sess.run?.budget&&sess.run.status!=='completed')
+    return json(res,409,{error:'Continue or finish the current task before starting a demo here, or start a new conversation.',
+      code:'RUN_BUDGET_CONTINUE_REQUIRED'});
+  if(!isDemo&&!body.message.trim()&&!attachments.length&&body.continue_run_id===undefined)return json(res,400,{error:'A message is required.'});
+  const budget=isDemo?undefined:prepareRunBudget(sess.run,body.continue_run_id);
+  if(!isDemo&&body.continue_run_id!==undefined&&!body.message.trim())
+    body.message=sess.language==='zh'?'继续未完成的任务，使用刚才明确追加的预算；保留已有结果，避免重复计算。':
+      'Continue the unfinished task using the allowance I just explicitly added. Preserve existing results and avoid repeating calculations.';
+  const run=runs.start(sess,{budget});
   const turnStart=sess.events.length;
   const source=attachments.length&&!body.message.trim()?'upload':body.source;
   const upload=isUploadNotice(body.message,source);
@@ -700,7 +708,7 @@ async function handleChat(req,res,isDemo) {
 }
 async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachments=[]) {
   const sess=run.session, session=sess.id;
-  let agent=null, failure=null, stopAgent=null, phase='request_preparation';
+  let agent=null, failure=null, stopAgent=null, phase='request_preparation',budgetFailure=null;
   const initialCount=sess.messages.length;
   const literalTags=/<\/?think>/i.test(body.message||'')||sess.messages.some(m=>m.role==='user'&&/<\/?think>/i.test(JSON.stringify(m.content)));
   let textStream=createPublicTextStream();
@@ -731,9 +739,13 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
       // Notes and explicit user requirements share one source-aware ordering rule.
       const explicit=buildSessionMemory(sess,{workspaceRoot:path.join(WORKSPACES_ROOT,session),includeNotes:memoryEnabled}).geometry;
       const geometry={...(explicit?.monolayer!=null?{monolayer:explicit.monolayer}:{}),...(explicit?.vacuum_A!=null?{vacuum_A:explicit.vacuum_A}:{})};
+      const budget=createRunBudget({state:run.runState.budget,language,
+        onChange:state=>{run.runState.budget=state;push({type:'budget',budget:state});run.flush();},
+        onStop:error=>{budgetFailure=error;if(agent)agent.executionFailure=error;},
+      });
       agent=createPerfumerAgent(cfg,session,sess.messages,geometry,language,context=>{
         sess.context=context; push({type:'context',...context});
-      },{currentMessage:body.message,...(memoryEnabled?{
+      },{currentMessage:body.message,budget,...(memoryEnabled?{
         render:()=>renderSessionMemory(refreshMemory(sess),{query:body.message,language,maxTokens:1600}),
         search:query=>searchSessionMemory(sess,query),
       }:{})});
@@ -751,7 +763,7 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
             const tail=textStream.write('',true);if(tail)push({type:'llm_delta',text:tail});
             const clean=cfg.builtin?cleanAssistantReply(event.message,literalTags):event.message;
             if(clean!==event.message) push({type:'llm_replace',text:createPublicTextStream().write(clean.content.filter(c=>c.type==='text').map(c=>c.text).join(''),true)});
-            if(event.message.stopReason==='error'&&!run.signal.aborted){
+            if(event.message.stopReason==='error'&&!run.signal.aborted&&!budgetFailure){
               failure=event.message.errorMessage||'The model request failed.'; push({type:'error',message:failure,diagnostics:agent.lastModelDiagnostic||{phase}});
             }
             if(['length','aborted'].includes(event.message.stopReason)&&!run.signal.aborted){
@@ -797,13 +809,15 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
     }
   } catch(error){
     persistMessages();
-    if(!run.signal.aborted){failure=String(error?.message||error);push({type:'error',message:failure,diagnostics:errorDiagnostics(error,phase)});}
+    if(!run.signal.aborted){failure=String(error?.message||error);
+      if(budgetFailure)push({type:'status',text:budgetFailure.message,code:'RUN_BUDGET_EXHAUSTED'});
+      else push({type:'error',message:failure,diagnostics:errorDiagnostics(error,phase)});}
   } finally {
     if(stopAgent)run.signal.removeEventListener('abort',stopAgent);
     try{refreshMemory(sess);}catch(error){failure ||= String(error?.message||error);}
     finally{
       sess.updated=Date.now();
-      run.finish(run.signal.aborted?'cancelled':failure?'failed':'completed',failure?localizedError(failure,language):null);
+      run.finish(run.signal.aborted?'cancelled':budgetFailure?'budget_stopped':failure?'failed':'completed',failure?localizedError(failure,language):null);
     }
   }
 }

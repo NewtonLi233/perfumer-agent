@@ -19,7 +19,7 @@
   function paint(row,language){
     const run=runs.get(row.dataset.runId),time=duration(run);
     const statuses={queued:['等待执行','Queued'],running:['正在执行','Running'],cancelling:['正在停止','Stopping'],
-      completed:['用时','Worked for'],failed:['执行失败','Failed'],cancelled:['已取消','Cancelled'],interrupted:['运行中断','Interrupted']};
+      completed:['用时','Worked for'],failed:['执行失败','Failed'],cancelled:['已取消','Cancelled'],interrupted:['运行中断','Interrupted'],budget_stopped:['预算已用完 · 已停止','Budget reached · Stopped']};
     const status=run?.status||row.dataset.outcome;
     const label=time===null?words(language,'回复','Response'):
       words(language,...(statuses[status]||statuses.completed))+' '+time;

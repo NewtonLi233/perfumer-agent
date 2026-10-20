@@ -80,12 +80,13 @@ test('cancel during manual verification uses only its process group and blocks i
 test('missing WSL yields actionable prerequisites without invoking installation or elevation',async t=>{
   const f=fakeRuntime(t);f.options.runCommand=async()=>{throw Error('WSL is disabled');};const installer=qe.createInstaller(f.options);
   assert.equal((await installer.probe()).available,false);await assert.rejects(installer.install(),error=>error.code==='WSL_REQUIRED');
-  assert.equal(installer.status().state,'prerequisite');assert.equal(installer.status().administratorCommand,'wsl --install --no-distribution');
+  assert.equal(installer.status().state,'prerequisite');assert.equal(installer.status().administratorCommand,'wsl --install --no-distribution --web-download');
 });
 
-test('prerequisite elevation is a separate explicit method with a fixed no-distribution command',async t=>{
-  const f=fakeRuntime(t);await f.installer.installPrerequisites();assert.equal(f.commands.length,1);
-  const script=Buffer.from(f.commands[0].args.at(-1),'base64').toString('utf16le');assert(script.includes("@('--install','--no-distribution')"));assert(script.includes('-Verb RunAs'));assert(!script.includes('--set-default'));
+test('already available WSL skips elevation and continues the requested QE installation',async t=>{
+  const f=fakeRuntime(t);await f.installer.installPrerequisites();assert.equal(f.installer.status().state,'ready');
+  assert(!f.commands.some(call=>call.exe.endsWith('powershell.exe')));
+  assert(f.commands.some(call=>call.args[0]==='--import'));
 });
 
 test('cancel aborts prerequisite probing before a download or WSL mutation',async t=>{
@@ -96,12 +97,20 @@ test('cancel aborts prerequisite probing before a download or WSL mutation',asyn
   assert.equal(fs.existsSync(path.join(installer.root,'downloads')),false);
 });
 
-test('explicit Windows setup blocks concurrent installation and stopping only detaches its wait',async t=>{
-  const f=fakeRuntime(t);let reached;const started=new Promise(resolve=>reached=resolve);
-  f.options.runCommand=async(exe,args,{signal}={})=>{assert(exe.endsWith('powershell.exe'));reached();return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}));};
+test('explicit Windows setup remains locked on cancel until the elevated worker finishes',async t=>{
+  const f=fakeRuntime(t);let reached,finish;const started=new Promise(resolve=>reached=resolve);
+  f.options.runCommand=async(exe,args,options={})=>{
+    if(args[0]==='--status')throw Object.assign(Error('WSL missing'),{code:'ENOENT'});
+    assert(exe.endsWith('powershell.exe'));options.onChild?.({pid:process.pid});reached();
+    await new Promise(resolve=>finish=resolve);
+    fs.writeFileSync(options.wslJob.receipt,JSON.stringify({state:'completed',exitCode:3010}));
+    return '';
+  };
   const installer=qe.createInstaller(f.options);const pending=installer.installPrerequisites();await started;
   assert.equal(installer.status().running,true);await assert.rejects(installer.install(),error=>error.code==='INSTALLER_BUSY');
-  await installer.cancel();const result=await pending;assert.equal(result.state,'prerequisite');assert.match(result.message,/may still be running/);assert.equal(result.running,false);
+  await installer.cancel();assert.equal(installer.status().running,true);
+  await assert.rejects(installer.installPrerequisites(),error=>error.code==='INSTALLER_BUSY');
+  finish();const result=await pending;assert.equal(result.state,'restart-required');assert.equal(result.running,false);
 });
 
 test('a failed first SCF cannot become Ready by pressing Check dependencies',async t=>{

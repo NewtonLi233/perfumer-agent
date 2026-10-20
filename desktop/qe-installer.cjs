@@ -9,6 +9,7 @@ const dns = require('node:dns').promises;
 const {spawn} = require('node:child_process');
 const {Transform} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
+const WSL = require('./wsl-prerequisites.cjs');
 const CONDA_LOCK = require('./qe-assets/conda-lock.json');
 const MAMBA = {name:'micromamba-linux-64.tar.bz2',size:6988090,url:'https://github.com/mamba-org/micromamba-releases/releases/download/2.9.0-0/micromamba-linux-64.tar.bz2',sha256:'8761c382127e6363bd9e0a2451aa3ef90d071a79133f736e2f759a3bf13040dd'};
 
@@ -86,7 +87,7 @@ function command(executable,args,{input,signal,timeout=60000,onOutput,onChild}={
     const timer=setTimeout(()=>{timedOut=true;child.kill();},timeout);
     const finish=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);error?reject(error):resolve(value);};
     child.once('error',error=>finish(error));
-    child.once('close',code=>{const output=decode(Buffer.concat(chunks));finish(signal?.aborted?cancelled():timedOut?failure('COMMAND_TIMEOUT','QE setup command timed out. Resume can retry it.'):code!==0?failure('COMMAND_FAILED',output.trim().slice(-6000)||'Command exited '+code):null,output);});
+    child.once('close',code=>{const output=decode(Buffer.concat(chunks));const error=signal?.aborted?cancelled():timedOut?failure('COMMAND_TIMEOUT','QE setup command timed out. Resume can retry it.'):code!==0?failure('COMMAND_FAILED',output.trim().slice(-6000)||'Command exited '+code):null;if(error)error.exitCode=code;finish(error,output);});
     child.stdin.on('error',()=>{});child.stdin.end(input||'');
   });
 }
@@ -111,10 +112,12 @@ class Installer {
   }
   status() {
     const state=readJSON(this.stateFile,{state:'not-installed',phase:'idle',message:'Optional Quantum ESPRESSO environment is not installed.'});
-    const interrupted=!this.running&&state.state==='installing';
+    const job=WSL.jobSnapshot(state.wslJob),externalRunning=!!job?.running;
+    const interrupted=!this.running&&!externalRunning&&state.state==='installing';
     return {...state,...(interrupted?{state:'interrupted',message:'Installation was interrupted. Resume will reuse completed work.'}:{}),
-      distribution:this.distribution,configPath:path.join(this.root,'qe-config.json'),logPath:this.logPath,running:!!this.running,
-      guideURL:GUIDE_URL,administratorCommand:'wsl --install --no-distribution'};
+      ...(externalRunning?{state:'installing',phase:job.receipt?.phase||'wsl-elevation',message:job.receipt?'Windows is installing WSL. Keep this window open to follow progress.':'Waiting for the Windows administrator prompt. Approve it to install WSL.',progress:job.progress,nextAction:'Let Windows setup finish. This operation continues if Perfumer closes.'}:{}),
+      distribution:this.distribution,configPath:path.join(this.root,'qe-config.json'),logPath:this.logPath,running:!!this.running||externalRunning,
+      guideURL:GUIDE_URL,administratorCommand:state.administratorCommand||WSL.ADMINISTRATOR_COMMAND};
   }
   emit(value) {
     this.state={...this.state,...value,distribution:this.distribution,updatedAt:new Date().toISOString()};
@@ -122,14 +125,30 @@ class Installer {
     writeJSON(this.stateFile,this.state);const event=this.status();
     try{this.listener?.(event);}catch{}try{this.callback?.(event);}catch{}
   }
-  log(text) {fs.appendFileSync(this.logPath,text.replace(/\u001b\[[0-9;]*m/g,''));const phase=/PERFUMER_PHASE ([^\r\n]+)/.exec(text);if(phase)this.emit({message:phase[1]});}
+  log(text) {fs.mkdirSync(this.root,{recursive:true});fs.appendFileSync(this.logPath,text.replace(/\u001b\[[0-9;]*m/g,''));const phase=/PERFUMER_PHASE ([^\r\n]+)/.exec(text);if(phase)this.emit({message:phase[1]});}
   async probe({signal}={}) {
-    if(this.platform!=='win32')return {available:false,state:'prerequisite',message:'Managed QE requires Windows x64 and WSL 2.',guideURL:GUIDE_URL};
-    try{
-      const output=await this.run(this.wsl,['--status'],{signal,timeout:10000});
-      const listed=await this.run(this.wsl,['--list','--quiet'],{signal,timeout:10000});
-      return {available:true,message:'WSL is available. Perfumer will create its own WSL 2 distribution.',distributions:listed.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),details:output.trim(),guideURL:GUIDE_URL};
-    }catch(error){if(signal?.aborted)throw cancelled();return {available:false,state:'prerequisite',message:'Install or enable WSL 2, restart Windows if requested, then Resume QE setup.',details:error.message,guideURL:GUIDE_URL,administratorCommand:'wsl --install --no-distribution'};}
+    return WSL.probe({platform:this.platform,wsl:this.wsl,run:this.run,signal});
+  }
+  async checkPrerequisites() {
+    if(this.active||activeInstallers.has(this.root)||this.status().running)return this.status();
+    this.state=readJSON(this.stateFile,{ownerToken:crypto.randomUUID()});
+    const job=WSL.jobSnapshot(this.state.wslJob);
+    if(job?.receipt&&([3010,1641].includes(job.receipt.exitCode)||job.receipt.restartRequired||this.state.wslJob.restartRequired)&&WSL.sameBoot(this.state.wslJob.bootTime)){
+      this.emit({...WSL.classify({exitCode:3010,message:job.output}),progress:null,error:null});return this.status();
+    }
+    const release=this.acquireLock();activeInstallers.set(this.root,this);this.running=true;this.operation='check';this.owned=false;
+    this.controller=new AbortController();
+    this.active=(async()=>{
+      this.emit({phase:'wsl-check',message:'Checking Windows WSL readiness.',progress:null,error:null});
+      const result=await this.probe({signal:this.controller.signal});
+      if(this.state.state==='ready'&&result.available){this.emit({wslAvailable:true,phase:'complete',message:'WSL is detected. Check QE dependencies to verify the installed environment.',progress:null,error:null});}
+      else this.emit({...result,wslAvailable:result.available,progress:null,error:result.available?null:{code:result.code,message:result.message,details:result.details}});
+    })().catch(error=>{
+      if(this.controller.signal.aborted)this.emit({state:'interrupted',phase:'wsl-check',message:'WSL check stopped. Choose Check again to retry.',progress:null,error:null});
+      else throw error;
+    }).finally(()=>{release();activeInstallers.delete(this.root);this.active=null;this.running=false;});
+    await this.active;
+    return this.status();
   }
   async ownedDistribution(signal) {
     const output=await this.run(this.wsl,['--distribution',this.distribution,'--user','root','--exec','/bin/cat','/etc/perfumer-qe-owner'],{signal,timeout:20000});
@@ -159,13 +178,16 @@ class Installer {
     const fd=fs.openSync(file,'wx');fs.writeFileSync(fd,JSON.stringify({pid:process.pid}));fs.closeSync(fd);return()=>{try{fs.unlinkSync(file);}catch{}};
   }
   async install({onProgress}={}) {
-    if(this.active||activeInstallers.has(this.root))throw failure('INSTALLER_BUSY','QE setup is already running.');
-    if(this.status().state==='ready')return this.status();
+    if(this.active||activeInstallers.has(this.root)||this.status().running)throw failure('INSTALLER_BUSY','Windows or QE setup is already running. Let it finish before retrying.');
+    if(this.status().state==='ready')return this.verify({onProgress});
     this.callback=onProgress;this.controller=new AbortController();const signal=this.controller.signal;
     const release=this.acquireLock();activeInstallers.set(this.root,this);this.running=true;this.operation='install';this.owned=false;this.stopPromise=null;
     this.active=this.performInstall(signal).catch(async error=>{
       await this.stopOwned();const isCancelled=signal.aborted||error.code==='CANCELLED';
-      this.emit({state:isCancelled?'cancelled':error.code==='WSL_REQUIRED'?'prerequisite':'failed',message:isCancelled?cancelled().message:error.message,error:isCancelled?null:{code:error.code||'INSTALL_FAILED',message:error.message},progress:null});
+      const windowsIssue=error.wsl||(/WSL_|HCS_|0x80370102|0x8007019e|0x800701bc/.test(error.message)?WSL.classify(error):null);
+      this.emit({...windowsIssue,state:isCancelled?'cancelled':windowsIssue?.state||'failed',message:isCancelled?cancelled().message:windowsIssue?.message||error.message,
+        nextAction:isCancelled?'Choose Resume to continue using completed downloads.':windowsIssue?.nextAction||'Choose Resume to retry this stage. Completed downloads and the private environment will be reused.',
+        retryable:true,error:isCancelled?null:{code:windowsIssue?.code||error.code||'INSTALL_FAILED',message:error.message,details:windowsIssue?.details},progress:null});
       if(!isCancelled)throw error;
     }).finally(()=>{release();activeInstallers.delete(this.root);this.active=null;this.running=false;this.callback=null;});
     await this.active;return this.status();
@@ -173,8 +195,13 @@ class Installer {
   async performInstall(signal) {
     this.state=readJSON(this.stateFile,{ownerToken:crypto.randomUUID()});
     if(!/^[0-9a-f-]{36}$/.test(this.state.ownerToken||''))throw failure('INVALID_OWNER','Invalid QE ownership record.');
-    this.emit({state:'installing',phase:'prerequisites',message:'Checking WSL prerequisites',error:null,progress:null});
-    const prerequisite=await this.probe({signal});if(!prerequisite.available)throw failure('WSL_REQUIRED',prerequisite.message);
+    const previousJob=WSL.jobSnapshot(this.state.wslJob);
+    if(previousJob?.receipt&&([3010,1641].includes(previousJob.receipt.exitCode)||previousJob.receipt.restartRequired||this.state.wslJob.restartRequired)&&WSL.sameBoot(this.state.wslJob.bootTime)){
+      const issue=WSL.classify({exitCode:3010,message:previousJob.output});throw Object.assign(failure(issue.code,issue.message),{wsl:issue});
+    }
+    this.emit({state:'installing',phase:'wsl-check',message:'Checking WSL prerequisites',error:null,progress:null,nextAction:'Wait for the WSL check.',retryable:false});
+    const prerequisite=await this.probe({signal});if(!prerequisite.available)throw Object.assign(failure('WSL_REQUIRED',prerequisite.message),{wsl:prerequisite});
+    this.emit({wslAvailable:true,restartRequired:false,nextAction:'Wait for QE setup to finish. You may cancel and resume this stage.'});
     if(signal.aborted)throw cancelled();
     const cache=path.join(this.root,'downloads'),notices=path.join(this.root,'notices');fs.mkdirSync(notices,{recursive:true});
     for(const asset of DOWNLOADS){
@@ -189,11 +216,12 @@ class Installer {
       sources:'This optional installer downloads official upstream files directly for local use. It does not redistribute a Linux image. Source package links are recorded by Ubuntu package documentation.'});
     for(const name of ['prepare_qe.py','verify_qe.py'])fs.copyFileSync(path.join(__dirname,'qe-assets',name),path.join(this.root,name));
     writeJSON(path.join(this.root,'conda-lock.json'),CONDA_LOCK);
-    this.emit({phase:'pseudopotentials',message:'Verifying every SSSP pseudopotential and recommended cutoff'});
+    this.emit({phase:'pseudopotentials',message:'Verifying every SSSP pseudopotential and recommended cutoff',progress:null});
     await this.run(this.python,['-B','-X','utf8',path.join(this.root,'prepare_qe.py'),'pseudos',path.join(cache,DOWNLOADS[1].name),path.join(this.root,'pseudos'),path.join(this.root,DOWNLOADS[2].name)],{signal,timeout:180000,onOutput:text=>this.log(text)});
     await this.run(this.python,['-B','-X','utf8',path.join(this.root,'prepare_qe.py'),'micromamba',path.join(cache,MAMBA.name),this.root],{signal,timeout:60000});
     if(prerequisite.distributions.some(name=>name.toLowerCase()===this.distribution.toLowerCase())){
       if(!this.state.importPrepared)throw failure('DISTRO_COLLISION','A distribution already has this profile name. Perfumer will not alter it.');
+      this.emit({phase:'distribution-check',message:'Checking the existing private Linux distribution',progress:null});
       await this.ownedDistribution(signal);
     }else{
       this.emit({phase:'prepare',message:'Preparing the private Linux filesystem'});
@@ -202,6 +230,7 @@ class Installer {
       this.emit({phase:'import',importPrepared:true,message:'Registering a separate Perfumer WSL 2 environment'});
       const installPath=path.join(this.root,'distribution');fs.mkdirSync(installPath,{recursive:true});
       await this.run(this.wsl,['--import',this.distribution,installPath,tar,'--version','2'],{signal,timeout:300000,onOutput:text=>this.log(text)});
+      this.emit({phase:'distribution-start',message:'Starting the private WSL 2 distribution for the first time',progress:null});
       await this.ownedDistribution(signal);
     }
     this.emit({phase:'packages',message:'Installing the verified QE 7.5 binary environment'});
@@ -216,7 +245,7 @@ class Installer {
     if(signal.aborted)throw cancelled();
     const config=createConfig(this.dataDir,this.root,this.distribution);writeJSON(path.join(this.root,'qe-config.json'),config);
     const defaultActivated=activateDefault(this.dataDir,config);
-    this.emit({state:'ready',phase:'complete',message:'Ready — Quantum ESPRESSO '+evidence.qe_package_version+'; SSSP 1.3.0 PBE efficiency verified',progress:null,verification:evidence,installationVerification:evidence,defaultActivated,error:null});
+    this.emit({state:'ready',phase:'complete',message:'Ready — Quantum ESPRESSO '+evidence.qe_package_version+'; SSSP 1.3.0 PBE efficiency verified',progress:null,verification:evidence,installationVerification:evidence,defaultActivated,error:null,nextAction:'Use the verified QE environment for calculations.',retryable:false});
   }
   async runVerification(signal,mode='dependencies') {
     await this.ownedDistribution(signal);
@@ -228,7 +257,7 @@ class Installer {
     writeJSON(path.join(this.root,'verification.json'),evidence);return evidence;
   }
   async verify({onProgress}={}) {
-    if(this.active||activeInstallers.has(this.root))throw failure('INSTALLER_BUSY','QE setup is still running.');
+    if(this.active||activeInstallers.has(this.root)||this.status().running)throw failure('INSTALLER_BUSY','Windows or QE setup is still running.');
     this.state=readJSON(this.stateFile);if(!this.state?.ownerToken||!fs.existsSync(path.join(this.root,'qe-config.json')))throw failure('NOT_INSTALLED','Complete QE installation and its silicon calculation check first.');
     this.callback=onProgress;this.controller=new AbortController();const signal=this.controller.signal;
     const release=this.acquireLock();activeInstallers.set(this.root,this);this.running=true;this.operation='verify';this.owned=false;this.stopPromise=null;
@@ -243,25 +272,84 @@ class Installer {
     // Call only after the dedicated user-facing button explains UAC and reboot.
     // This is deliberately never called by install(), probe(), or app startup.
     if(this.platform!=='win32')throw failure('WINDOWS_REQUIRED','WSL prerequisites require Windows.');
-    if(this.active||activeInstallers.has(this.root))throw failure('INSTALLER_BUSY','Wait for QE setup to finish before changing WSL prerequisites.');
+    if(this.active||activeInstallers.has(this.root)||this.status().running)throw failure('INSTALLER_BUSY','Windows or QE setup is already running. Let it finish before retrying.');
+    this.state=readJSON(this.stateFile,{ownerToken:crypto.randomUUID()});
+    const priorJob=WSL.jobSnapshot(this.state.wslJob);
+    if(priorJob?.receipt&&([3010,1641].includes(priorJob.receipt.exitCode)||priorJob.receipt.restartRequired||this.state.wslJob.restartRequired)&&WSL.sameBoot(this.state.wslJob.bootTime)){
+      this.emit({...WSL.classify({exitCode:3010,message:priorJob.output}),progress:null,error:null});return this.status();
+    }
     const powershell=path.win32.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
-    const script="$ErrorActionPreference='Stop'; $exe=Join-Path $env:SystemRoot 'System32\\wsl.exe'; $p=Start-Process -FilePath $exe -ArgumentList @('--install','--no-distribution') -Verb RunAs -WindowStyle Hidden -Wait -PassThru; if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw ('WSL prerequisite installation exited '+$p.ExitCode) }; Write-Output 'PERFUMER_WSL_PREREQUISITES_REQUESTED'";
     this.controller=new AbortController();const signal=this.controller.signal;
     const release=this.acquireLock();activeInstallers.set(this.root,this);this.running=true;this.operation='prerequisites';this.owned=false;this.stopPromise=null;
-    this.state=readJSON(this.stateFile,{ownerToken:crypto.randomUUID()});
-    this.emit({state:'prerequisite',phase:'prerequisites',message:'Waiting for Windows WSL setup. Approve the Windows prompt and restart if requested.'});
+    let continueQE=false;
     this.active=(async()=>{
+      let monitor;
       try{
-        await this.run(powershell,['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{signal,timeout:15*60*1000});
-        this.emit({message:'Windows WSL setup has completed. Restart Windows if requested, then Resume QE setup.',restartMayBeRequired:true});
+        this.emit({state:'installing',phase:'wsl-check',message:'Checking whether Windows WSL needs installation.',progress:null,error:null,nextAction:'Wait for the WSL check.',retryable:false});
+        const before=await this.probe({signal});
+        if(before.available){this.emit({...before,error:null,progress:null});continueQE=true;return;}
+        const id=crypto.randomUUID(),prefix=path.join(this.root,'wsl-'+id);
+        const job={id,receipt:prefix+'.json',stdout:prefix+'.out.log',stderr:prefix+'.err.log',stdin:prefix+'.stdin',bootTime:WSL.bootTime()};
+        fs.writeFileSync(job.stdin,'');
+        this.emit({state:'installing',phase:'wsl-elevation',message:'Approve the Windows administrator prompt to install WSL. Windows may require a restart.',progress:null,error:null,wslJob:job,wslAvailable:false,
+          nextAction:'Approve the Windows administrator prompt. If it is hidden, check the Windows taskbar.',retryable:false,restartRequired:false});
+        const poll=()=>{
+          const snapshot=WSL.jobSnapshot(this.state.wslJob);
+          if(snapshot?.receipt?.state==='running')this.emit({phase:snapshot.receipt.phase||'wsl-install',message:'Windows is installing WSL. Progress below is reported by Windows when available.',progress:snapshot.progress,nextAction:'Wait for Windows setup to finish. A required restart will be shown here.'});
+        };
+        monitor=setInterval(poll,700);monitor.unref?.();
+        let launchError;
+        try{
+          await this.run(powershell,['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(WSL.elevationScript(job,{update:before.code==='WSL_UPDATE_REQUIRED'}),'utf16le').toString('base64')],
+            {signal,timeout:45*60*1000,wslJob:job,onChild:child=>this.emit({wslJob:{...job,launcherPid:child.pid}}),
+              onOutput:text=>{this.log(text);if(text.includes('PERFUMER_WSL_ELEVATED'))this.emit({phase:'wsl-install',message:'Administrator approval received. Windows is installing WSL.',progress:null,nextAction:'Wait for Windows setup to finish.'});}});
+        }catch(error){launchError=error;}
+        clearInterval(monitor);monitor=null;
+        this.emit({wslJob:{...this.state.wslJob,launcherPid:null}});
+        const snapshot=WSL.jobSnapshot(this.state.wslJob),receipt=snapshot?.receipt;
+        if(snapshot?.output)this.log('\nWindows WSL setup output:\n'+snapshot.output+'\n');
+        if(snapshot?.running){
+          this.emit({state:'installing',phase:receipt?.phase||'wsl-install',message:'Windows WSL setup is still running. Reopen settings to follow the same operation.',progress:snapshot.progress,nextAction:'Let Windows setup finish, then choose Check again. Do not start another installer.',error:null});return;
+        }
+        if(receipt&&([3010,1641].includes(receipt.exitCode)||receipt.restartRequired||WSL.classify(snapshot.output).state==='restart-required')){
+          this.emit({...WSL.classify({exitCode:3010,message:snapshot.output}),wslJob:{...this.state.wslJob,restartRequired:true},progress:null,error:null,restartMayBeRequired:true});return;
+        }
+        if(launchError||!receipt||receipt.state==='failed'||receipt.exitCode!==0){
+          const error=launchError||failure('WSL_INSTALL_FAILED',receipt?.message||snapshot?.output||'Windows setup did not return a completion receipt. Choose Check again before retrying.');
+          error.exitCode=receipt?.exitCode??error.exitCode;
+          if(snapshot?.output)error.message+='\n'+snapshot.output;
+          throw error;
+        }
+        this.emit({state:'installing',phase:'wsl-verify',message:'Windows setup exited. Checking whether WSL is actually available.',progress:null,nextAction:'Wait for the WSL check.'});
+        const after=await this.probe({signal});
+        if(!after.available){this.emit({...after,wslAvailable:false,progress:null,error:{code:after.code,message:after.message,details:after.details}});return;}
+        this.emit({...after,error:null,progress:null});continueQE=true;
       }catch(error){
-        if(signal.aborted)this.emit({message:'Stopped waiting. Windows prerequisite setup may still be running; finish its dialog and restart if requested.',restartMayBeRequired:true});
-        else{this.emit({message:error.message,error:{code:error.code||'PREREQUISITE_FAILED',message:error.message}});throw error;}
+        const issue=WSL.classify(error);
+        this.emit({...issue,progress:null,error:{code:issue.code,message:issue.message,details:issue.details}});
+        throw error;
+      }finally{
+        if(monitor)clearInterval(monitor);
       }
     })().finally(()=>{release();activeInstallers.delete(this.root);this.active=null;this.running=false;});
-    await this.active;return this.status();
+    await this.active;
+    // This remains the same explicit installation action. System elevation is
+    // over; import/provisioning always uses the original user's WSL identity.
+    if(continueQE)return this.install();
+    return this.status();
   }
-  async cancel() {const pending=this.active;if(!pending)return this.status();this.controller.abort();await this.stopOwned();await pending.catch(()=>{});return this.status();}
+  async cancel() {
+    const pending=this.active;if(!pending)return this.status();
+    // Stopping the unelevated waiter cannot cancel Windows servicing safely.
+    // Keep its lock/receipt alive so a second click cannot launch another worker.
+    if(this.operation==='prerequisites'){this.emit({nextAction:'Windows setup continues in the background. Let it finish; reopen settings or choose Check again afterward.'});return this.status();}
+    this.controller.abort();await this.stopOwned();await pending.catch(()=>{});return this.status();
+  }
+  assertIdleForMigration() {
+    const status=this.status();
+    if(status.running&&(this.operation==='prerequisites'||/^wsl-/.test(status.phase||'')))
+      throw failure('WSL_INSTALLER_BUSY','Windows WSL setup is still running. Wait for it to finish before moving the workspace data folder.');
+  }
 }
 module.exports={createInstaller:options=>new Installer(options),DOWNLOADS,GUIDE_URL,
   _test:{decode,linuxPath,download,command,createConfig,activateDefault,hashFile,Installer}};

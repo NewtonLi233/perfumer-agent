@@ -28,6 +28,8 @@ const tests=[
   "test-presentation-settings.mjs",
   "test-model-runtime.mjs",
   "test-runs.mjs",
+  "test-run-budget.mjs",
+  "test-run-budget-http.mjs",
   "test-recovery.mjs",
   "test-storage.mjs",
   "test-session-isolation.mjs",

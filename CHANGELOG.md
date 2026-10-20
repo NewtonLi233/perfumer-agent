@@ -1,3 +1,12 @@
+# 1.4.7 — 2026-10-20 — Windows setup and bounded tasks
+
+- Track WSL administrator approval, installation, reboot and actual availability; show real progress when reported and clear stages otherwise.
+- Make first configuration requirements, status and next actions visible.
+- Bound AI tasks to 64 provider requests and 2 million cumulative budget tokens by default, with durable accounting and explicit continuation.
+- Stop repeated tiny-page scans of large calculation logs; retain previous results.
+- Preserve the 1.4.6 startup history compaction, separate result panes and unchanged scientific weights without model activation keys.
+- See `docs/RELEASE-1.4.7.md` for behavior, accounting definitions and validation limits.
+
 # 1.4.0 — 2026-10-17 — Windows
 
 - Restore tested periodic origin/representative/order invariance with a versioned deterministic feature protocol.

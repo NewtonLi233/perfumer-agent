@@ -53,7 +53,7 @@ function qeStatus() {
   const saved=S.read(settingsFile).qe_config,selected=backendQEConfig||saved||path.join(managedDataDir,'qe-config.json');
   const same=(a,b)=>!!a&&!!b&&path.resolve(a).toLowerCase()===path.resolve(b).toLowerCase();
   const active=state.state==='ready'&&(same(selected,state.configPath)||(state.defaultActivated&&same(selected,path.join(managedDataDir,'qe-config.json'))));
-  return {...state,active,restartRequired:!active&&same(saved,state.configPath)};
+  return {...state,active,windowsRestartRequired:!!state.restartRequired,restartRequired:!active&&same(saved,state.configPath)};
 }
 function updates(){
   if(!modelUpdater){const {createUpdater}=require('./model-updates.cjs');modelUpdater=createUpdater({root,dataDir:managedDataDir});}
@@ -194,6 +194,7 @@ setupHandler('status',status);
 setupHandler('runtime-check',()=>runtimeStatus.check());
 setupHandler('materials-download',()=>shell.openExternal(starterMaterials.downloadURL()));
 setupHandler('qe-status',()=>qeStatus());
+setupHandler('qe-check',async()=>{if(!qe())throw Error('The bundled runtime is missing.');await qe().checkPrerequisites();return qeStatus();});
 setupHandler('qe-install',async()=>{if(!qe())throw Error('The bundled runtime is missing.');await qe().install();return qeStatus();});
 setupHandler('qe-verify',async()=>{if(!qe())throw Error('The bundled runtime is missing.');await qe().verify();return qeStatus();});
 setupHandler('qe-cancel',async()=>{await qe()?.cancel();return qeStatus();});
@@ -259,6 +260,7 @@ async function waitStopped(child,timeout=5000){
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Object.assign(Error('Process did not stop'),{code:'QUIESCE_FAILED'})),timeout);child.once('exit',()=>{clearTimeout(timer);resolve();});});
 }
 async function quiesceForMigration(){
+  qe()?.assertIdleForMigration();
   await modelUpdater?.cancel();await relaxModelUpdater?.cancel();await qeInstaller?.cancel();
   await Promise.all([...setupChildren].map(async child=>{await hardStop(child);await waitStopped(child);}));
   if(backend?.connected)backend.send({type:'shutdown'});
@@ -268,6 +270,7 @@ async function quiesceForMigration(){
 }
 setupHandler('storage-migrate',async()=>{
   if(!storage.info().canChange)return storage.info();
+  try{qe()?.assertIdleForMigration();}catch(error){return {...storage.info(),migration:{...storage.info().migration,phase:'failed',errorCode:error.code,message:error.message}};}
   aboutWindow?.close();migrating=true;mainWindow.setEnabled(false);
   try{
     await storage.migrate({quiesce:quiesceForMigration,resume:async()=>{

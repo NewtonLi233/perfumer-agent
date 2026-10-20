@@ -14,7 +14,7 @@ if(location.protocol==='file:'&&location.pathname.endsWith('/setup.html'))contex
   link:key=>ipcRenderer.invoke('setup:link',key),
   folder:()=>ipcRenderer.invoke('setup:folder'),continue:()=>ipcRenderer.invoke('setup:continue'),
   checkRuntime:()=>ipcRenderer.invoke('setup:runtime-check'),materialsDownload:()=>ipcRenderer.invoke('setup:materials-download'),
-  qeStatus:()=>ipcRenderer.invoke('setup:qe-status'),qeInstall:()=>ipcRenderer.invoke('setup:qe-install'),
+  qeStatus:()=>ipcRenderer.invoke('setup:qe-status'),qeCheck:()=>ipcRenderer.invoke('setup:qe-check'),qeInstall:()=>ipcRenderer.invoke('setup:qe-install'),
   qeVerify:()=>ipcRenderer.invoke('setup:qe-verify'),qeCancel:()=>ipcRenderer.invoke('setup:qe-cancel'),
   qePrerequisites:()=>ipcRenderer.invoke('setup:qe-prerequisites'),qeUse:()=>ipcRenderer.invoke('setup:qe-use'),
   onboarding:value=>ipcRenderer.invoke('setup:onboarding',value),openConnection:value=>ipcRenderer.invoke('setup:connection',value),

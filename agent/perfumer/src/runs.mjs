@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {validateSessionId, assertSessionNotDeleted, isSessionDeleted} from './storage.mjs';
 
 export const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
-export const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
+export const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'cancelled', 'interrupted', 'budget_stopped']);
 
 export class RunError extends Error {
   constructor(message, code, status = 409) {
@@ -282,7 +282,7 @@ export class RunManager {
     this.retainedRuns = new Map();
   }
 
-  start(session, {status = 'running'} = {}) {
+  start(session, {status = 'running', budget} = {}) {
     validateSessionId(session?.id);
     assertSessionNotDeleted(this.sessionsRoot,session.id);
     if (!['queued', 'running'].includes(status))
@@ -294,7 +294,7 @@ export class RunManager {
     session.events ||= [];
     if (!Array.isArray(session.events)) throw new TypeError('Session events must be an array.');
     const state = {id: randomUUID(), status, started_at: Date.now(), ended_at: null,
-      error: null, seq: sequenceOf(session)};
+      error: null, seq: sequenceOf(session), ...(budget?{budget:copy(budget)}:{})};
     session.run = state;
     const run = new Run(this, session, state);
     this.activeRuns.set(session.id, run);

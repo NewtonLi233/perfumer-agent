@@ -27,7 +27,7 @@ function paintLanguage(){
 async function action(id,fn){
   if(pending.has(id))return;
   const button=element(id);pending.add(id);button.disabled=true;button.setAttribute('aria-busy','true');
-  try{await fn();}catch{message('operationFailed');}
+  try{await fn();}catch(error){if(id.startsWith('qe-'))paintQE({...lastQE,running:false,state:'failed',message:error?.message||t('operationFailed')});else message('operationFailed');}
   finally{pending.delete(id);button.removeAttribute('aria-busy');button.disabled=false;paintQE(lastQE);paintUpdates(lastUpdate);paintRelaxUpdates(lastRelaxUpdate);paintStorage(lastStorage);}
 }
 function paintModels(){
@@ -37,21 +37,33 @@ function paintModels(){
 function paintVerification(){element('output').hidden=false;element('output').textContent=verification.map(item=>item.name+': '+t(item.status)).join('\n');}
 function paintRuntime(){element('runtime-status').textContent=t({included:'runtimeIncluded',checking:'runtimeChecking',ready:'runtimeReady',missing:'runtimeMissing',failed:'runtimeFailed'}[state.runtimeState]||'reading');}
 function paintQE(value){
-  lastQE=value||{};const s=lastQE,busy=s.running||pending.has('qe-install')||pending.has('qe-verify'),ready=s.state==='ready';
-  const phase={prerequisites:'qePrerequisites',download:'qeDownload',pseudopotentials:'qePseudos',prepare:'qePrepare',import:'qeImport',packages:'qePackages',verify:'qeChecking'};
-  const key=s.state==='prerequisite'?'qePrerequisiteHint':busy?(phase[s.phase]||'working'):{ready:'qeReady',failed:'qeFailed',cancelled:'qeCancelled',interrupted:'qeCancelled',unavailable:'qeUnavailable'}[s.state]||'qeIdle';
+  lastQE=value||{};const s=lastQE,busy=s.running||['qe-install','qe-verify','qe-prerequisites','qe-check'].some(id=>pending.has(id)),ready=s.state==='ready';
+  const phase={prerequisites:'qePrerequisites','wsl-check':'wslCheck','wsl-elevation':'wslElevation','wsl-install':'wslInstall','wsl-features':'wslFeatures','wsl-verify':'wslVerify','restart-required':'wslRestart','distribution-check':'qeDistributionCheck','distribution-start':'qeDistributionStart',download:'qeDownload',pseudopotentials:'qePseudos',prepare:'qePrepare',import:'qeImport',packages:'qePackages',verify:'qeChecking'};
+  const windowsBusy=busy&&String(s.phase||'').startsWith('wsl-');
+  const key=busy?(phase[s.phase]||'working'):{prerequisite:'qePrerequisiteHint','restart-required':'wslRestart','wsl-ready':'wslReady',ready:'qeReady',failed:'qeFailed',cancelled:'qeCancelled',interrupted:'qeCancelled',unavailable:'qeUnavailable'}[s.state]||'qeIdle';
   element('qe-status').textContent=t(key);
-  element('qe-install').disabled=!!busy||ready||s.state==='unavailable';element('qe-install').textContent=t(['cancelled','interrupted','failed','prerequisite'].includes(s.state)?'qeResume':'qeInstall');
-  element('qe-cancel').hidden=!busy;element('qe-cancel').disabled=pending.has('qe-cancel');element('qe-verify').hidden=!ready;element('qe-verify').disabled=!!busy;
+  element('qe-section').dataset.state=busy?'working':s.state||'idle';
+  element('qe-install').disabled=!!busy||ready||['unavailable','restart-required'].includes(s.state);element('qe-install').textContent=t(['cancelled','interrupted','failed','prerequisite','wsl-ready'].includes(s.state)?'qeResume':'qeInstall');
+  element('qe-cancel').hidden=!busy||windowsBusy;element('qe-cancel').disabled=pending.has('qe-cancel');element('qe-verify').hidden=!ready;element('qe-verify').disabled=!!busy;
   element('qe-use').hidden=!ready||s.active||s.restartRequired;element('qe-use').disabled=!!busy||pending.has('qe-use');
-  element('qe-prerequisite').hidden=s.state!=='prerequisite';element('qe-prerequisites').disabled=pending.has('qe-prerequisites');
-  element('qe-active-note').textContent=t(s.restartRequired?'qeRestart':ready?(s.active?'qeActive':'qeKeep'):'qeBackground');
-  const progress=element('qe-progress');progress.hidden=!busy;progress.setAttribute('aria-label',t('qeDownload'));
-  if(s.progress?.total){progress.max=s.progress.total;progress.value=s.progress.bytes;element('qe-progress-label').textContent=Math.min(100,Math.floor(100*s.progress.bytes/s.progress.total))+'% · '+s.progress.download+' · '+(s.progress.bytes/1048576).toFixed(1)+' / '+(s.progress.total/1048576).toFixed(1)+' MB';}
-  else{progress.removeAttribute('value');element('qe-progress-label').textContent=busy?t('working'):'';}
+  element('qe-prerequisite').hidden=!['prerequisite','restart-required','failed','cancelled','interrupted'].includes(s.state)&&!String(s.phase||'').startsWith('wsl-');
+  element('qe-prerequisites').disabled=!!busy||s.state==='restart-required';
+  element('qe-check').disabled=!!busy;
+  const nextKeys={'restart':'wslRestartNext','restart-windows':'wslRestartNext','retry':'wslRetryNext','install-wsl':'qePrerequisiteHint','continue-qe':'wslReady','resume-qe':'wslReady'};
+  const next=s.state==='restart-required'?t('wslRestartNext'):nextKeys[s.nextAction]?t(nextKeys[s.nextAction]):typeof s.nextAction==='string'?s.nextAction:'';
+  element('qe-next-action').textContent=next;
+  const detail=[s.message,s.error?.details||s.error?.message].filter(v=>typeof v==='string'&&v.trim()).filter((v,i,a)=>a.indexOf(v)===i);
+  element('qe-detail').textContent=detail.join('\n');element('qe-detail').hidden=!detail.length;
+  element('qe-error-code').textContent=s.error?.code?String(s.error.code):'';
+  element('qe-active-note').textContent=s.state==='restart-required'?'':t(windowsBusy?'wslBackground':s.restartRequired?'qeRestart':ready?(s.active?'qeActive':'qeKeep'):'qeBackground');
+  const progress=element('qe-progress');progress.hidden=!busy;progress.setAttribute('aria-label',t(key));
+  if(busy&&Number.isFinite(s.progress?.percent)&&s.progress.source==='wsl-output'){progress.max=100;progress.value=Math.max(0,Math.min(100,s.progress.percent));element('qe-progress-label').textContent=progress.value+'% · '+t(key);}
+  else if(busy&&s.progress?.total){progress.max=s.progress.total;progress.value=s.progress.bytes;element('qe-progress-label').textContent=Math.min(100,Math.floor(100*s.progress.bytes/s.progress.total))+'% · '+s.progress.download+' · '+(s.progress.bytes/1048576).toFixed(1)+' / '+(s.progress.total/1048576).toFixed(1)+' MB';}
+  else{progress.removeAttribute('value');element('qe-progress-label').textContent=busy?t('stageProgress',{stage:t(key)}):'';}
+  paintGuideSummary();
   if(s.running)watchQE();
 }
-function watchQE(){if(qeTimer)return;qeTimer=setInterval(async()=>{try{const s=await window.setup.qeStatus();paintQE(s);if(!s.running&&!pending.has('qe-install')&&!pending.has('qe-verify')){clearInterval(qeTimer);qeTimer=null;}}catch{clearInterval(qeTimer);qeTimer=null;message('qeFailed');}},750);}
+function watchQE(){if(qeTimer)return;qeTimer=setInterval(async()=>{try{const s=await window.setup.qeStatus();paintQE(s);if(!s.running&&!['qe-install','qe-verify','qe-prerequisites','qe-check'].some(id=>pending.has(id))){clearInterval(qeTimer);qeTimer=null;}}catch{clearInterval(qeTimer);qeTimer=null;message('qeFailed');}},750);}
 function paintUpdates(value){
   lastUpdate=value||{};const s=lastUpdate,busy=!!s.running||['update-check','update-download','update-select'].some(id=>pending.has(id));
   element('update-status').textContent=t(!s.enabled?'updateDisabled':{idle:'updateIdle',checking:'updateChecking',available:'updateAvailable','up-to-date':'updateUpToDate',downloading:'updateDownloading',validating:'updateValidating',ready:'updateReady',cancelled:'updateCancelled',failed:'updateFailed'}[s.state]||'updateIdle');
@@ -91,14 +103,30 @@ function paintGuide(){
   for(let n=1;n<=3;n++){element('step-'+n).setAttribute('aria-current',n===step?'step':'false');}
   element('guide-previous').hidden=step===1;element('guide-next').hidden=step===3;element('guide-finish').hidden=step!==3;
   element('guide-status').textContent=state.onboarding?.status==='completed'?t('completed'):state.onboarding?.status==='deferred'?t('deferred'):'';
+  element('guide-next').textContent=t(step===2&&!state.chat?.configured?'guideSkipChat':'next');
+  paintGuideSummary();
   paintSetupTabs();
+}
+function paintGuideSummary(){
+  const scienceMissing=state.runtimeState==='missing'||(state.models||[]).some(model=>['missing','hashMismatch'].includes(model.status));
+  const summary=element('guide-summary');if(!summary)return;
+  summary.replaceChildren();
+  for(const [title,description,ready]of [
+    ['guideScience',scienceMissing?'guideScienceMissing':'guideScienceReady',!scienceMissing],
+    ['guideChat',state.chat?.configured?'guideChatReady':'guideChatNeeded',!!state.chat?.configured],
+    ['guideQE',lastQE.state==='ready'?'qeReady':lastQE.state==='restart-required'?'wslRestart':'guideQEOptional',lastQE.state==='ready']
+  ]){const row=document.createElement('div');row.className='guide-check';row.dataset.ready=String(ready);const heading=document.createElement('strong');heading.textContent=t(title);const text=document.createElement('span');text.textContent=t(description);row.append(heading,text);summary.append(row);}
+  element('guide-current').textContent=t('guideStepCount',{step});
+  element('guide-next-action').textContent=t(step===1?(scienceMissing?'guideScienceMissing':'guideNextScience'):step===2?(state.chat?.configured?'guideNextReady':'guideChatNeeded'):'guideReadyNext');
+  element('guide-action').textContent=t(step===1?'runtimeCheck':step===2&&!state.chat?.configured?'chatAPI':'openWorkspace');
+  element('guide-action').hidden=step===3;
 }
 function paintStorage(value){
   lastStorage=value||{};const s=lastStorage,m=s.migration||{},busy=['stopping','copying','activating','restarting'].includes(m.phase);
   element('data-path').textContent=s.path||state.profile||'';
   element('storage-dependencies').textContent=s.dependencyPath?t('storageDependencies',{path:s.dependencyPath}):'';
   element('storage-destination').textContent=s.destination?t('storageDestination',{path:s.destination}):'';
-  const error=s.selectionError||m.errorCode,keys={DESTINATION_NOT_EMPTY:'storageEmpty',OVERLAPPING_DIRECTORY:'storageOverlap',REPARSE_POINT:'storageReparse',EXPLICIT_PROFILE_OVERRIDE:'storageOverride',INVALID_DESTINATION:'storageInvalid',EACCES:'storageInvalid',EPERM:'storageInvalid',ENOENT:'storageInvalid',QUIESCE_FAILED:'storageQuiesce'};
+  const error=s.selectionError||m.errorCode,keys={DESTINATION_NOT_EMPTY:'storageEmpty',OVERLAPPING_DIRECTORY:'storageOverlap',REPARSE_POINT:'storageReparse',EXPLICIT_PROFILE_OVERRIDE:'storageOverride',INVALID_DESTINATION:'storageInvalid',EACCES:'storageInvalid',EPERM:'storageInvalid',ENOENT:'storageInvalid',QUIESCE_FAILED:'storageQuiesce',WSL_INSTALLER_BUSY:'storageWSLBusy'};
   const key=!s.canChange?'storageOverride':error?(keys[error]||'storageFailed'):{selected:'storageSelected',stopping:'storageStopping',copying:'storageCopying',activating:'storageActivating',restarting:'storageRestarting',failed:'storageFailed'}[m.phase]||(s.recovery?'storageRecovered':null);
   element('storage-status').textContent=key?t(key,{percent:m.total?Math.min(100,Math.floor(m.bytes*100/m.total)):0}):'';
   element('storage-choose').disabled=!s.canChange||busy;element('storage-migrate').hidden=!s.destination||m.phase==='failed';element('storage-migrate').disabled=busy||pending.has('storage-migrate');
@@ -122,11 +150,13 @@ const config=()=>Object.fromEntries([...document.querySelectorAll('.field input'
 element('language').onchange=()=>action('language',async()=>{await window.perfumerDesktop.setLanguage(element('language').value);});
 element('save').onclick=()=>action('save',async()=>{await window.setup.save(config());message('saved');});
 element('verify').onclick=()=>action('verify',async()=>{verification=null;message('checkingModels');verification=await window.setup.verify();lastMessage=null;paintVerification();});
-element('refresh').onclick=()=>action('refresh',async()=>{state.runtimeState='checking';paintRuntime();const s=await window.setup.checkRuntime();state.runtimeState=s.state;paintRuntime();});
+element('refresh').onclick=()=>action('refresh',async()=>{state.runtimeState='checking';paintRuntime();const s=await window.setup.checkRuntime();state.runtimeState=s.state;paintRuntime();paintGuideSummary();});
 element('continue').onclick=()=>window.setup.continue();element('folder').onclick=()=>action('folder',()=>window.setup.folder());element('git').onclick=()=>action('git',()=>window.setup.link('git'));
 element('materials-download').onclick=()=>action('materials-download',()=>window.setup.materialsDownload());
 for(const [id,method]of [['qe-install','qeInstall'],['qe-verify','qeVerify'],['qe-cancel','qeCancel']])element(id).onclick=()=>action(id,async()=>{watchQE();paintQE(lastQE);paintQE(await window.setup[method]());});
-element('qe-prerequisites').onclick=()=>action('qe-prerequisites',async()=>{await window.setup.qePrerequisites();paintQE(await window.setup.qeStatus());});
+element('qe-prerequisites').onclick=()=>action('qe-prerequisites',async()=>{watchQE();paintQE({...lastQE,phase:'wsl-elevation'});await window.setup.qePrerequisites();paintQE(await window.setup.qeStatus());});
+element('qe-check').onclick=()=>action('qe-check',async()=>{watchQE();paintQE({...lastQE,phase:'wsl-check'});paintQE(await window.setup.qeCheck());});
+element('guide-action').onclick=()=>{if(step===1)element('refresh').click();else if(!state.chat?.configured)element('chat-api').click();else window.setup.continue();};
 element('qe-guide').onclick=()=>action('qe-guide',()=>window.setup.link('qe'));
 element('qe-use').onclick=()=>action('qe-use',async()=>{await window.setup.qeUse();paintQE(await window.setup.qeStatus());element('qe_config').value=lastQE.configPath;message('qeSelected');});
 for(const [id,service]of [['chat-local','local'],['chat-api','api']])element(id).onclick=()=>action(id,()=>window.setup.openConnection({section:'connection',service}));
@@ -146,6 +176,6 @@ window.perfumerDesktop.onDataFolder(paintStorage);
 window.setup.onStorageOpen(()=>{setupCategory='data';paintGuide();element('data-section').scrollIntoView({block:'start'});});
 window.perfumerDesktop.onLanguage(s=>{language=s.language;paintLanguage();});
 window.setup.onMode(s=>{guide=s.onboarding;loadStatus().catch(()=>message('operationFailed'));});
-window.addEventListener('focus',()=>{window.setup.status().then(s=>{state.chat=s.chat;element('chat-status').textContent=t(s.chat.configured?'chatReady':'chatMissing');}).catch(()=>{});});
+window.addEventListener('focus',()=>{window.setup.status().then(s=>{state.chat=s.chat;element('chat-status').textContent=t(s.chat.configured?'chatReady':'chatMissing');paintGuide();}).catch(()=>{});});
 loadStatus().catch(()=>message('operationFailed'));
 window.addEventListener('beforeunload',()=>{clearInterval(qeTimer);clearInterval(updateTimer);clearInterval(relaxUpdateTimer);});

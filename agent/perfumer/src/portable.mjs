@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import {createRunBudget} from './run-budget.mjs';
 
 export const BUNDLE_FORMAT = 'perfumer-session';
 export const BUNDLE_VERSION = 1;
@@ -310,7 +311,9 @@ export function importSessionBundle(buffer, {sessionsRoot, workspacesRoot}) {
     imported_at: importedAt, requires_local_verification: true, original_event_count: session.events.length};
   if (isObject(imported.run)) {
     const active = ACTIVE_STATUSES.has(imported.run.status) || imported.run.active === true;
-    imported.run = {status: active ? 'interrupted' : (imported.run.status || 'interrupted'),
+    const budget=imported.run.budget?createRunBudget({state:imported.run.budget}).state:undefined;
+    imported.run = {id:typeof imported.run.id==='string'?imported.run.id:crypto.randomUUID(),
+      status: active ? 'interrupted' : (imported.run.status || 'interrupted'),...(budget?{budget}:{}),
       imported: true, imported_at: importedAt, reason: 'Conversation imported; no execution was resumed.'};
     if (active) warnings.push({code: 'RUN_INTERRUPTED', message: 'An active source run was imported as interrupted. Import never resumes execution.'});
   }

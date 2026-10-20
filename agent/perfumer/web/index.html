@@ -263,6 +263,10 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
 #cf_runtime{margin:8px 0;color:var(--dim);font-size:12px}
 #runBar{padding:6px 24px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dim)}
 #runBar[hidden]{display:none} #runText{flex:1}
+#runBudget{margin:8px 24px;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:8px;font-size:12px;color:var(--dim)}
+#runBudget[data-stopped=true]{border-color:#b88841;background:#fff9ed;color:#654c24}
+#budgetTitle{font-weight:650}#budgetDetails{margin-top:4px}#budgetExplanation{margin:5px 0;line-height:1.5}
+#budgetContinue{margin-top:5px;border:1px solid #765927;background:#765927;color:#fff;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}#budgetContinue:disabled{opacity:.5;cursor:wait}
 #memoryModal{position:fixed;inset:0;background:rgba(27,26,22,.34);z-index:55;display:none;align-items:center;justify-content:center}
 #memoryModal .card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r-l);padding:24px;width:min(760px,95vw);max-height:90vh;overflow:auto;box-shadow:var(--sh-l)}
 #memoryModal h3{margin:0} #memoryModal .sub{color:var(--dim);font-size:13px;margin:8px 0 16px}
@@ -343,6 +347,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
       <div id="msgs"></div>
       <div id="contextNote" role="status" hidden></div>
       <div id="runBar" hidden><span id="runText" role="status"></span><button id="btnReconnect" class="ghost" hidden>Reconnect</button></div>
+      <div id="runBudget" hidden><div id="budgetTitle" role="status" aria-live="polite"></div><div id="budgetDetails"></div><p id="budgetExplanation"></p><button id="budgetContinue" hidden></button></div>
       <div id="inputrow">
         <button id="btnAttach" class="attach" title="Attach a structure file (JSON, CIF, POSCAR, xyz) — or drag &amp; drop onto the chat">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
@@ -454,8 +459,9 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <div class="sub" data-ui="testConnectionHelp">Sends one short test message using these settings. It may incur a small API charge. No conversation or files are sent.</div>
   <div id="cf_test_status" class="sub" role="status" aria-live="polite"></div>
   <label for="cf_context_mode" data-ui="contextMode">Context mode</label>
-  <select id="cf_context_mode"><option value="auto" data-ui="contextAuto">Automatic — detect model capacity</option><option value="manual" data-ui="contextManual">Manual budget</option></select>
+  <select id="cf_context_mode"><option value="auto" data-ui="contextAuto">Automatic — detect model capacity</option><option value="manual" data-ui="contextManual">Manual capacity</option></select>
   <div id="cf_context_status" class="sub" role="status" aria-live="polite"></div>
+  <p class="sub" data-ui="taskBudgetHelp">Each AI task stops before exceeding 64 model requests or its 2 million cumulative token allowance. Missing usage is conservatively reserved. Continuing requires an explicit new allowance.</p>
   <details class="settings-advanced" id="settingsContext"><summary data-ui="conversationSettings">上下文与会话记忆</summary>
   <label for="cf_context" data-ui="context">上下文长度（tokens）</label>
   <input id="cf_context" type="number" min="16384" max="2097152" step="1" value="131072" list="cf_context_choices">
@@ -1133,6 +1139,8 @@ function handleEvent(ev){
     updateRun(ev.run);
   } else if(ev.type==='context'){
     updateContext(ev);
+  } else if(ev.type==='budget'){
+    if(currentRun){currentRun={...currentRun,budget:ev.budget};paintRunBudget();}
   } else if(ev.type==='llm_replace'){
     window.PerfumerActivity?.answer(msgs,ev,uiLanguage);
     if(!agentEl) agentEl=addAgent();
@@ -1190,6 +1198,19 @@ function syncComposerAction(){
   button.classList.toggle('stopping',stopping);
   button.disabled=active?(stopping||uploading||sessionAction):interactionLocked();
   button.setAttribute('aria-label',label);button.title=label;$('#sendLabel').textContent=label;
+  paintRunBudget();
+}
+function paintRunBudget(){
+  const budget=currentRun?.budget,panel=$('#runBudget'),stopped=currentRun?.status==='budget_stopped';
+  panel.hidden=!budget;panel.dataset.stopped=String(stopped);if(!budget)return;
+  const number=value=>Number(value||0).toLocaleString();
+  $('#budgetTitle').textContent=stopped?ui('任务已停止：已达到本次预算','Task stopped: budget reached'):ui('本次任务累计用量','Cumulative task usage');
+  $('#budgetDetails').textContent=ui(`模型请求 ${number(budget.requests_started)} / ${number(budget.request_limit)} 次 · 预算 token ${number(budget.tokens_charged)} / ${number(budget.token_limit)}`,`Model requests ${number(budget.requests_started)} / ${number(budget.request_limit)} · Budget tokens ${number(budget.tokens_charged)} / ${number(budget.token_limit)}`);
+  const estimate=budget.estimated_requests>0||budget.pending?.length;
+  const detail=estimate?ui('含用量缺失或请求进行中的保守预留。','Includes conservative reservations for missing usage or pending requests.'):ui('累计包含输入、输出与缓存 token；不等同费用金额。','Totals include input, output and cache tokens; this is not a monetary cost.');
+  $('#budgetExplanation').textContent=stopped?ui('结果和记录已保留，不会自动继续。可在输入框补充指示，再点击下方按钮增加一次额度；也可新建对话开始其他任务。','Results and records are saved. There is no automatic continuation. Add instructions in the message box if needed, then explicitly grant another allowance below, or start a new chat for another task.')+' '+detail:detail;
+  const button=$('#budgetContinue');button.hidden=!stopped;button.disabled=interactionLocked();
+  button.textContent=ui('增加 64 次请求 / 200 万 token 并继续','Add 64 requests / 2 million tokens and continue');
 }
 function rememberSelection(persistSelection=true){
   if(eventSession!==curSession){ navigationRevision++;eventSession=curSession; lastEventSeq=0; updateRun(null); }
@@ -1201,8 +1222,8 @@ function rememberSelection(persistSelection=true){
 function updateRun(run){
   currentRun=run;
   const zh=uiLanguage==='zh', active=runActive(run);
-  const labels=zh?{queued:'等待执行',running:'正在执行',cancelling:'正在停止计算，请等待进程退出',completed:'已完成',failed:'执行失败',cancelled:'已取消',interrupted:'服务曾中断；未自动重新计算'}:
-    {queued:'Queued',running:'Running',cancelling:'Stopping; waiting for the process to exit',completed:'Completed',failed:'Failed',cancelled:'Cancelled',interrupted:'Server interrupted; calculations were not restarted'};
+  const labels=zh?{queued:'等待执行',running:'正在执行',cancelling:'正在停止计算，请等待进程退出',completed:'已完成',failed:'执行失败',cancelled:'已取消',interrupted:'服务曾中断；未自动重新计算',budget_stopped:'已达到预算，任务已停止'}:
+    {queued:'Queued',running:'Running',cancelling:'Stopping; waiting for the process to exit',completed:'Completed',failed:'Failed',cancelled:'Cancelled',interrupted:'Server interrupted; calculations were not restarted',budget_stopped:'Budget reached; task stopped'};
   $('#btnReconnect').textContent=zh?'重新连接':'Reconnect';
   if(!active) $('#btnReconnect').hidden=true;
   clearInterval(runClock);runClock=null;paintRunTime();if(active)runClock=setInterval(paintRunTime,1000);
@@ -1250,6 +1271,14 @@ async function reconnectRun(){
   }finally{ streamActive=false; busy=runActive(); syncInteractionState(); await refreshChatlist(); }
 }
 $('#btnReconnect').onclick=()=>reconnectRun();
+$('#budgetContinue').onclick=async()=>{
+  if(interactionLocked()||currentRun?.status!=='budget_stopped'||!curSession)return;
+  const message=$('#inp').value.trim(),attachments=pendingAttachments().map(file=>file.path);
+  if(attachments.length>20){addStatus(ui('每条消息最多发送 20 个附件。','Send up to 20 attachments per message.'));return;}
+  const body={session:curSession,continue_run_id:currentRun.id,message,attachments};
+  addUser(message||ui('主动增加一次任务预算并继续。','Explicitly grant another task allowance and continue.'),attachments);$('#inp').value='';
+  await send('/api/chat',body);
+};
 async function cancelCurrentRun(){
   if(!curSession||!runActive()||currentRun.status==='cancelling'||(cancelRequest?.session===curSession&&cancelRequest?.runId===currentRun.id)||uploading||sessionAction)return;
   const request={session:curSession,runId:currentRun.id};cancelRequest=request;syncComposerAction();
@@ -1724,6 +1753,7 @@ $("#btnNew").onclick=()=>newChat();
 
 /* ---------- send ---------- */
 $("#btnSend").onclick=()=>{ if(runActive())return cancelCurrentRun(); if(interactionLocked()) return; const t=$("#inp").value.trim(),attachments=pendingAttachments().map(file=>file.path); if(!t&&!attachments.length) return;
+  if(currentRun?.status==='budget_stopped'){paintRunBudget();$('#budgetContinue').focus();return;}
   if(attachments.length>20){addStatus(ui('每条消息最多发送 20 个附件，请先移除多余附件。','Send up to 20 attachments per message. Remove extra attachments first.'));return;}
   if(!curSession){ curSession="s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     agentEl=null; agentAcc=""; msgs.innerHTML="";
