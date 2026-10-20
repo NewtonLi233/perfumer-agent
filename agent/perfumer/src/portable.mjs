@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import {createRunBudget} from './run-budget.mjs';
 
 export const BUNDLE_FORMAT = 'perfumer-session';
 export const BUNDLE_VERSION = 1;
@@ -191,14 +192,31 @@ function parseBundle(buffer) {
   return {bundle, session, files};
 }
 
-function rebaseString(text, oldRoot, newRoot, oldId, newId) {
+function rebaseResultsLinks(text, oldId, newId) {
+  const oldPath='/api/sessions/'+encodeURIComponent(oldId)+'/results.zip';
+  const newPath='/api/sessions/'+encodeURIComponent(newId)+'/results.zip';
+  const escaped=oldPath.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  // Match whole generated links only: never a sibling session, URL parameter,
+  // subpath, unsupported query or fragment. Absolute links lose the old host.
+  const expression=new RegExp('(^|[\\s"\'(<])((?:https?://[^/\\s"\'<>]+)?'+escaped+'(?:\\?scope=(?:all|latest))?)(?=$|[\\s"\'<>),;\\]])','g');
+  return text.replace(expression,(match,prefix,url)=>{
+    try {
+      const parsed=new URL(url,'http://portable.invalid');
+      if(parsed.username||parsed.password||parsed.hash||parsed.pathname!==oldPath||!['','?scope=all','?scope=latest'].includes(parsed.search))return match;
+      if(url!==oldPath+parsed.search&&url!==parsed.origin+oldPath+parsed.search)return match;
+      return prefix+newPath+parsed.search;
+    } catch {return match;}
+  });
+}
+
+function rebaseString(text, oldRoot, newRoot, oldId, newId, resultsLinks=null) {
   // Tool result text often contains serialized JSON; decode it so escaped
   // Windows paths have the same treatment as structured event metadata.
   if (/^\s*[\[{]/.test(text)) {
     try {
       const parsed = JSON.parse(text);
       if (Array.isArray(parsed) || isObject(parsed))
-        return JSON.stringify(rebaseData(parsed, oldRoot, newRoot, oldId, newId));
+        return JSON.stringify(rebaseData(parsed, oldRoot, newRoot, oldId, newId, resultsLinks));
     } catch {}
   }
   const oldUrl = '/artifacts/' + encodeURIComponent(oldId) + '/';
@@ -207,6 +225,7 @@ function rebaseString(text, oldRoot, newRoot, oldId, newId) {
   // origin too; exports never require the source host to remain reachable.
   let result = text.replace(new RegExp('https?://[^/\\s"<>]+' + escapedUrl, 'g'), oldUrl)
     .split(oldUrl).join('/artifacts/' + encodeURIComponent(newId) + '/');
+  if(resultsLinks===true)result=rebaseResultsLinks(result,oldId,newId);
   const variants = [...new Set([oldRoot, oldRoot.replace(/\\/g, '/'), oldRoot.replace(/\//g, '\\')])]
     .filter(value => value.length > 1).sort((a, b) => b.length - a.length);
   for (const source of variants) {
@@ -221,15 +240,45 @@ function rebaseString(text, oldRoot, newRoot, oldId, newId) {
   return result;
 }
 
-function rebaseData(value, oldRoot, newRoot, oldId, newId) {
-  if (typeof value === 'string') return rebaseString(value, oldRoot, newRoot, oldId, newId);
-  if (Array.isArray(value)) return value.map(item => rebaseData(item, oldRoot, newRoot, oldId, newId));
+function rebaseData(value, oldRoot, newRoot, oldId, newId, resultsLinks=null) {
+  if (typeof value === 'string') return rebaseString(value, oldRoot, newRoot, oldId, newId, resultsLinks);
+  if (Array.isArray(value)) return value.map(item => rebaseData(item, oldRoot, newRoot, oldId, newId, resultsLinks));
   if (isObject(value)) {
+    // Only generated assistant/tool output owns these application links. User
+    // text, input arguments, attachment names and notes retain their exact URLs.
+    if(resultsLinks===null&&['user','assistant','toolResult'].includes(value.role))resultsLinks=value.role!=='user';
+    if(resultsLinks===null&&['user','assistant','tool_result','upload','tool_call'].includes(value.type))resultsLinks=['assistant','tool_result'].includes(value.type);
+    if(value.type==='toolCall')resultsLinks=false;
     const out = Object.create(null);
-    for (const [key, item] of Object.entries(value)) out[key] = rebaseData(item, oldRoot, newRoot, oldId, newId);
+    for (const [key, item] of Object.entries(value)) out[key] = rebaseData(item, oldRoot, newRoot, oldId, newId,
+      ['original_name','filename','attachments','arguments','title','notes'].includes(key)?false:resultsLinks);
     return out;
   }
   return value;
+}
+
+function rebaseStreamEvents(source, imported, oldRoot, newRoot, oldId, newId) {
+  let chunks=[];
+  const flush=()=>{
+    if(!chunks.length)return;
+    // A URL (including its query) can span arbitrary streaming chunks. Validate
+    // the rendered text together, then preserve the event count and metadata.
+    const text=chunks.map(index=>source[index].text).join('');
+    const rebased=rebaseString(text,oldRoot,newRoot,oldId,newId,true);
+    let offset=0;
+    for(let part=0;part<chunks.length;part++){
+      const index=chunks[part],end=part===chunks.length-1?rebased.length:Math.min(offset+source[index].text.length,rebased.length);
+      imported[index].text=rebased.slice(offset,end);offset=end;
+    }
+    chunks=[];
+  };
+  for(let index=0;index<source.length;index++){
+    const event=source[index],first=source[chunks[0]];
+    if(first?.run_id&&event.run_id&&first.run_id!==event.run_id)flush();
+    if(['user','tool_call','tool_result','done','error','upload','llm_replace'].includes(event.type))flush();
+    if(['llm_delta','llm_replace'].includes(event.type)&&typeof event.text==='string')chunks.push(index);
+  }
+  flush();
 }
 
 function safeRemoveCreated(root, destination) {
@@ -256,12 +305,15 @@ export function importSessionBundle(buffer, {sessionsRoot, workspacesRoot}) {
     warnings.push({code: 'EXCLUDED_FILES', message: 'Configuration, credential or model files were excluded from the export.', count: bundle.omitted.length});
   const importedAt = Date.now();
   const imported = rebaseData(session, bundle.source.workspace, destination, bundle.source.session_id, id);
+  rebaseStreamEvents(session.events, imported.events, bundle.source.workspace, destination, bundle.source.session_id, id);
   imported.id = id; imported.updated = importedAt;
   imported.imported_from = {session_id: bundle.source.session_id, exported_at: bundle.exported_at,
     imported_at: importedAt, requires_local_verification: true, original_event_count: session.events.length};
   if (isObject(imported.run)) {
     const active = ACTIVE_STATUSES.has(imported.run.status) || imported.run.active === true;
-    imported.run = {status: active ? 'interrupted' : (imported.run.status || 'interrupted'),
+    const budget=imported.run.budget?createRunBudget({state:imported.run.budget}).state:undefined;
+    imported.run = {id:typeof imported.run.id==='string'?imported.run.id:crypto.randomUUID(),
+      status: active ? 'interrupted' : (imported.run.status || 'interrupted'),...(budget?{budget}:{}),
       imported: true, imported_at: importedAt, reason: 'Conversation imported; no execution was resumed.'};
     if (active) warnings.push({code: 'RUN_INTERRUPTED', message: 'An active source run was imported as interrupted. Import never resumes execution.'});
   }

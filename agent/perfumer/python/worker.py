@@ -2,7 +2,11 @@
 import json
 import math
 import sys
+import os
 from pathlib import Path
+# Embedded Python may have an isolated _pth pointing at another installation.
+# Resolve trusted worker modules beside this exact entry point, before imports.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from structures import load_structure, fingerprint, inspect_structure, prepare_monolayer
 
 
@@ -27,6 +31,8 @@ def require_verified_qe_state(state):
 
 def main():
     job = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
+    if job.get('cancelPath'):
+        os.environ['PERFUMER_CANCEL_FILE'] = job['cancelPath']
     def check_cancelled():
         if job.get('cancelPath') and Path(job['cancelPath']).exists():
             raise RuntimeError('Calculation cancelled by the user.')
@@ -50,7 +56,10 @@ def main():
     spec = params.get('structure_spec', 'GeSi')
     structure = load_structure(spec, ws)
     preparation = None
-    if tool == 'inspect_structure':
+    if tool == 'generate_material_candidates':
+        from material_candidates import generate_material_candidates
+        result = generate_material_candidates(structure, ws, params, check_cancelled)
+    elif tool == 'inspect_structure':
         result = inspect_structure(structure)
         result['input_structure'] = structure
         from material_library import lookup_structure
@@ -146,7 +155,7 @@ def main():
                 'reason': 'original_input_reused' if selected else 'requested_QE_geometry' if use_relaxed else match.get('reason')}
             if use_relaxed:
                 result['relaxation_verification'] = state
-            result['band_engine'] = 'Perfumer band model; machine-learning prediction, not QE bands and not an SOC calculation'
+            result['band_engine'] = (result.get('model_version') or 'Perfumer-band model') + '; machine-learning prediction, not QE bands and not an SOC calculation'
         else:
             raise ValueError(f'Unknown material tool: {tool}')
         if preparation:
@@ -161,4 +170,8 @@ def main():
     return 0
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    finally:
+        from resource_budget import release_models
+        release_models()

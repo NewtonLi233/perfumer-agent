@@ -6,12 +6,19 @@
   "temperature": 0.3,
   "ai_steps": 100,
   "ai_step_mode": "fixed",
-  "context_length": 16384,
-  "max_output_tokens": 2048,
+  "context_length": 131072,
+  "context_mode": "auto",
+  "max_output_tokens": 8192,
   "auto_compact": true,
   "memory_enabled": true,
   "stream_usage": true,
   "max_tokens_field": "max_tokens",
   "ui_language": "en",
-  "band_smoothing": true
+  "band_smoothing": true,
+  "web_search_enabled": false,
+  "web_fetch_enabled": false,
+  "google_search_api_key": "",
+  "google_search_model": "gemini-3.8-flash",
+  "materials_project_enabled": false,
+  "materials_project_api_key": ""
 }

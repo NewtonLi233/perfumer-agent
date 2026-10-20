@@ -43,9 +43,12 @@ test('material discovery has bounded schemas and ignores monolayer preparation i
   assert.equal(exported.sites.length,2);
   assert.deepEqual(exported.pbc,[true,true,true],'Discovery must not extract a monolayer.');
   assert(loaded.details.artifact_urls.structure.startsWith('/artifacts/discovery/library-input-7-'));
-  const jobs=fs.readdirSync(path.join(temporary,'workspaces/discovery')).filter(name=>name.startsWith('job-'));
-  for(const name of jobs){
-    const {params}=JSON.parse(fs.readFileSync(path.join(temporary,'workspaces/discovery',name),'utf8'));
+  const control=path.join(temporary,'workspaces/discovery','.perfumer-jobs');
+  const jobs=fs.readdirSync(control,{withFileTypes:true}).filter(entry=>entry.isDirectory())
+    .flatMap(entry=>fs.readdirSync(path.join(control,entry.name)).filter(name=>name.startsWith('job-')).map(name=>path.join(control,entry.name,name)));
+  assert.equal(jobs.length,2,'Both discovery calls record their own private job.');
+  for(const file of jobs){
+    const {params}=JSON.parse(fs.readFileSync(file,'utf8'));
     assert(!('require_monolayer' in params));assert(!('vacuum_A' in params));
   }
 });

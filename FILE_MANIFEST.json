@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
-  "scope": "GitHub source ZIP bytes; LF text, CRLF Windows launchers; excludes this manifest and external scientific assets",
+  "version": "1.4.0",
+  "scope": "Exact delivered source archive bytes from isolated repair checkout; excludes FILE_MANIFEST.json, SHA256SUMS, generated desktop packages, dependencies and external scientific assets",
   "files": [
     {
       "path": ".gitattributes",
@@ -9,18 +9,18 @@
     },
     {
       "path": ".github/workflows/validate.yml",
-      "size": 1068,
-      "sha256": "e10a931d896449fd1406f0d10306a5cfe8a4c8da0de19545f0b2cca749faf4c9"
+      "size": 1174,
+      "sha256": "e5903dcc6a445e2b1da141b527c261dfd85c4565e34c754d8230a65a51f04a1f"
     },
     {
       "path": ".gitignore",
-      "size": 528,
-      "sha256": "53de6d1f24c5d8edfe3ac89dc6cdbd56f2f2ebf4c2cb9e0abce3909e6b23eecb"
+      "size": 579,
+      "sha256": "def5d956c0fecec351d3afd8d288f8cfcb6ef406dd211155e6b4cda23f896cd9"
     },
     {
       "path": "CHANGELOG.md",
-      "size": 1130,
-      "sha256": "31897f62f41b462294a37ae0ff6b68dcc436a8b6c45d69ccbc029d8ea1917cea"
+      "size": 6808,
+      "sha256": "7ca1076a3e132ff1d56612f883f70bb80a76151fd8deeccb2ea5d5f3d6435a95"
     },
     {
       "path": "Create-Desktop-Shortcut.ps1",
@@ -28,9 +28,14 @@
       "sha256": "a42db8aca147fc60d77434a136b4c56a2134c160d9c1debb267bd8814ddd1006"
     },
     {
+      "path": "DESKTOP-INSTALL.md",
+      "size": 24357,
+      "sha256": "86b7851f359e4acf49320ab050fd7abe47ddb1da4a9d0b509b87ddf66705f735"
+    },
+    {
       "path": "INSTALL.md",
-      "size": 7983,
-      "sha256": "dcc64ba76bcf60136734b346eb8b1640a81712a040dbab7776755069bad6f0c3"
+      "size": 9538,
+      "sha256": "2b859d930e0febfb0d82970c18bcaec5f762963ba7ec50eb98417d65b360dd6a"
     },
     {
       "path": "Install-Perfumer.cmd",
@@ -49,23 +54,23 @@
     },
     {
       "path": "MODELS.md",
-      "size": 4602,
-      "sha256": "3ab64c0c8212c6df725222aa8db986d6120c3f6030507d5c04383492269628d3"
+      "size": 4658,
+      "sha256": "c1f456b583ebb35a4e06c6aa1eebfae040e427cab12a8a152c1f825006c22ed0"
     },
     {
       "path": "MODEL_MANIFEST.json",
-      "size": 822,
-      "sha256": "9363cd015574552a0849ff03b339362b6941dcd782bb304b43af0a0fbfe43631"
+      "size": 984,
+      "sha256": "17563cfb44bb4398f36e9fb64cbd6a93dc0d5fc31365901672089e7f4385b885"
     },
     {
       "path": "README.en.md",
-      "size": 5474,
-      "sha256": "3211314c749ca34d0a29641806318049b2044da014135030f1a7c9af3348618c"
+      "size": 8944,
+      "sha256": "a6b9a63537af7d2f548041a6f594fb516e4720ee439ee6b2e8318cb0873ed0bf"
     },
     {
       "path": "README.md",
-      "size": 5474,
-      "sha256": "3211314c749ca34d0a29641806318049b2044da014135030f1a7c9af3348618c"
+      "size": 8854,
+      "sha256": "5776809c7aca20bb0b63628ba242377f27a65781b45ad73abc20e08b25ff9d9b"
     },
     {
       "path": "SHA256SUMS.txt",
@@ -94,8 +99,8 @@
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
-      "size": 1660,
-      "sha256": "43a1226a226345bb61be40326d9413555cd6d201234290d7eaafaec5820ef1a8"
+      "size": 10282,
+      "sha256": "17570141b4a95a8703e02507a1f182bfe6f5769dd9b5e29d913fb541142ef987"
     },
     {
       "path": "VALIDATION.md",
@@ -104,8 +109,8 @@
     },
     {
       "path": "agent/perfumer/config.example.json",
-      "size": 427,
-      "sha256": "63d29817dd11593938f73f61520baf61646a163e87b101aa90a25cfe27f3f4ae"
+      "size": 613,
+      "sha256": "af9ec5b90f4667e66a20abd34f421ec458ebaf95cf6213d13206add35d6bf53d"
     },
     {
       "path": "agent/perfumer/examples/Al.json",
@@ -129,13 +134,13 @@
     },
     {
       "path": "agent/perfumer/package-lock.json",
-      "size": 61840,
-      "sha256": "334c2ee4f2e39c6551aff21df60d5ad606a1540f102e2e102da9dc27a3a2eed8"
+      "size": 63964,
+      "sha256": "4603f6891b35e44b54719f07573899bd65f2d2107a19b01b0591c18ca4a09abf"
     },
     {
       "path": "agent/perfumer/package.json",
-      "size": 572,
-      "sha256": "fb99be0ee939f2bf346f14a5a43acdeb1944066e1741e748025f8211b1471025"
+      "size": 625,
+      "sha256": "79562793d8b40cd24c444f11ba7dd3549bc0714c231f21d68be76eda5e0608d0"
     },
     {
       "path": "agent/perfumer/python/atomic_motion.py",
@@ -143,14 +148,24 @@
       "sha256": "0700e69a15a3e3dca93866d4fe3197247bf694d406f197648d6935546e448af9"
     },
     {
+      "path": "agent/perfumer/python/band_identity.py",
+      "size": 1623,
+      "sha256": "078fd6fade96d5363bb40b6b7950264115145e3d1abe037c4836426d4e64940c"
+    },
+    {
       "path": "agent/perfumer/python/band_infer.py",
-      "size": 20648,
-      "sha256": "cd59114d01c9f98611277067edfdc513dee0a79b361d7ded18b600d341daae96"
+      "size": 21516,
+      "sha256": "78f4f656c058acf45703283db2f5aef8681711c0b16b545545b4421836e9212c"
     },
     {
       "path": "agent/perfumer/python/library_band_input.py",
-      "size": 8662,
-      "sha256": "4fc93a0679bc4d50d3796d6c947ab14ad97e6b583318b0095c49ed7cbf53cb58"
+      "size": 8991,
+      "sha256": "1664efb7b2af8c0f9a7b8e53e3930d4500dd63108d62fb5da9601f39b47c0ab9"
+    },
+    {
+      "path": "agent/perfumer/python/material_candidates.py",
+      "size": 11393,
+      "sha256": "25e17223c15457946c7b122da4c37681a0c0c9a1c18a4db2d720a65258c8f823"
     },
     {
       "path": "agent/perfumer/python/material_library.py",
@@ -164,18 +179,28 @@
     },
     {
       "path": "agent/perfumer/python/qe_infer.py",
-      "size": 10617,
-      "sha256": "4349eda3218e51bc1e3c74fb6f32d526661607bfea3c04eaac2096d31bc0cb0c"
+      "size": 10659,
+      "sha256": "2ef2f9e805e2cb28dbdbff3ac61b8a1b790d1a5ef72b529efea52718aa70f90e"
+    },
+    {
+      "path": "agent/perfumer/python/relax_identity.py",
+      "size": 1229,
+      "sha256": "44572b8f34dd5a8e3eefb4f707b60410448bf9ee18c3fb3012e50b137d2b1f31"
     },
     {
       "path": "agent/perfumer/python/relax_infer.py",
-      "size": 8722,
-      "sha256": "768f913891f584379ffbb155394138e15723c5dfa74bdcfef65fe7ee4abef94d"
+      "size": 8918,
+      "sha256": "87b36a892f948fc720b0eab4e249ac9d212762776917e305c9ccba3d459a5ed5"
+    },
+    {
+      "path": "agent/perfumer/python/relax_model_validation.py",
+      "size": 2520,
+      "sha256": "db299ed647b6ba8df9f45fc0e2b4486ce7a498e54d5da15f0b47edd58db3fb5d"
     },
     {
       "path": "agent/perfumer/python/result_exports.py",
-      "size": 8653,
-      "sha256": "d6beb9cca0f77e6a1915b8189e5cb8d9d4e828364eb4a550360254f6535e106e"
+      "size": 8993,
+      "sha256": "f90bb0d71b117fabb34ff9caa94c16ba7a9ca6132032db558f27a21344a3a5bc"
     },
     {
       "path": "agent/perfumer/python/run_qe_wsl.py",
@@ -189,8 +214,8 @@
     },
     {
       "path": "agent/perfumer/python/worker.py",
-      "size": 11276,
-      "sha256": "d1e6b28dbb46dc4bfa3b8790eb11b4bf389d62e88412c4c4a5a9c46fa8c3c064"
+      "size": 11518,
+      "sha256": "305a61b8192b1ae7bae5a14f476ae2df2cea1860bb863e3337780a3304dbd18e"
     },
     {
       "path": "agent/perfumer/qe-config.example.json",
@@ -224,13 +249,13 @@
     },
     {
       "path": "agent/perfumer/scripts/test-band-smoothing.py",
-      "size": 9192,
-      "sha256": "bda9ede1f461a1567a580835dbec59555ba68b31a1c0109ad4811886d84d6f8d"
+      "size": 9297,
+      "sha256": "3d6b3c546a2f6432215f6567b16220524b0fbde947d908d073df682b497acd40"
     },
     {
       "path": "agent/perfumer/scripts/test-chat-attachments.mjs",
-      "size": 9487,
-      "sha256": "e81b5d0045cca42a73639b85e2afdb82e9a09a4ba427680f95165e11fe88a820"
+      "size": 9790,
+      "sha256": "a688156d98e1f2fff909332d5b98024f405ae2b049c985efe58fa0df088cec70"
     },
     {
       "path": "agent/perfumer/scripts/test-context-settings.mjs",
@@ -239,8 +264,13 @@
     },
     {
       "path": "agent/perfumer/scripts/test-context.mjs",
-      "size": 7287,
-      "sha256": "5ad253ba9b342841792b558775acc047662cf726fe7557349b1a5e9001bacfcb"
+      "size": 7812,
+      "sha256": "3c86a686c55b2ffba47b03285765612574fc9a2f3f661c0cd14423fae5ddb67c"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-defensive-boundaries.mjs",
+      "size": 10914,
+      "sha256": "abbb1999b5a2299f60ba41c0520192ae29af13475e4a6a1a3fd19e03ca1a2843"
     },
     {
       "path": "agent/perfumer/scripts/test-delete-sessions.mjs",
@@ -253,19 +283,39 @@
       "sha256": "31ede3d4f65a7491adc32b2fb96c4739c7dbf966c3235d4a9acc23cd732675e6"
     },
     {
+      "path": "agent/perfumer/scripts/test-google-search.mjs",
+      "size": 3642,
+      "sha256": "54f59b90f6b5b4c2417a0c2759ab1925f3e2972547afc408ab6c47e13d27f6c4"
+    },
+    {
       "path": "agent/perfumer/scripts/test-library-band-input.py",
-      "size": 3549,
-      "sha256": "fd4e1dce3fec823ae06d70bbcd38b75ed50e36473be8e76e28c3a548316298eb"
+      "size": 5564,
+      "sha256": "5116639c841c117ec6dc84b598bdf0c9861f94adf460f987752171250ca0fc14"
     },
     {
       "path": "agent/perfumer/scripts/test-library-discovery-tools.mjs",
-      "size": 3807,
-      "sha256": "667bf8ba91f537c1b564075946b374c8b82e0dfb4506352094882528bf75ed34"
+      "size": 4058,
+      "sha256": "c31cfd07af1f99d3b8c721322ba15bc0e24db569978828a5941012841646dce9"
     },
     {
       "path": "agent/perfumer/scripts/test-library-discovery.py",
       "size": 11364,
       "sha256": "47c3d4b4384ef659ff1843d758489e944c390816d528779a289b3278a5b3cdca"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-llm-connection-http.mjs",
+      "size": 7642,
+      "sha256": "f0dc18d8a89d047cd422198600b9e8ea3c19463e032b02f3d5199dd384aec9ca"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-llm-context.mjs",
+      "size": 9635,
+      "sha256": "36499fc84b62e73afca7a25d3b709e5033c429d97bc26be7af9b7f433100d93d"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-llm-providers.mjs",
+      "size": 9034,
+      "sha256": "fced995d00768b8b06534fa20d61002d8da23c0a6b7fca541fafc33037c6b78c"
     },
     {
       "path": "agent/perfumer/scripts/test-lr1e4-science-guards.py",
@@ -298,19 +348,29 @@
       "sha256": "5768c9602f3f652ac3d6e9305fa724ac61aa1ce0a493287d2c46fed33e87be3b"
     },
     {
+      "path": "agent/perfumer/scripts/test-owned-process.mjs",
+      "size": 3346,
+      "sha256": "338b0c9dbb1dccd3783f001614b2604f510ab111604d95427cab26b55ff720ee"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-periodic-geometry.py",
+      "size": 2926,
+      "sha256": "5c27ced56fe6b2d1afe945963df4c1c0472539a6b7e3e415e377c6218fb4488d"
+    },
+    {
       "path": "agent/perfumer/scripts/test-portable-http.mjs",
-      "size": 10319,
-      "sha256": "33321f705303efda0e1f5ec05e56cccdfb0fe0a95fdc575331a183c6e576de9f"
+      "size": 12404,
+      "sha256": "05f2d21f8ec57465eafaff8d2e3eb3d059c9e622c1ba6597899f6e30c8804748"
     },
     {
       "path": "agent/perfumer/scripts/test-portable.mjs",
-      "size": 13517,
-      "sha256": "2884408bf34352b80a30576d725b1d50f16abb4278ddab207dab13116cad02bf"
+      "size": 20563,
+      "sha256": "c750be6fbd8f0295512c303717440c47bc532aeaef2516594bc499e07933a9ca"
     },
     {
       "path": "agent/perfumer/scripts/test-presentation-settings.mjs",
-      "size": 9742,
-      "sha256": "b9036a86fa34f49479b4b3abc1b905d7f97afb7839fbd222e0bf1f97650c4521"
+      "size": 9884,
+      "sha256": "6442e4a78268e291febde3bcd4cfd38cc72ba410c0713164125e2e57c048549f"
     },
     {
       "path": "agent/perfumer/scripts/test-recovery.mjs",
@@ -324,13 +384,13 @@
     },
     {
       "path": "agent/perfumer/scripts/test-release.mjs",
-      "size": 1836,
-      "sha256": "1110d87666b81e10df9d8f98d381e7be3b2ad19dd50285b33181f342c94c8a1d"
+      "size": 2210,
+      "sha256": "6e4cc5d0342c70915471115c7fd1f2710dac9588fdcd357ac71a3c65adf3e961"
     },
     {
       "path": "agent/perfumer/scripts/test-response.mjs",
-      "size": 3073,
-      "sha256": "f6d440556e61fdec7a3370d4b222a03ede000e517bf62a095854e4f4082ba037"
+      "size": 3268,
+      "sha256": "61e7346bf4be7b1307e7885529f8a00bad5fdf4cef82d01c5542fc7a74bf2739"
     },
     {
       "path": "agent/perfumer/scripts/test-result-zip-http.mjs",
@@ -341,6 +401,11 @@
       "path": "agent/perfumer/scripts/test-result-zip.mjs",
       "size": 10586,
       "sha256": "b735595375b42aa352c46dc9c6330d0c02994c45fd412a251917ebfc425e3a88"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-runner-cancellation.mjs",
+      "size": 3962,
+      "sha256": "ada0cc7e926b68dd857cca666369917b769a18fc5d2e829149a5fe3438233274"
     },
     {
       "path": "agent/perfumer/scripts/test-runs.mjs",
@@ -359,13 +424,13 @@
     },
     {
       "path": "agent/perfumer/scripts/test-session-isolation.mjs",
-      "size": 1394,
-      "sha256": "ac6221365c6287c04dfbb1f840a17eb4bf7d2c466b762c2c20da205eb950ae6d"
+      "size": 1703,
+      "sha256": "03d852f5d57be640e239c4a42cc65377bf5429a6c343be18912bfdfcda35d2e4"
     },
     {
       "path": "agent/perfumer/scripts/test-session-lifecycle.mjs",
-      "size": 22217,
-      "sha256": "faa8b6917daa114670f39fc8ee81325491e7ed846c338cae528ba732fa4aff16"
+      "size": 22380,
+      "sha256": "0e06520475f4d26adc9f824ef7b96054f4ddcfc4b0b7d8f5b35b0eae6051e602"
     },
     {
       "path": "agent/perfumer/scripts/test-short-titles.mjs",
@@ -383,9 +448,14 @@
       "sha256": "18c49623703bf9929035e6cc7590d0376ee45b05c2346a714ae46722ef37f463"
     },
     {
+      "path": "agent/perfumer/scripts/test-symmetry-label-layout.mjs",
+      "size": 2256,
+      "sha256": "23418228e6317d4ed38b480da9e507e09b930cdaac2d013b52125174ca3c6be4"
+    },
+    {
       "path": "agent/perfumer/scripts/test-ui-context.mjs",
-      "size": 3218,
-      "sha256": "ecedc0ed8163cb38cc105b81cd419e3b9cb92e6fd35858acd03a06c35f5e8b2f"
+      "size": 3350,
+      "sha256": "7a5f827ddd11ea582b5a701bf468a497bc383bef5ca657f3fa269c59c5c5feb6"
     },
     {
       "path": "agent/perfumer/scripts/test-ui-delete.mjs",
@@ -398,24 +468,39 @@
       "sha256": "d6e7c3b969d10084b8b193c0ce3c332757886879ffbe2c3be52b52b401825fd3"
     },
     {
+      "path": "agent/perfumer/scripts/test-ui-llm-context.mjs",
+      "size": 5563,
+      "sha256": "9ac06da8fd94a030f3ffe8ddb76d1ba1d910ad8dddfb7c42fbf1794a9cab3d63"
+    },
+    {
       "path": "agent/perfumer/scripts/test-ui-motion.mjs",
       "size": 19455,
-      "sha256": "a6032efacf62a3c89d2709f58cc416903d20c631d736dbb4d2d007e7000fe8cb"
+      "sha256": "a83f492e0e84779948c128ab0dd20346be6405e4a5093b58e4eb71e507e484c1"
     },
     {
       "path": "agent/perfumer/scripts/test-ui-presentation.mjs",
-      "size": 16028,
-      "sha256": "5583e1ffdc4ed4f9fe817ae76dd7ebe49091f1634aa114459fbb0468cd5ff72e"
+      "size": 17994,
+      "sha256": "190a1b91d9c88a1035a3b9a0402e83bb82a30fd2487a6f028790c1f630798989"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-ui-settings-loading.mjs",
+      "size": 7263,
+      "sha256": "a41d027ed7805ae00162eccedef78ea9b1cc04d3fd20fc4ea6d88c9f2c6d2eca"
     },
     {
       "path": "agent/perfumer/scripts/test-ui-usability.mjs",
-      "size": 17343,
-      "sha256": "388fdfdfed7321862e5edb2d86c5509ad3c416f8c262b3c3a0c51e42ad287d83"
+      "size": 17668,
+      "sha256": "fd3bf70457c6a33992b1301cb391cd6c04cc24d7e18cd23a05fdbf98f0826256"
+    },
+    {
+      "path": "agent/perfumer/scripts/test-ui-workspace-browser.mjs",
+      "size": 27464,
+      "sha256": "16316575b45947eef32376f2e22b40cc03a1ef2e9b94b6a919731d32f6a6feaa"
     },
     {
       "path": "agent/perfumer/scripts/test-web-tools.mjs",
-      "size": 12665,
-      "sha256": "5ad0cc4525ac900f0ae81f6991369915fb670014af42785dc54ef5744daa5c35"
+      "size": 12436,
+      "sha256": "e6bcaf5d8715b63166d128e3297f11bb7579541fd2794712f51c89a958f66aac"
     },
     {
       "path": "agent/perfumer/scripts/test-worker-band-guards.py",
@@ -429,18 +514,23 @@
     },
     {
       "path": "agent/perfumer/src/agent.mjs",
-      "size": 18128,
-      "sha256": "c0c539e74c5ccf908e058b4088ceca595dc323c4213ca5b91eeac0db86547158"
+      "size": 19774,
+      "sha256": "1b5d94bcdd6aedfa6db70e216d3d31f8a519ea6d2b82ac45adf59940f5cfa973"
+    },
+    {
+      "path": "agent/perfumer/src/candidate-tools.mjs",
+      "size": 3292,
+      "sha256": "9ef7473fa51bc8cff8d6b8248f3892351f619e4079fd5490bdeec9790efa3a41"
     },
     {
       "path": "agent/perfumer/src/config.mjs",
-      "size": 2584,
-      "sha256": "e8d71d0be2cc657c869b7728689e66bb68f62e7faa410a45c0ecd81138bcb214"
+      "size": 3986,
+      "sha256": "9a1554baac37e03546827cb0b32de8e6187120b4262917b8bc5487c110b5adad"
     },
     {
       "path": "agent/perfumer/src/context.mjs",
-      "size": 10601,
-      "sha256": "aaed920bf8be51302e6925c1332b7d4ca3e7723ae3462db85957db527995d24f"
+      "size": 11466,
+      "sha256": "06a3eb0a0f724dabaa832e92d5bb76ecc924dc706c818daf0cdf75f4f85b43ae"
     },
     {
       "path": "agent/perfumer/src/downloads.mjs",
@@ -453,9 +543,24 @@
       "sha256": "c767407642190bae800a54a3e2690a9211a68c133c54136ec8fb105819335b61"
     },
     {
+      "path": "agent/perfumer/src/google-search.mjs",
+      "size": 5368,
+      "sha256": "24a086645a9e00fabb3aa4d98b1067448303c9d1b4586ae2fd76942c227a47cc"
+    },
+    {
       "path": "agent/perfumer/src/language.mjs",
-      "size": 21146,
-      "sha256": "ecd1aff056c4b5c84f9792a171ae90a8c3013705ea80763b0e9d465cf02bf261"
+      "size": 24027,
+      "sha256": "b39321023642c3dd9e60ce155979a0af91f0cef8f492dfb5817ee32c6e1187f7"
+    },
+    {
+      "path": "agent/perfumer/src/llm-context.mjs",
+      "size": 7426,
+      "sha256": "ef7266f6f716644282bf1a47e80b0c51b4888c1ce6c43bceea919f4f82ee9c23"
+    },
+    {
+      "path": "agent/perfumer/src/llm-providers.mjs",
+      "size": 10023,
+      "sha256": "de793d93a67db29a9ba4abf5f86e9a615bff0c7f7afe28b645ca514fa2ee4324"
     },
     {
       "path": "agent/perfumer/src/local-model-transport.mjs",
@@ -464,8 +569,8 @@
     },
     {
       "path": "agent/perfumer/src/material-config.mjs",
-      "size": 1506,
-      "sha256": "441732bddf9eb984edc27706cb2e55cd5b178e6b2b3d42eedf695199596f70f2"
+      "size": 2630,
+      "sha256": "27ec770f8bf18ae092c274ade43bf8084af79bc877a45939267e28b5de633eec"
     },
     {
       "path": "agent/perfumer/src/memory.mjs",
@@ -483,14 +588,24 @@
       "sha256": "441a15199a0155bc322e8bd3f2424f015d9499ca159e0f750f9205c98b0c0fe6"
     },
     {
+      "path": "agent/perfumer/src/owned-job.ps1",
+      "size": 5393,
+      "sha256": "52560def2166e36864a2e1c8054dc1108f33d4254843a214e881c83f160c1099"
+    },
+    {
+      "path": "agent/perfumer/src/owned-process.mjs",
+      "size": 3872,
+      "sha256": "35ba349973c7c15eac4615ee4a903de5f3f73ce918a18d815876a9bebf51ff6b"
+    },
+    {
       "path": "agent/perfumer/src/paths.mjs",
       "size": 572,
       "sha256": "1bb7f413629af0253ed3b93fab60d05275d4cfe79cf68daabafc20d2556b9c04"
     },
     {
       "path": "agent/perfumer/src/portable.mjs",
-      "size": 17184,
-      "sha256": "e5c5bb482aeb27d7c9cfd91001dbf0506304d47a3fd4ff4ec2124f6ce29c7e82"
+      "size": 20224,
+      "sha256": "ee2b0a1ab02a52290fefff30a2f0a233b3149423f6db44f1cea73889c281201d"
     },
     {
       "path": "agent/perfumer/src/recovery.mjs",
@@ -499,8 +614,8 @@
     },
     {
       "path": "agent/perfumer/src/response.mjs",
-      "size": 10403,
-      "sha256": "7ec6d8243da766dc2612fcfc5bdd2e1ee46503c2a4edbd5f00725907ddb92b65"
+      "size": 10379,
+      "sha256": "c3b766971df522fe445d156eb083c974c66619b82e8ed554c7bc6018bef5e5e6"
     },
     {
       "path": "agent/perfumer/src/result-zip.mjs",
@@ -514,13 +629,18 @@
     },
     {
       "path": "agent/perfumer/src/server.mjs",
-      "size": 42744,
-      "sha256": "2425743149cf596d83691e2f6278e70ac3d631d8373b3210d75c0d8510023854"
+      "size": 50654,
+      "sha256": "f81652e3369a85c11d0acf164cc9ce9fdd4805089944520a90ae7763d9d4bf68"
     },
     {
       "path": "agent/perfumer/src/storage.mjs",
       "size": 13825,
       "sha256": "863259bc5d5b3e463a0c84e5447db1de416a4cec6db82f6c86a606f57005f395"
+    },
+    {
+      "path": "agent/perfumer/src/token-counting.mjs",
+      "size": 2780,
+      "sha256": "726a751b7d878979497f96bfc75e4c915d99440a8cd66396415d4a5210a2afc2"
     },
     {
       "path": "agent/perfumer/src/tool-loop-guard.mjs",
@@ -534,33 +654,53 @@
     },
     {
       "path": "agent/perfumer/src/tools.mjs",
-      "size": 22456,
-      "sha256": "38cdc1cdb6b0312c0ac052e23e86e65a765320b83e972873ede977288b97732f"
+      "size": 14533,
+      "sha256": "6f6e6e7beac88072581a33684e6abf4d4d3d37987277326fe19895b85c4c26d9"
+    },
+    {
+      "path": "agent/perfumer/src/web-structure.mjs",
+      "size": 2133,
+      "sha256": "07ecaabaaac2cee08009d30a449305a2dfc8d01cab3ce7321f02d49c2f7e9bb1"
     },
     {
       "path": "agent/perfumer/src/web-tools.mjs",
-      "size": 15327,
-      "sha256": "c648e968c8357dd9fdc291619e1ff0cc051c1ea822762bdaa125d19fabaa965b"
+      "size": 15759,
+      "sha256": "3c0ba465e919c0a98aa5b96ea2191c7b3ec65a8d94955a78c23cbee55c322180"
+    },
+    {
+      "path": "agent/perfumer/src/worker-runner.mjs",
+      "size": 6208,
+      "sha256": "b3a5d9eaec7dc140f24d46bde87dae361714b87e8c13e7b9700dfa4636f0ffbd"
+    },
+    {
+      "path": "agent/perfumer/src/workspace-boundary.mjs",
+      "size": 8672,
+      "sha256": "b55e069b325037954b1e46e41a1b6a82bc04daadc5a14ba212d913dec20355a2"
+    },
+    {
+      "path": "agent/perfumer/src/workspace-tools.mjs",
+      "size": 3806,
+      "sha256": "bde5f13982e1e52657813d64944d8de69d5811b7a6fc96330ae02e0e4bf81370"
     },
     {
       "path": "agent/perfumer/web/band-display.js",
-      "size": 8713,
-      "sha256": "ab5aab9412fd3feeb3628231c6042b78f51c8411c1e9c5b4361aedbc3e5c195a"
+      "size": 11038,
+      "sha256": "4092975881429efa002548e74842f99e07f0158e94d5aa34b0477c33b8c32885"
     },
     {
       "path": "agent/perfumer/web/downloads-display.css",
       "size": 698,
-      "sha256": "fb1191b99b63e18247d1045b5d01c1975f2aac51dba97ea3e4b3b7e7cff17436"
+      "sha256": "8bcc93b98f8f0266f5e3a9e115e44418b06245a4667e9e15201bf4ea46f6822c"
     },
     {
       "path": "agent/perfumer/web/downloads-display.js",
-      "size": 2310,
-      "sha256": "0ad7c6ad29dba7428b4ea5452c13a0a501a9706e220325f932d71ad95282a198"
+      "size": 2349,
+      "sha256": "abc88c2090b579bd05eb49c4ce872928ee2346f29e912f2fce6697917ca68746"
     },
     {
       "path": "agent/perfumer/web/index.html",
-      "size": 122793,
-      "sha256": "323a71c615571d9f150692e6a3266ea6a160bd4be9a64109f48f0a9f8e68a425"
+      "size": 134236,
+      "sha256": "ab9f96fa7fa4745ba5a91aaec927298b2154a1eada5324100fe1f5c054a522b2"
     },
     {
       "path": "agent/perfumer/web/lib/3Dmol-min.js",
@@ -583,39 +723,49 @@
       "sha256": "f263b05369e050fa175d4ecb9c9358eb4253602d510297adfb31df48b2f1c4d5"
     },
     {
+      "path": "agent/perfumer/web/llm-connection.js",
+      "size": 11085,
+      "sha256": "75e8f21e79ec25267a0d238266a6366f1b952844ee290a246bd64f666faa1cbf"
+    },
+    {
       "path": "agent/perfumer/web/memory.js",
-      "size": 11426,
-      "sha256": "bdf67fa3a05a6c0f036befb60151c44a21aa1b92a6abfb282bd4f14a32fb6853"
+      "size": 11707,
+      "sha256": "2e7d982bbb9d5fee64973411877c228126b981fa2a78928ec83e90445b161ff2"
     },
     {
       "path": "agent/perfumer/web/motion.js",
-      "size": 18215,
-      "sha256": "a629ff48b4983a6042df65fc8bcaeb647ff390878c5afc1add13835d7d3d2682"
+      "size": 18485,
+      "sha256": "efc34afeebb659778a59ef993fa4cb0e348be5fab672055c9a386adaf84e828d"
     },
     {
       "path": "agent/perfumer/web/perfumer-theme.css",
-      "size": 27421,
-      "sha256": "a3d6a3d2af98c8236d368b31a53b754ec75e81ecb2de8c61f24c91ad42aedb26"
+      "size": 39720,
+      "sha256": "01d5beb8251b6ecce284eacf534f18759dc42937caa114c6f1e7aa161b3748df"
     },
     {
       "path": "agent/perfumer/web/relax-display.css",
-      "size": 1048,
-      "sha256": "55d2d4755dda6df345f0a71b9c02b41406d3a7da1d5dc3a1c393499a91d5d789"
+      "size": 1060,
+      "sha256": "467c7debbc4f11cc0d32edc3d3722b60b7c0f04cab8767ea1fcc4a9b788a1cdb"
     },
     {
       "path": "agent/perfumer/web/relax-display.js",
-      "size": 3844,
-      "sha256": "4d0ac49c4a46537ee680c86c0971e0c84826e95bcbf524010e9f8791c933573d"
+      "size": 3916,
+      "sha256": "184ecc5a0900db2d2fc2f3b64968f67e61468f666dd8abb6f8f08f480dd67f22"
     },
     {
       "path": "agent/perfumer/web/ui-language.js",
-      "size": 10457,
-      "sha256": "b31eeabaafdcb0ec5ae84795bf1d2264ecb18de62da069e203dce0aa907378e0"
+      "size": 14533,
+      "sha256": "e475958456931f3580d1d698206795b9191355cc85ac88beae56ee7b0a0b9b09"
+    },
+    {
+      "path": "agent/perfumer/web/workspace-layout.js",
+      "size": 7823,
+      "sha256": "c17653ab2673980416128291a89a863e9a81da699c2a89fcb1214574c036e1f0"
     },
     {
       "path": "agent/perfumer/web/workspace-ui.js",
-      "size": 2644,
-      "sha256": "f36e3c42cd5cd7286d7da27826e968347c868bef472e0aedcbb01ad6615988c7"
+      "size": 10245,
+      "sha256": "200df6040b96446b01354d3aea2136d7e0476821671eeeae22cac5842b57db11"
     },
     {
       "path": "band8-prediction/exp/band/models.py",
@@ -629,8 +779,8 @@
     },
     {
       "path": "band8-prediction/exp/band2/features.py",
-      "size": 13733,
-      "sha256": "443f0b88adac960ef57281589c3797f94dffc1fa0c53ba05ffa45c1672cd0bf7"
+      "size": 14372,
+      "sha256": "22b43806c6f7407d4fe2ccabc847c9f05bba30693e0c372b4ab359093f42b5fb"
     },
     {
       "path": "band8-prediction/exp/band2/models.py",
@@ -678,9 +828,14 @@
       "sha256": "5ee95f6f1b3414d463aa16a94bc1fbb198ac2fa785047895a82139ac3f6fde99"
     },
     {
+      "path": "band_package/periodic_geometry.py",
+      "size": 3211,
+      "sha256": "bd3a808623e9916d772b68eae42f62cd6d8286de46022a5f6ee47a529340e0da"
+    },
+    {
       "path": "band_package/predict.py",
-      "size": 14520,
-      "sha256": "067c3768b8ca41cd5abd36d3252da08214848c3517c87d2c10d2f1e213f8dd44"
+      "size": 14775,
+      "sha256": "dd1a82b6a5db76283beb9da0385248528debd8c768c0607563fb395c1d8b4f97"
     },
     {
       "path": "deployment.example.json",
@@ -688,9 +843,354 @@
       "sha256": "72028169f698bb991339295f78d878d07ca9aedff6669f5d1a94b87fee3e6cac"
     },
     {
+      "path": "desktop/about.css",
+      "size": 3787,
+      "sha256": "ea722e32db6d87d586dc76eea99bd96168e295cde73bbef788fbb9140fd1d5f9"
+    },
+    {
+      "path": "desktop/about.html",
+      "size": 4114,
+      "sha256": "12daa4c8c3853aca5843a87e6cef2a6eba3d5b6af36edddd42d27d9b7e918f2e"
+    },
+    {
+      "path": "desktop/about.js",
+      "size": 2948,
+      "sha256": "c2becccadbfec3d2e8957d1d8e32c6f3f47e0e8494c5a39085e8120214614aec"
+    },
+    {
+      "path": "desktop/assets/ARTWORK-NOTICE.json",
+      "size": 896,
+      "sha256": "7e8b86e156c89db666ec0e41ea8526320a8c1c9d1ec186572d144f4b070dfa2a"
+    },
+    {
+      "path": "desktop/assets/INSTITUTION-NOTICE.json",
+      "size": 1271,
+      "sha256": "25da02e039975d10437cb5915afd0dbca66ca2da896452a3957cf2edd879b8be"
+    },
+    {
+      "path": "desktop/assets/iae-icon.png",
+      "size": 16301,
+      "sha256": "0ec533099f71d56b8b76b0e1190f0bdd768371ee1293cdf6b158fef741ad63f3"
+    },
+    {
+      "path": "desktop/assets/perfumer-arknights.png",
+      "size": 1957826,
+      "sha256": "a083367bb6fd31f40b4e4597d8a3bdba4b043534daea570915c78004acf6adf3"
+    },
+    {
+      "path": "desktop/assets/scu-logo.png",
+      "size": 7693,
+      "sha256": "76b6a006cfad46f346fccf30436045801b6054f71575cfe288242a764ae6c6e9"
+    },
+    {
+      "path": "desktop/build/icon.ico",
+      "size": 43779,
+      "sha256": "32dd91be643ca21f04c0e96cb8a2e18360abef277fa506a6f459abbccbc26d94"
+    },
+    {
+      "path": "desktop/build/icon.png",
+      "size": 20931,
+      "sha256": "258781f8998a8c2c8cc151db51a4c65762b49d86f1e7ca8d66f6ddd3c8830ff0"
+    },
+    {
+      "path": "desktop/build/icon.svg",
+      "size": 639,
+      "sha256": "a3b5882f874bd647b0c6a1b1485ff00cbae8088dacdcca43dbe9991e14fc66b1"
+    },
+    {
+      "path": "desktop/build/installer-ui.nsh",
+      "size": 1249,
+      "sha256": "d53241a33dbb8cb57edf222bcd393dcaa0b236c84c9885fab3501542b0f33a76"
+    },
+    {
+      "path": "desktop/chrome.css",
+      "size": 1372,
+      "sha256": "6770edec25f1d27897403e8d3043a9b608985c050b2cf0757dfdf7cbdf753b43"
+    },
+    {
+      "path": "desktop/i18n.js",
+      "size": 20215,
+      "sha256": "8933f5d34941c1612b1c41a9e1571fb8869ba1afc4293132cbcd02c2101d7c55"
+    },
+    {
+      "path": "desktop/main.cjs",
+      "size": 27446,
+      "sha256": "fcd3f7302799195af7e4dfa95b13fa68a3c0c464254d1cd8eb20c0baebff2427"
+    },
+    {
+      "path": "desktop/model-updates.cjs",
+      "size": 17868,
+      "sha256": "dc0461c0be57ae4c46c09c8994d11f09c42202abddbceefc237355389ea85e2d"
+    },
+    {
+      "path": "desktop/onboarding.cjs",
+      "size": 1020,
+      "sha256": "42505c1ed241a8b62b18c125bdd0fc47496798b9dc1ffba79017d3fb59506da4"
+    },
+    {
+      "path": "desktop/package-lock.json",
+      "size": 132221,
+      "sha256": "849e9c0394017974f8124b7a1aab915e49cd00206f51b6282b894c0689fd38d0"
+    },
+    {
+      "path": "desktop/package.json",
+      "size": 2586,
+      "sha256": "64adcbfdf63a9ba7c34a8f0f2ce3f0be0fdcefed2d2b89c1389fb951c20b6ec4"
+    },
+    {
+      "path": "desktop/preload.cjs",
+      "size": 7569,
+      "sha256": "76e3ede10164a0d1a2b0f8ee42a4b480f5c38263b10786f3b1177a0e2aad54ba"
+    },
+    {
+      "path": "desktop/profile-storage.cjs",
+      "size": 13299,
+      "sha256": "8bf46f48cefeee2c35351534a494783e52fe162397215d59bfaa351925149d26"
+    },
+    {
+      "path": "desktop/qe-assets/conda-lock.json",
+      "size": 22618,
+      "sha256": "75f930290e43668bd17e1c32cba4afe8e77dfe53ea9ada2d690c78bb612bfb2d"
+    },
+    {
+      "path": "desktop/qe-assets/prepare_qe.py",
+      "size": 4148,
+      "sha256": "9c874027f774511e9f20e3d3a7923279a2374286e64867e62a67cef7bfa61298"
+    },
+    {
+      "path": "desktop/qe-assets/provision.sh",
+      "size": 5703,
+      "sha256": "7fa336a2ce1514f360965e20d6ab3c2813cf1a7bf343d437d01343e88267230c"
+    },
+    {
+      "path": "desktop/qe-assets/verify_qe.py",
+      "size": 4319,
+      "sha256": "fbea04b6ec920dbe055bdd29090d5dfc3a0ef05b7da8a574ab26e63fc350a789"
+    },
+    {
+      "path": "desktop/qe-installer.cjs",
+      "size": 25214,
+      "sha256": "04853622c6c132196bdbf43aba10f14898a11394080faf0ee16fdb4a73976b39"
+    },
+    {
+      "path": "desktop/relax-model-updates.cjs",
+      "size": 21504,
+      "sha256": "64faf7e0526ea9ddc5dc474297d5534f09f7db6e095340b754c603a4c6b0d138"
+    },
+    {
+      "path": "desktop/runtime-status.cjs",
+      "size": 1870,
+      "sha256": "1aa3dc942868f7bc9fc6881688306c1843f34db6cc3f43a765c1986b59943f24"
+    },
+    {
+      "path": "desktop/scripts/benchmark-installer.mjs",
+      "size": 5867,
+      "sha256": "3f7e74d8b04bfc2447c915cbefbacf5d07cb0ec8acc1d452e7e558763dbd1e78"
+    },
+    {
+      "path": "desktop/scripts/build.mjs",
+      "size": 994,
+      "sha256": "2c4d614af33bc248a9d76d1670b27bcee229c217af6ab2f59922821b60cf9b08"
+    },
+    {
+      "path": "desktop/scripts/check-about.mjs",
+      "size": 4534,
+      "sha256": "9cd7fa03f970c45a3d66a8794757da5572045ae5aed6af7e1cc64d0ec957803b"
+    },
+    {
+      "path": "desktop/scripts/check-installed-inventory.mjs",
+      "size": 1299,
+      "sha256": "a38aed71a185b74ed3b5f1baecdd0b50a3bdd14e88735fb845ad0813e10f98e6"
+    },
+    {
+      "path": "desktop/scripts/check-installed-science.mjs",
+      "size": 12425,
+      "sha256": "fc5e099d6e5bdb12f501500859eae0372f8fa63292ed2727c4db51a5f8cc56a6"
+    },
+    {
+      "path": "desktop/scripts/check-installer.mjs",
+      "size": 10289,
+      "sha256": "57e6601332f2337ad21effbbb9d4c4012182f8fbef208607779e7a752176715e"
+    },
+    {
+      "path": "desktop/scripts/check-onboarding.mjs",
+      "size": 8203,
+      "sha256": "7dd68f145515dcd59f514d0264cfca1ca62e61a57c572b0569683cff35b5c1a4"
+    },
+    {
+      "path": "desktop/scripts/check-profile-migration.mjs",
+      "size": 11009,
+      "sha256": "1b19ac395e762cebb6c93e09e0daa38640a6afecf5b89c9a985d5310315add8f"
+    },
+    {
+      "path": "desktop/scripts/check-qe-installer.mjs",
+      "size": 2646,
+      "sha256": "2a7d7043f81fd7ed6ef8614173965bf4704f3bac61cb08da13677397a6f15cbd"
+    },
+    {
+      "path": "desktop/scripts/check-qe-lifecycle.mjs",
+      "size": 3178,
+      "sha256": "acc0b75bf3fc861d2a0e98d8c9da1d548f63f847f6621ceae95bff2995cddbf8"
+    },
+    {
+      "path": "desktop/scripts/check-window-bounds.mjs",
+      "size": 4716,
+      "sha256": "9ac79b0e10c0f4a9ccdc6c491b4c4ba827cd4c04c3f8b7a3d52937caedc5acf2"
+    },
+    {
+      "path": "desktop/scripts/create-relax-package.mjs",
+      "size": 2594,
+      "sha256": "cd54e031e17f64d53b6884690796a2c56c134524e8dfad875582c70a9c214a9a"
+    },
+    {
+      "path": "desktop/scripts/generate-icon.py",
+      "size": 2730,
+      "sha256": "05893045e9f5322eb66f0142305b0ccf5ef1da8dbd1b3491e84fbc67971f277a"
+    },
+    {
+      "path": "desktop/scripts/prepare-installer.mjs",
+      "size": 3489,
+      "sha256": "f18e49227a0058328ead36f70fcb1288bcdbb0532a15db08f35af1c0bd7383a6"
+    },
+    {
+      "path": "desktop/scripts/prepare-science-runtime.py",
+      "size": 29879,
+      "sha256": "c860f893e8ee2f4840e0960f7ced5b4aa6efdcb6855f7a6676835fbd93ccc5c1"
+    },
+    {
+      "path": "desktop/scripts/resolve-qe-environment.mjs",
+      "size": 1674,
+      "sha256": "c45122f3260ccd077f6e46f67e1c0c62ae1a8cd901d635814659688e4aca4340"
+    },
+    {
+      "path": "desktop/scripts/short-source.mjs",
+      "size": 901,
+      "sha256": "4edcac075eda0ac99165187f340f503878e6d2fc710ad96baa393642c0218f0f"
+    },
+    {
+      "path": "desktop/scripts/smoke-installed.mjs",
+      "size": 19068,
+      "sha256": "8370e20fd8409e340a5c5dbe91cfec285dba8000bf9072f24d1a6c928acf915e"
+    },
+    {
+      "path": "desktop/scripts/stage.mjs",
+      "size": 6513,
+      "sha256": "362106a963422c5913c6365821c1b5c578d825c642cac243c960a6a566d25aa8"
+    },
+    {
+      "path": "desktop/settings.cjs",
+      "size": 5833,
+      "sha256": "80ef8afe781fd947a76027842fd537313da58e3e4df5794fb4924cba63e5f5e4"
+    },
+    {
+      "path": "desktop/setup.css",
+      "size": 3354,
+      "sha256": "00b88f9e231c9f7371187708cf8cbbe74be316cbf61f56eff589b70593ad6861"
+    },
+    {
+      "path": "desktop/setup.html",
+      "size": 6686,
+      "sha256": "a9bdd6bb75367689b4718849dc17e4e582c46b5f40feb052e08342109030b39d"
+    },
+    {
+      "path": "desktop/setup.js",
+      "size": 18942,
+      "sha256": "b7480409f15734ff0eccec83bbd953f9aa475cb290d63f03b1c4b74ff2e1f9ab"
+    },
+    {
+      "path": "desktop/starter-materials.cjs",
+      "size": 951,
+      "sha256": "8376960be8230f4b2333c2b6194892ef8fe78af0d0e66397ad59636ddfe66c06"
+    },
+    {
+      "path": "desktop/tests/backend.test.mjs",
+      "size": 8972,
+      "sha256": "af9195d541361924996dda3401ed1741a34f9cb3ef52e9fa7bbd2f10d85116af"
+    },
+    {
+      "path": "desktop/tests/check-model-update-science.mjs",
+      "size": 7143,
+      "sha256": "fd53669c799d27d7968794dbb7e7f34809f12d8e17d3e9ea1b33576b993e6f3c"
+    },
+    {
+      "path": "desktop/tests/check-relax-update-science.mjs",
+      "size": 3871,
+      "sha256": "d02f960f40a257add81eae43397a1cfafd40e29fd52843aaa3f15a078ec4fda4"
+    },
+    {
+      "path": "desktop/tests/model-updates.test.mjs",
+      "size": 9824,
+      "sha256": "386773da6b2a8ff69adb9a8f6cb074f3d1f0611bc11432f5bbbec68235892d28"
+    },
+    {
+      "path": "desktop/tests/navigation.test.mjs",
+      "size": 4206,
+      "sha256": "5ffafcbb5610570018daf0e7f2deef3a41e9f3c382096668e1446963d38c03f8"
+    },
+    {
+      "path": "desktop/tests/onboarding.test.mjs",
+      "size": 1601,
+      "sha256": "6c92c9e1b901547a4671472706add72b1cf0239640d82e62a1c7490f9282770f"
+    },
+    {
+      "path": "desktop/tests/profile-storage.test.mjs",
+      "size": 9998,
+      "sha256": "a222aea8184cbc99af78cf1b1dd787bed0fe4a424f850e152be16f1e8f4005df"
+    },
+    {
+      "path": "desktop/tests/qe-installer.test.mjs",
+      "size": 11295,
+      "sha256": "372447033c8792931a1ac748c3b7c6ad0acad0080350b683cef44c7d548e389f"
+    },
+    {
+      "path": "desktop/tests/relax-model-updates.test.mjs",
+      "size": 8452,
+      "sha256": "9b18e5d7da27c145aabcfb903441684cbab7ad7466d7590c426a247defbd39ad"
+    },
+    {
+      "path": "desktop/tests/runtime-status.test.mjs",
+      "size": 2275,
+      "sha256": "8d90349be5db6a9a39ac1d76980924f1fb4146bf57992e202f07f2f18638b6ce"
+    },
+    {
+      "path": "desktop/tests/settings-race-regression.mjs",
+      "size": 9903,
+      "sha256": "e8c814c11171a3946dd0fa5b35af84e2f0586da5f403d02aa07e8977ce49af78"
+    },
+    {
+      "path": "desktop/tests/settings.test.mjs",
+      "size": 8846,
+      "sha256": "6bcf67171c4febb182d8eb8a1cfae7973f57d9fefad2cf3b703828f634ec5bca"
+    },
+    {
+      "path": "desktop/tests/ui-repair-e2e.cjs",
+      "size": 10959,
+      "sha256": "e06bc049ae1d6bc2287ae46793fb6658c89978561aece45c86740bce822ae9a9"
+    },
+    {
+      "path": "desktop/welcome.css",
+      "size": 776,
+      "sha256": "52b14e02408168e42f734b83035f6d1191b681e053538d90bc1aeee87cbc2de9"
+    },
+    {
+      "path": "desktop/welcome.html",
+      "size": 713,
+      "sha256": "5b981b3776a297cc9cab77bbad65d2a6d91c30f133b44cc0a3bc8829cf45b0f8"
+    },
+    {
+      "path": "desktop/welcome.js",
+      "size": 549,
+      "sha256": "7e9d74048c28c21034f960b415e7acfb9df60db2f802817cf1649ffd1771a7ef"
+    },
+    {
+      "path": "desktop/window-placement.cjs",
+      "size": 531,
+      "sha256": "cb9c7568634b06c7cc02d700dec4c2e5d855f6f91cddd4c3dae0a05b74471143"
+    },
+    {
       "path": "docs/INSTALL.md",
-      "size": 7983,
-      "sha256": "dcc64ba76bcf60136734b346eb8b1640a81712a040dbab7776755069bad6f0c3"
+      "size": 8096,
+      "sha256": "b82b92f061663bce4db8dcdc5bb28d8e08345c133253711f9ab6794447d523bf"
     },
     {
       "path": "docs/MEMORY.md",
@@ -698,9 +1198,14 @@
       "sha256": "9c23902c5820e35f578cdf4f541ed48bc032690882a1810fb93cbae747f87dc0"
     },
     {
+      "path": "docs/MODEL-UPDATES.md",
+      "size": 7599,
+      "sha256": "2a1dccc3b2b21854e89ccbfb9c29c68081eeccfbe3b14c5f5d6bbab6cb4474df"
+    },
+    {
       "path": "docs/MODELS.md",
-      "size": 4602,
-      "sha256": "3ab64c0c8212c6df725222aa8db986d6120c3f6030507d5c04383492269628d3"
+      "size": 4658,
+      "sha256": "c1f456b583ebb35a4e06c6aa1eebfae040e427cab12a8a152c1f825006c22ed0"
     },
     {
       "path": "docs/VALIDATION.md",
@@ -734,8 +1239,8 @@
     },
     {
       "path": "material-assets.example.json",
-      "size": 662,
-      "sha256": "d966e0802cfaf6b9379cd42166e01ac7c537d6eee4a7294868c8beeb86138ecc"
+      "size": 657,
+      "sha256": "1fb35b3965f0762585ee09fd316bd37a0785585434b1ee72c4d25103db394a75"
     },
     {
       "path": "requirements-reference.txt",

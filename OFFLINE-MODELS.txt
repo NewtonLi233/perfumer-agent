@@ -1,0 +1,23 @@
+Perfumer 1.4.6 — Included offline scientific models
+
+Windows users
+The bundled Perfumer-band and Perfumer relax models are ready to use after
+installation. No model key, import, activation, or network access is required.
+File > Dependencies and models > Verify included models checks their sizes
+and SHA256 identities against the release manifest. Inference also verifies
+the selected model identity before loading it.
+
+Existing user data is preserved. Model keys saved by older releases are no
+longer read, written, or required. Chat model/API and optional Google Search
+credentials are separate settings and remain available.
+
+Build inputs
+Set PERFUMER_BUILD_PYTHON_DIR, PERFUMER_BUILD_BAND_CHECKPOINT,
+PERFUMER_BUILD_MACE_MODEL, and PERFUMER_BUILD_MACE_NORM before running
+npm run stage in desktop/. All source files must be tracked by Git;
+the staging allowlist uses git ls-files.
+
+The build checks the unchanged model weights and normalization asset against
+their published SHA256 identities, then copies them into standard .pt,
+.model, and .npz files. No additional key file is used or distributed.
+Publisher-signed model updates keep their existing validation requirements.

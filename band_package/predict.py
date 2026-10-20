@@ -30,6 +30,7 @@ import argparse
 import json
 import sys
 import warnings
+import os
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +39,16 @@ import torch
 PKG_ROOT = Path(__file__).resolve().parent
 if str(PKG_ROOT) not in sys.path:
     sys.path.insert(0, str(PKG_ROOT))
+AGENT_PYTHON = PKG_ROOT.parent / 'agent' / 'perfumer' / 'python'
+if str(AGENT_PYTHON) not in sys.path:
+    sys.path.append(str(AGENT_PYTHON))
+from model_assets import torch_load_asset, mace_calculator, open_verified_asset
+from bounded_geometry import check_cancelled
+
+DESCRIPTOR_SHA256 = 'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95'
+NORM_SHA256 = 'fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc'
+
+from periodic_geometry import canonical_periodic_geometry, geometry_protocol
 
 from exp.band2.features import periodic_graph
 from exp.band3.data import MaterialRecord
@@ -54,11 +65,13 @@ DEFAULT_MACE_NORM = PKG_ROOT / "models" / "mace_norm.npz"
 
 # --------------------------------------------------------------------------- checkpoint
 
-def load_checkpoint(path, device):
+def load_checkpoint(path, device, expected_sha256=None):
     """Rebuild the exact architecture a checkpoint was trained with, from the checkpoint
     itself -- mirrors exp/band3/infer.py::load_checkpoint in the source repo, so a model
     saved by that codebase loads identically here."""
-    state = torch.load(path, map_location=device, weights_only=False)
+    if expected_sha256 is None:
+        raise ValueError('The standalone loader requires an independently verified checkpoint SHA256.')
+    state = torch_load_asset(path, expected_sha256, map_location=device, weights_only=True)
     a = state["args"]
     w = state["model"].get("encoder.mace_proj.0.weight")
     mace_dim = int(w.shape[1]) if w is not None else 0
@@ -98,9 +111,10 @@ def load_checkpoint(path, device):
     model.load_state_dict(sd)
     model.eval()
     norm = Normaliser(**state["norm"])
-    state["mace_dim"] = mace_dim
-    state["use_symm"] = use_symm
-    return model, norm, state
+    metadata = {key: state[key] for key in ('args', 'norm', 'step', 'epoch', 'n_train_materials', 'val') if key in state}
+    metadata["mace_dim"] = mace_dim
+    metadata["use_symm"] = use_symm
+    return model, norm, metadata
 
 
 # --------------------------------------------------------------------------- feature prep
@@ -114,14 +128,13 @@ def _mace_descriptors(species: list[str], frac: np.ndarray, lattice: np.ndarray,
     if _mace_calc is None:
         warnings.filterwarnings("ignore")
         from ase import Atoms as _Atoms      # noqa: F401  (imported for the calculator only)
-        from mace.calculators import MACECalculator
-        _mace_calc = MACECalculator(model_paths=str(model_path), device="cpu",
-                                    default_dtype="float64")
+        _mace_calc = mace_calculator(model_path, DESCRIPTOR_SHA256, device="cpu", default_dtype="float64")
     from ase import Atoms
     atoms = Atoms(symbols=species, scaled_positions=frac, cell=lattice, pbc=True)
+    check_cancelled()
     d = np.asarray(_mace_calc.get_descriptors(atoms), np.float32)
     if not np.isfinite(d).all():
-        raise ValueError("MACE produced a non-finite descriptor for this structure")
+        raise ValueError("Perfumer Band descriptor model produced a non-finite descriptor for this structure")
     return d
 
 
@@ -160,7 +173,7 @@ def build_record(lattice, species: list[str], frac, kpoints_frac, *,
     "unknown" -- legal input, see the module docstring.
     """
     lattice = np.asarray(lattice, np.float64)
-    frac = np.asarray(frac, np.float64) % 1.0
+    frac = np.asarray(frac, np.float64)
     n_atom = len(species)
     if frac.shape != (n_atom, 3):
         raise ValueError(f"frac shape {frac.shape} != ({n_atom}, 3)")
@@ -171,13 +184,14 @@ def build_record(lattice, species: list[str], frac, kpoints_frac, *,
     K = kfrac.shape[0]
     if kfrac.shape[1:] != (3,):
         raise ValueError(f"kpoints_frac shape {kfrac.shape} != (K, 3)")
+    if lattice.shape != (3, 3) or not np.isfinite(lattice).all() or abs(np.linalg.det(lattice)) < 1e-9:
+        raise ValueError("lattice must be finite and nonsingular")
     recip = 2 * np.pi * np.linalg.inv(lattice).T
-    if abs(abs(np.linalg.det(lattice)) - 0.0) < 1e-9:
-        raise ValueError("lattice is singular")
     kcart = kfrac @ recip
 
     u_by_site = (np.zeros(n_atom) if u_by_site is None
                 else np.asarray(u_by_site, np.float64))
+    species, frac, u_by_site, _ = canonical_periodic_geometry(species, frac, u_by_site)
 
     src, dst, shift, vec = periodic_graph(lattice, frac, cutoff=cutoff, max_neigh=32)
 
@@ -195,8 +209,8 @@ def build_record(lattice, species: list[str], frac, kpoints_frac, *,
     atom_mace = None
     if use_mace:
         d = _mace_descriptors(species, frac, lattice, mace_model)
-        z = np.load(mace_norm, allow_pickle=True)
-        atom_mace = ((d - z["mu"]) / z["sd"]).astype(np.float32)
+        with open_verified_asset(mace_norm, NORM_SHA256) as stream, np.load(stream, allow_pickle=False) as z:
+            atom_mace = ((d - z["mu"]) / z["sd"]).astype(np.float32)
 
     sg, k_little = 0, np.ones(K, np.int64)
     if use_symm:
@@ -253,6 +267,7 @@ def main() -> int:
     ap.add_argument("--n-spin", type=int, default=1, choices=[1, 2],
                     help="1 = scalar (non-spin-polarised), 2 = collinear (up/down).")
     ap.add_argument("--ckpt", default=str(DEFAULT_CKPT))
+    ap.add_argument("--sha256", required=True, help="Trusted plaintext checkpoint SHA256")
     ap.add_argument("--mace-model", default=str(DEFAULT_MACE_MODEL))
     ap.add_argument("--mace-norm", default=str(DEFAULT_MACE_NORM))
     ap.add_argument("--device", default="cpu")
@@ -264,10 +279,6 @@ def main() -> int:
 
     device = torch.device(args.device if (args.device != "cuda" or torch.cuda.is_available())
                           else "cpu")
-    model, norm, state = load_checkpoint(args.ckpt, device)
-    print(f"loaded {args.ckpt} (trained epoch {state['epoch']}, "
-          f"train-fit shapeMAE {state['val']['shapeMAE']:.4f})")
-
     struct = _load_structure(args.structure)
     lattice = np.asarray(struct["lattice"], np.float64)
     species = [s["element"] for s in struct["sites"]]
@@ -281,28 +292,40 @@ def main() -> int:
     else:
         kpoints_frac = np.asarray(json.loads(Path(args.kpath).read_text()), np.float64)
 
+    from resource_budget import plan_structure
+    resource_plan = plan_structure(struct, len(kpoints_frac))
+    model, norm, state = load_checkpoint(args.ckpt, device, args.sha256)
+    if not hasattr(model.encoder, 'k_chunk'):
+        raise ValueError('This standalone architecture cannot enforce the bounded k-chunk inference contract.')
+    model.encoder.k_chunk = resource_plan['encoder_k_chunk']
+    print(f"loaded verified checkpoint {args.ckpt}")
+
     rec = build_record(lattice, species, frac, kpoints_frac, n_spin=args.n_spin,
                        u_by_site=u_by_site, crystal_system=crystal_system,
                        use_mace=bool(state["mace_dim"]), use_symm=state["use_symm"],
                        mace_model=Path(args.mace_model), mace_norm=Path(args.mace_norm))
 
-    pred = predict_material(model, rec, norm, device)   # (n_spin, K, 12) eV, VBM = 0
+    pred = predict_material(model, rec, norm, device)   # (n_spin, K, 12) eV on model reference
     print(f"predicted {pred.shape[1]} k-points x {pred.shape[2]} bands "
           f"x {pred.shape[0]} spin channel(s)")
 
     out = {
         "schema_version": "band-package-v1",
         "material": rec.formula,
+        "resource_usage_plan": resource_plan,
         "n_spin": args.n_spin,
         "band_ids": list(BAND_IDS),
         "kpoints_fractional": kpoints_frac.tolist(),
-        "eigenvalues_ev": np.round(pred, 4).tolist(),
-        "energy_reference": "shared_vbm_zero",
-        "band_axis_semantics": "energy_rank_at_each_k",
-        "note": "VB0 (rank 5) is the highest occupied band under this checkpoint's training "
-                "convention; CB0 (rank 6) the lowest empty one. Energies are eV relative to "
-                "the valence-band maximum.",
+        "eigenvalues_ev": pred.tolist(),
+        "energy_reference": "model_reference_zero",
+        "training_target_reference": "shared_vbm_zero",
+        "band_axis_semantics": "predicted_nominal_energy_rank_columns",
+        "intended_band_axis_semantics": "energy_rank_at_each_k",
+        "note": "Unmodified predicted columns on the model energy reference. Their nominal "
+                "rank targets can be violated; no independent occupations or Fermi level are established.",
     }
+    from band_analysis import analyse_bands
+    out['analysis'] = analyse_bands(pred, 'vb')
     text = json.dumps(out, indent=2)
     if args.out:
         Path(args.out).write_text(text)

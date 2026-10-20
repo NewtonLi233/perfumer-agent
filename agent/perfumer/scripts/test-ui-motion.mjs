@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {webcrypto} from 'node:crypto';
 import {test} from 'node:test';
 
 const html=fs.readFileSync(new URL('../web/index.html',import.meta.url),'utf8').replace(/\r\n/g,'\n');
@@ -9,21 +10,27 @@ const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
 const app=scripts.find(match=>! /\bsrc\s*=/i.test(match[1])&&/^\s*const \$=/.test(match[2]))?.[2];
 const module=fs.readFileSync(new URL('../web/motion.js',import.meta.url),'utf8');
 assert(app);new vm.Script(app);new vm.Script(module);
-const toolHandler=app.slice(app.indexOf('function handleToolResult('),app.indexOf('/* ---------- event stream handling'));
+const toolHandler=app.slice(app.indexOf('function resultStatus('),app.indexOf('/* ---------- event stream handling'));
+// Result-only imported histories now create their original tool disclosure.
+// Load those real helpers too, rather than replacing that production path.
+const toolSteps=app.slice(app.indexOf('function addToolStep('),app.indexOf('/* ---------- tabs'));
+const followScroll=app.slice(app.indexOf('function nearLatest('),app.indexOf('function addUser('));
+const modelLabels=app.slice(app.indexOf('function bandModelLabel('),app.indexOf('function renderBandProvenance('));
 const clearArtifacts=app.slice(app.indexOf('function clearArtifacts('),app.indexOf('function newChat('));
 const plain=value=>JSON.parse(JSON.stringify(value));
 
 function harness({language='zh',visible=true,initial}={}){
   const nodes=new Map(),viewers=[],charts=[],warnings=[];
+  let activePane='p-motion';
   function node(tag='div'){
     const classes=new Set();let content='';
-    return {tagName:tag.toUpperCase(),children:[],style:{},hidden:false,value:'',attributes:{},clientWidth:640,clientHeight:360,
+    return {tagName:tag.toUpperCase(),children:[],style:{},dataset:{},hidden:false,value:'',attributes:{},clientWidth:640,clientHeight:360,
       classList:{add:key=>classes.add(key),remove:key=>classes.delete(key),contains:key=>classes.has(key),
         toggle(key,on){if(on??!classes.has(key))classes.add(key);else classes.delete(key);}},
       get textContent(){return content;},set textContent(value){content=String(value);this.children=[];},
       get innerHTML(){return content;},set innerHTML(value){content=String(value);this.children=[];},
-      appendChild(child){this.children.push(child);return child;},replaceChildren(...children){this.children=children;content='';},
-      setAttribute(key,value){this.attributes[key]=value;},querySelectorAll(){return [];},
+      get childElementCount(){return this.children.length;},append(...children){this.children.push(...children);},appendChild(child){this.children.push(child);return child;},replaceChildren(...children){this.children=children;content='';},
+      setAttribute(key,value){this.attributes[key]=value;},querySelectorAll(){return [];},querySelector(selector){return get(selector);},remove(){},
       click(){return this.onclick?.();}};
   }
   const get=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
@@ -47,14 +54,18 @@ function harness({language='zh',visible=true,initial}={}){
   const echarts={init(host){const chart={host,disposed:false,resizes:0,
     setOption(option){this.option=option;},dispose(){this.disposed=true;},resize(){this.resizes++;}};charts.push(chart);return chart;}};
   const window={$3Dmol:mol,echarts};
-  const context=vm.createContext({window,document:{getElementById:get,createElement:node},
+  const context=vm.createContext({window,crypto:webcrypto,document:{getElementById:get,createElement:node},
+    localStorage:{setItem(){}},Option:class{constructor(text,value){this.text=text;this.value=value;}},downloadLabel:value=>value,prettyName:value=>value,
     console:{warn:(...args)=>warnings.push(args)},initial,language,chineseText:value=>value,
     $:selector=>get(selector.replace(/^#/,'')),msgs:node(),
-    drawRelax(){},drawBand(){},drawStruct3D(){},updateStructTable(){},openArtifacts(){},closeArtifactsPanel(){},
+    drawRelax(){},drawBand(){},drawStruct3D(){},updateStructTable(){},openArtifacts(){},closeArtifactsPanel(){},clearStructureView(){},stopStream(){},agentEl:null,agentAcc:'',
+    activateResultPane(id){activePane=id;get('p-motion').classList.toggle('on',id==='p-motion');},activeResultPane:()=>activePane,persistedSessions:new Set(),
     showPane(id){get('p-motion').classList.toggle('on',id==='p-motion');if(id==='p-motion')window.perfumerMotionShow?.();},
   });
+  vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;
+  vm.runInContext("let resultStore=PerfumerResultStore.create('fixture'),selectedResult=null,resultPaneSelections={},curSession='fixture',_mol=null;",context);
   vm.runInContext("let replyLanguage=language,uiLanguage=language,lastMotion=initial,lastRelax=null,lastBand=null,lastStruct=null;let _bandChart=null,_relaxChart=null;const openTools={};let looseLog=null;const currentConfig={band_smoothing:true};const ui=(zh,en)=>uiLanguage==='zh'?zh:en;",context);
-  vm.runInContext(module,context);vm.runInContext(toolHandler+'\n'+clearArtifacts,context);
+  vm.runInContext(module,context);vm.runInContext(followScroll+'\n'+toolSteps+'\n'+modelLabels+'\n'+toolHandler+'\n'+clearArtifacts,context);
   return {get,window,context,viewers,charts,warnings,run:code=>vm.runInContext(code,context),
     set:result=>window.perfumerMotionResult(result),
     change(id,value){get(id).value=String(value);get(id).onchange();},
@@ -116,7 +127,7 @@ test('periodic endpoints and arrow scale preserve the actual atomic positions an
 test('atom selection and hover label one-based indices at the real endpoint',()=>{
   const h=harness();h.set(result());const viewer=h.viewers[0];
   h.change('motion-atom',1);
-  assert.deepEqual(viewer.labels,[{label:'Se #1',spec:{position:{x:10.1,y:.2,z:.3},backgroundColor:'#ffffff',backgroundOpacity:.96,fontColor:'#39424c',borderColor:'#d7dce1',borderThickness:1,fontSize:15,inFront:true}}]);
+  assert.deepEqual(viewer.labels,[{label:'Se #1',spec:{position:{x:10.1,y:.2,z:.3},backgroundColor:'#ffffff',backgroundOpacity:.96,fontColor:'#39424c',borderColor:'#d7dce1',borderThickness:1,fontSize:16,inFront:true}}]);
   assert(h.get('motion-table-body').children[0].classList.contains('motion-selected'));
   viewer.models[0].hover(viewer.models[0].atoms[1]);
   assert.equal(viewer.labels[0].label,'W #2');assert.equal(h.get('motion-atom').value,'2');
@@ -169,19 +180,19 @@ test('two-phase plots reserve separate short legends and readable text without i
   for(const language of ['zh','en']){
     const h=harness({language});h.get('motion-chart').clientWidth=436;h.set(result());
     const {option}=h.charts.at(-1);
-    assert.equal(h.get('motion-chart').style.height,'600px');
-    assert.equal(option.textStyle.fontSize,14);
+    assert.equal(h.get('motion-chart').style.height,'720px');
+    assert.equal(option.textStyle.fontSize,15);
     assert.equal(option.title.length,2);assert.equal(option.legend.length,2);
     for(let index=0;index<2;index++){
       const title=option.title[index],legend=option.legend[index],grid=option.grid[index];
-      assert.equal(title.textStyle.fontSize,15);assert.equal(legend.textStyle.fontSize,14);
+      assert.equal(title.textStyle.fontSize,16);assert.equal(legend.textStyle.fontSize,15);
       assert.equal(legend.data.length,2);
       assert.deepEqual(Array.from(legend.data,name=>legend.formatter(name)),language==='zh'?['均方根','最大']:['RMS','Maximum']);
       assert(legend.data.every(name=>option.series.some(series=>series.name===name&&series.xAxisIndex===index)));
       assert(title.top+24<=legend.top,'Title has its own row.');
       assert(legend.top+28<grid.top,'Legend cannot wrap into the plotting rectangle.');
-      assert(grid.top+grid.height+50<(option.title[index+1]?.top??600),'Axis labels fit before the next title or chart end.');
-      assert.equal(option.xAxis[index].axisLabel.fontSize,14);assert.equal(option.yAxis[index].axisLabel.fontSize,14);
+      assert(grid.top+grid.height+50<(option.title[index+1]?.top??720),'Axis labels fit before the next title or chart end.');
+      assert.equal(option.xAxis[index].axisLabel.fontSize,15);assert.equal(option.yAxis[index].axisLabel.fontSize,15);
       assert.equal(option.yAxis[index].nameLocation,'middle','Units use a separate vertical axis title, away from the legend.');
     }
   }
@@ -191,14 +202,14 @@ test('tiny displacement ticks stay compact while tooltips keep values and evalua
   const h=harness({language:'en'}),tiny=1.36855123e-7;
   h.set(result({stages:[stage('qe')],trend:[{phase:'qe',step:1,rms_displacement_A:tiny,max_displacement_A:tiny*2}]}));
   const {option}=h.charts.at(-1),axis=option.yAxis[0];
-  assert.equal(h.get('motion-chart').style.height,'300px');
+  assert.equal(h.get('motion-chart').style.height,'360px');
   assert.equal(axis.axisLabel.formatter(0),'0');
   assert.equal(axis.axisLabel.formatter(0.00000015),'1.5e-7');
   assert.equal(axis.axisLabel.formatter(.09),'0.09');
   assert.equal(option.series[0].data[0][1],tiny,'Tick formatting must not round stored values.');
   const tooltip=option.tooltip.formatter(option.series.map(series=>({seriesName:series.name,value:series.data[0]})));
   assert.equal(tooltip,'Quantum ESPRESSO · Evaluation 1<br>RMS: 1.36855e-7 Å<br>Maximum: 2.73710e-7 Å');
-  assert.equal(option.tooltip.confine,true);assert.equal(option.tooltip.textStyle.fontSize,14);
+  assert.equal(option.tooltip.confine,true);assert.equal(option.tooltip.textStyle.fontSize,15);
   assert(!tooltip.includes('1 Å'),'Evaluation indices must not acquire displacement units.');
   assert.equal(option.tooltip.formatter([{seriesName:option.series[0].name,value:[1,NaN]}]),'');
 });
@@ -246,23 +257,32 @@ test('a selected tab inside a closed artifact panel waits for real dimensions be
   assert.equal(h.viewers.length,1);assert.equal(h.charts.length,1);
 });
 
-test('actual tool wiring clears other-material and missing-relax data but preserves motion after bands',()=>{
-  const h=harness();
+test('actual tool wiring isolates motion by selected result and restores earlier motion on selection',()=>{
+  const h=harness(),structure={formula:'Si',lattice:[[4,0,0],[0,4,0],[0,0,4]],sites:[{element:'Si',frac:[0,0,0]}]};
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
   assert(h.run('lastMotion.available'));assert.equal(h.get('motion-content').hidden,false);
-  h.tool({name:'predict_band_structure',result:{eigenvalues_ev:[[[0]]],input_structure:{sites:[]}}});
-  assert(h.run('lastMotion.available'));assert.equal(h.get('motion-content').hidden,false);
-  h.tool({name:'inspect_structure',result:{structure:{sites:[]}}});
+  const earlier=h.run('selectedResult.id');
+  h.tool({name:'predict_band_structure',result:{eigenvalues_ev:[[[0]]],input_structure:structure}});
+  assert.equal(h.run('selectedResult.id'),earlier,'A background result does not steal the active relaxation.');h.run('selectResult(resultStore.records.at(-1).id)');
+  assert.equal(h.run('lastMotion'),undefined);assert.equal(h.get('motion-content').hidden,true);
+  h.context.earlier=earlier;h.run('selectResult(earlier)');assert(h.run('lastMotion.available'));assert.equal(h.get('motion-content').hidden,false);
+  h.tool({name:'inspect_structure',result:{structure}});
+  h.run('selectResult(resultStore.records.at(-1).id)');
   assert.equal(h.run('lastMotion'),undefined);assert.equal(h.get('motion-content').hidden,true);
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
-  h.tool({name:'prepare_structure',result:{structure:{sites:[]}}});
+  h.tool({name:'prepare_structure',result:{structure}});
+  h.run('selectResult(resultStore.records.at(-1).id)');
   assert.equal(h.get('motion-content').hidden,true);
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
-  h.tool({name:'relax_structure',result:{trajectory:[]}});
+  h.tool({name:'relax_structure',result:{trajectory:[],relaxed_structure:structure}});
+  h.run('selectResult(resultStore.records.at(-1).id)');
   assert.equal(h.run('lastMotion'),null);assert(h.get('motion-empty').textContent.includes('历史结果'));
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});
+  h.run('selectResult(resultStore.records.at(-1).id)');
+  const valid=h.run('selectedResult.id');
   h.tool({name:'relax_structure',isError:true,result:{error:'failed'}});
-  assert.equal(h.get('motion-content').hidden,true,'A failed new relaxation must not show stale vectors.');
+  assert.equal(h.run('selectedResult.id'),valid,'An empty failed call must not replace the explicitly selected valid result.');
+  assert.equal(h.get('motion-content').hidden,false,'The selected valid result keeps its own motion data.');
   h.tool({name:'relax_structure',result:{atomic_motion:result(),trajectory:[]}});h.run('clearArtifacts()');
   assert.equal(h.run('lastMotion'),undefined);assert.equal(h.get('motion-content').hidden,true);
 });

@@ -1,8 +1,8 @@
 {
-  "version": "1.2.0",
+  "version": "1.4.0",
   "files": [
     {
-      "path": "models/pooled_point_lr1e4_final.pt",
+      "path": "models/Perfumer-band-model.pt",
       "size": 472277751,
       "sha256": "46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101"
     },
@@ -22,5 +22,5 @@
       "sha256": "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"
     }
   ],
-  "distribution": "External scientific assets; not included in Git. See docs/MODELS.md."
+  "distribution": "Scientific assets are not included in Git. Authorized desktop installers bundle them at paths recorded in SCIENCE-BUNDLE.json; source installations supply them separately. See MODELS.md and DESKTOP-INSTALL.md."
 }

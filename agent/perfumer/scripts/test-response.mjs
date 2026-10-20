@@ -14,9 +14,11 @@ assert.equal(message.content[0].text,'OK\n</think>\nOK');
 assert.equal(clean.content[0].text,'OK');
 assert.equal(clean.content[1],message.content[1]);
 const html=fs.readFileSync('web/index.html','utf8');
-const eventCode=html.slice(html.indexOf('let agentEl=null'),html.indexOf('/* ---------- showcase replay'));
+const eventStart=html.indexOf('let agentEl=null'),eventEnd=html.indexOf('/* ---------- NDJSON stream consume',eventStart);
+assert(eventStart>=0&&eventEnd>eventStart,'Find the event handler before the stream consumer, independently of optional demo UI');
+const eventCode=html.slice(eventStart,eventEnd);
 let shown='';
-const scope=vm.createContext({replyLanguage:'en',addAgent:()=>({querySelector:()=>({classList:{add(){}}})}),
+const scope=vm.createContext({window:{},replyLanguage:'en',addAgent:()=>({querySelector:()=>({classList:{add(){}}})}),
   setAgent:(_element,text)=>{shown=text;},stopStream(){},updateArchiveLabels(){},updateContext(){}});
 vm.runInContext(eventCode,scope);
 vm.runInContext('handleEvent({type:"llm_delta",text:"OK\\n</think>\\nOK"}); handleEvent({type:"llm_replace",text:"OK"}); handleEvent({type:"llm_delta",text:"\\nDownload"})',scope);

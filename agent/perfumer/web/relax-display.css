@@ -6,7 +6,7 @@
 #relaxcontrols select{width:100%;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:var(--bg);color:var(--ink);font:13px var(--sans)}
 #relaxcontrols select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #relaxsummary[hidden],#relaxcontrols[hidden]{display:none}
-#relaxwrap{height:clamp(260px,40vh,420px);min-height:260px}
+#relaxwrap{height:clamp(340px,48vh,580px);min-height:340px}
 #relaxinfo{font:13px/1.75 var(--sans);color:var(--ink2);padding:10px 0 2px}
 #relaxinfo p{margin:0 0 7px}
 #relaxinfo p:first-child{color:var(--ink);font-weight:550;font-variant-numeric:tabular-nums}

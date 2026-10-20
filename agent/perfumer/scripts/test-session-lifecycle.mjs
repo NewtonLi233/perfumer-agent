@@ -232,7 +232,9 @@ try {
   const fakePort = await listen(fakeModel);
   await startApplication();
   const settings = {builtin: false, base_url: `http://127.0.0.1:${fakePort}/v1`, model: 'provider-A', api_key: '',
-    context_length: 16384, max_output_tokens: 512, auto_compact: true};
+    // An unknown tokenizer uses the conservative scientific estimate; lifecycle
+    // behavior is tested with enough space for the complete current tool schema.
+    context_length: 32768, max_output_tokens: 512, auto_compact: true};
   await jsonRequest('/api/config', settings);
   const created = await jsonRequest('/api/sessions', {title: 'Isolated lifecycle validation'});
   const id = created.id || created.session?.id;

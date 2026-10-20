@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { atomicMotionSummary, atomicMotionSearchExcerpt } from './motion-summary.mjs';
+import { bandAnalysisForResult } from './band-summary.mjs';
 
 const MATERIAL_TOOLS = new Set(['inspect_structure', 'prepare_structure', 'relax_structure', 'predict_band_structure']);
 const ROOT_FIELDS = ['formula', 'n_atoms', 'layer_count', 'structure_hash', 'input_hash', 'converged',
@@ -10,7 +11,9 @@ const ROOT_FIELDS = ['formula', 'n_atoms', 'layer_count', 'structure_hash', 'inp
   'qe_energy_change_ev', 'geometry_source', 'band_engine', 'convention'];
 const PREP_FIELDS = ['operation', 'source_hash', 'source_atoms', 'source_layers', 'selected_layer',
   'normal_axis', 'result_atoms', 'vacuum_gap_A', 'thickness_A'];
-const ANALYSIS_FIELDS = ['band_gap_ev', 'is_metallic_by_prediction', 'n_bands_crossing_fermi', 'most_dispersive_band'];
+const ANALYSIS_FIELDS = ['band_gap_ev', 'band_overlap_ev', 'is_metallic_by_prediction', 'n_bands_crossing_fermi', 'most_dispersive_band',
+  'schema_version','classification','energy_reference','fermi_level_independently_verified','nominal_vbm_ev','nominal_cbm_ev',
+  'nominal_indirect_gap_ev','n_channels_crossing_model_zero','eligible_for_gap_target','eligible_for_metallicity_target','analysis_source'];
 const CONCEPTS = [
   ['monolayer', /monolayer|single[- ]layer|单层/gi], ['bulk', /bulk|体相|块体/gi],
   ['multilayer', /bilayer|multilayer|双层|多层/gi], ['relax', /relax\w*|弛豫|优化/gi],
@@ -221,7 +224,7 @@ function materialFact(session, event, index, workspaceRoot) {
       .map(phase => scalarFields(phase, ['name', 'phase', 'engine', 'steps', 'converged', 'energy_change_ev']));
     if(result.atomic_motion)fields.atomic_motion=atomicMotionSummary(result.atomic_motion,{historical:imported,compact:true});
   } else if (event.name === 'predict_band_structure') {
-    Object.assign(fields, scalarFields(result.analysis, ANALYSIS_FIELDS));
+    Object.assign(fields, scalarFields(bandAnalysisForResult(result), ANALYSIS_FIELDS));
     status = 'band_prediction';
   }
   for (const key of ['structure_path', 'cif_path']) {

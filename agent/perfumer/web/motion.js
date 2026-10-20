@@ -34,7 +34,7 @@
   }
   function current(){return stages().find(stage=>stage.id===stageId)||stages()[0];}
   function stageName(stage){
-    if(stage.id==='ai')return text('Perfumer relax model：本次起点 → 模型末态','Perfumer relax model: run start → model endpoint');
+    if(stage.id==='ai')return text('Perfumer relax model v1.0：本次起点 → 模型末态','Perfumer relax model v1.0: run start → model endpoint');
     if(stage.id==='qe')return text('Quantum ESPRESSO：模型末态 → QE 末态','Quantum ESPRESSO: model endpoint → QE endpoint');
     return stage.target==='qe_final'?text('全程：本次弛豫起点 → QE 末态','Total: current run start → QE endpoint'):
       text('全程：本次弛豫起点 → 模型末态','Total: current run start → model endpoint');
@@ -67,7 +67,7 @@
       `Arrows only: ${scale}×. Positions, values and curves retain their actual scale.`);
   }
   function unavailable(){
-    el('motion-content').hidden=true;el('motion-empty').hidden=false;
+    el('motion-content').hidden=true;el('motion-empty').hidden=false;el('motion-description').hidden=true;
     let message=motion===undefined?text('完成结构弛豫后，可在此查看原子位移。','Atomic displacements appear here after a structure relaxation.'):
       motion===null?text('历史结果未记录原子位移，需要从保存的初末态结构补算。','This historical result did not record atomic displacements. Recompute them from the saved initial and final structures.'):
       text('当前结果无法进行可靠的逐原子位移比较。请查看保存的结构或重新计算。','This result cannot support a reliable per-atom displacement comparison. Review the saved structures or recompute it.');
@@ -93,7 +93,7 @@
     if(viewer){
       viewer.removeAllLabels();
       if(atom)viewer.addLabel(`${atom.element} #${atom.index}`,{position:xyz(atom.end_unwrapped_cart_A),
-        backgroundColor:'#ffffff',backgroundOpacity:.96,fontColor:'#39424c',borderColor:'#d7dce1',borderThickness:1,fontSize:15,inFront:true});
+        backgroundColor:'#ffffff',backgroundOpacity:.96,fontColor:'#39424c',borderColor:'#d7dce1',borderThickness:1,fontSize:16,inFront:true});
       viewer.render();
     }
   }
@@ -181,22 +181,22 @@
       'Each phase uses its own initial positions. Lines join recorded points, not a continuous trajectory.');
     if(!window.echarts){el('motion-chart').textContent=text('曲线组件未能加载；原始数据仍保存在结果中。','The chart component could not load; recorded data remain in the result.');return;}
     if(!visible())return;
-    const phaseHeight=300;
+    const phaseHeight=360;
     el('motion-chart').style.height=`${phases.length*phaseHeight}px`;
     chart=window.echarts.init(el('motion-chart'),null,{useDirtyRect:false});
     const grids=[],axes=[],yAxes=[],series=[],titles=[],legends=[],seriesLabels=new Map();
     phases.forEach(({phase,points},index)=>{
-      const phaseName=phase==='ai'?text('Perfumer 弛豫模型','Perfumer relax model'):'Quantum ESPRESSO',baseColor=phase==='ai'?'#2F6FEB':'#2E7D46';
+      const phaseName=phase==='ai'?text('Perfumer relax model v1.0','Perfumer relax model v1.0'):'Quantum ESPRESSO',baseColor=phase==='ai'?'#2F6FEB':'#2E7D46';
       const top=index*phaseHeight,legendData=[];
-      titles.push({text:phaseName,left:'center',top,textStyle:{fontSize:15,fontWeight:600,color:'#39424c'}});
+      titles.push({text:phaseName,left:'center',top,textStyle:{fontSize:16,fontWeight:600,color:'#39424c'}});
       // Give each phase its own short legend; long series names must never wrap into the plot.
       legends.push({data:legendData,top:top+30,left:'center',itemWidth:24,itemHeight:10,itemGap:24,
-        textStyle:{fontSize:14,color:'#555'},formatter:name=>seriesLabels.get(name)?.label||name});
-      grids.push({left:92,right:24,top:top+88,height:150});
-      axes.push({type:'value',gridIndex:index,min:'dataMin',max:'dataMax',minInterval:1,splitNumber:4,nameLocation:'middle',nameGap:32,axisLabel:{fontSize:14,color:'#666',hideOverlap:true},nameTextStyle:{fontSize:14,color:'#666'},
+        textStyle:{fontSize:15,color:'#555'},formatter:name=>seriesLabels.get(name)?.label||name});
+      grids.push({left:92,right:24,top:top+88,height:210});
+      axes.push({type:'value',gridIndex:index,min:'dataMin',max:'dataMax',minInterval:1,splitNumber:4,nameLocation:'middle',nameGap:32,axisLabel:{fontSize:15,color:'#666',hideOverlap:true},nameTextStyle:{fontSize:15,color:'#666'},
         name:phase==='ai'?text('模型优化步','Model optimization step'):text('QE 能量评估序号','QE energy evaluation index')});
       yAxes.push({type:'value',gridIndex:index,name:text('位移 (Å)','Displacement (Å)'),nameLocation:'middle',nameGap:72,min:0,splitNumber:3,
-        axisLabel:{fontSize:14,color:'#666',formatter:tick,hideOverlap:true},nameTextStyle:{fontSize:14,color:'#666'},splitLine:{lineStyle:{color:'#ededed'}}});
+        axisLabel:{fontSize:15,color:'#666',formatter:tick,hideOverlap:true},nameTextStyle:{fontSize:15,color:'#666'},splitLine:{lineStyle:{color:'#ededed'}}});
       for(const [key,name,dashed] of [['rms_displacement_A',text('均方根','RMS'),false],['max_displacement_A',text('最大','Maximum'),true]]){
         const seriesName=`${phaseName} · ${name}`;legendData.push(seriesName);
         seriesLabels.set(seriesName,{label:name,phaseName,phase});
@@ -205,8 +205,8 @@
           itemStyle:{color:baseColor},data:points.map(point=>[point.step,point[key]])});
       }
     });
-    chart.setOption({animation:false,textStyle:{fontSize:14},title:titles,legend:legends,grid:grids,xAxis:axes,yAxis:yAxes,
-      tooltip:{trigger:'axis',confine:true,textStyle:{fontSize:14},formatter:items=>{
+    chart.setOption({animation:false,textStyle:{fontSize:15},title:titles,legend:legends,grid:grids,xAxis:axes,yAxis:yAxes,
+      tooltip:{trigger:'axis',confine:true,textStyle:{fontSize:15},formatter:items=>{
         const values=(Array.isArray(items)?items:[items]).filter(item=>Array.isArray(item.value)&&finite(item.value[0])&&finite(item.value[1])&&seriesLabels.has(item.seriesName));
         if(!values.length)return '';
         const first=values[0],meta=seriesLabels.get(first.seriesName),stepName=meta.phase==='qe'?text('评估','Evaluation'):text('优化步','Step');
@@ -218,7 +218,7 @@
     labels();const available=stages();
     if(!available.length){unavailable();return;}
     const stage=current();stageId=stage.id;
-    el('motion-empty').hidden=true;el('motion-content').hidden=false;
+    el('motion-empty').hidden=true;el('motion-content').hidden=false;el('motion-description').hidden=false;
     const select=el('motion-stage');select.replaceChildren();available.forEach(value=>option(select,stageName(value),value.id));select.value=stageId;
     el('motion-scale').value=String(scale);
     el('motion-status').textContent=stageName(stage)+' · '+(stage.verified===true?

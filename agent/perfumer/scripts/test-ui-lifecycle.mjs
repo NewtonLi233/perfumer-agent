@@ -1,4 +1,4 @@
-/** Browserless UI integration: the real inline application plus memory.js. */
+/** Browserless UI integration: the real inline application, turn timing and memory. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -11,7 +11,8 @@ assert(app,'Application inline script found alongside external scripts');
 const bootAt=app.indexOf('/* ---------- boot:');
 assert(bootAt>0);
 const memoryScript=fs.readFileSync(new URL('../web/memory.js',import.meta.url),'utf8');
-new vm.Script(app); new vm.Script(memoryScript);
+const timingScript=fs.readFileSync(new URL('../web/conversation-timing.js',import.meta.url),'utf8');
+new vm.Script(app); new vm.Script(memoryScript);new vm.Script(timingScript);
 
 function controlledStream(){
   const chunks=[], waiting=[]; let ended=false;
@@ -33,6 +34,7 @@ async function settleUntil(predicate,label){
 
 function harness({storedSession=null}={}){
   const elements=new Map(),requests=[],storage=new Map(),errors=[];
+  let markdownRenders=0;
   if(storedSession)storage.set('perfumer.session',storedSession);
   function element(tag='div'){
     const listeners={},queries=new Map(),classes=new Set(); let text='',html='';
@@ -43,11 +45,13 @@ function harness({storedSession=null}={}){
       addEventListener(type,callback){listeners[type]=callback;},fire(type,event={}){return listeners[type]?.(event);},
       click(){if(!this.disabled)return this.onclick?.({stopPropagation(){}});},
       setAttribute(key,value){this.attributes[key]=String(value);},getAttribute(key){return this.attributes[key]??null;},removeAttribute(key){delete this.attributes[key];},
-      appendChild(child){this.children.push(child);this.scrollHeight+=50;return child;},
+      appendChild(child){child.parentElement=this;this.children.push(child);this.scrollHeight+=50;return child;},
+      append(...children){children.forEach(child=>this.appendChild(child));},
+      after(sibling){const parent=this.parentElement;sibling.parentElement=parent;parent.children.splice(parent.children.indexOf(this)+1,0,sibling);},
       replaceChildren(...children){this.children=children;text='';html='';},remove(){},
-      querySelector(selector){if(!queries.has(selector))queries.set(selector,element());return queries.get(selector);},
-      querySelectorAll(){return [];},add(option){this.options.push(option);}};
-    Object.defineProperties(node,{textContent:{get:()=>text,set:value=>{text=String(value);node.children=[];}},
+      querySelector(selector){if(selector.startsWith('.conversation-'))return this.children.find(child=>child.className===selector.slice(1))||null;if(!queries.has(selector))queries.set(selector,element());return queries.get(selector);},
+      querySelectorAll(selector){return selector==='.conversation-divider'?this.children.filter(child=>child.className==='conversation-divider'):[];},add(option){this.options.push(option);}};
+    Object.defineProperties(node,{textContent:{get:()=>text+node.children.map(child=>child.textContent).join(''),set:value=>{text=String(value);node.children=[];}},
       innerHTML:{get:()=>html,set:value=>{html=String(value);node.children=[];queries.clear();}}});
     return node;
   }
@@ -62,15 +66,18 @@ function harness({storedSession=null}={}){
     navigator:{language:'zh-CN'},window:{addEventListener(){}},ResizeObserver:class{observe(){}},
     localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},
     Option:class{constructor(text,value){this.text=text;this.value=String(value);}},
-    setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},TextDecoder,TextEncoder,
-    marked:{setOptions(){},parse:value=>value},DOMPurify:{sanitize:value=>value},
+    setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},setInterval(){return 1;},clearInterval(){},TextDecoder,TextEncoder,
+    marked:{setOptions(){},parse:value=>{markdownRenders++;return value;}},DOMPurify:{sanitize:value=>value},
     URL:{createObjectURL:()=> 'blob:test',revokeObjectURL(){}},
     fetch:async(url,options)=>{requests.push({url,options});let routeURL=url;if(url.includes('/memory?')){const parsed=new URL(url,'http://localhost');parsed.searchParams.delete('ui_language');routeURL=parsed.pathname+parsed.search;}return route(routeURL,options);},
   });
+  vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;
+  vm.runInContext(fs.readFileSync(new URL('../web/history-replay.js',import.meta.url),'utf8'),context);context.PerfumerHistoryReplay=context.window.PerfumerHistoryReplay;
+  vm.runInContext(timingScript,context);
   vm.runInContext(app.slice(0,bootAt),context);
   vm.runInContext("uiLanguage='zh'",context);
   vm.runInContext(memoryScript,context);
-  return {context,$,requests,storage,errors,config,
+  return {context,$,requests,storage,errors,config,get markdownRenders(){return markdownRenders;},
     route:handler=>{route=handler;},run:code=>vm.runInContext(code,context),
     boot:()=>vm.runInContext(app.slice(bootAt),context),
     assistantTexts:()=>$('#msgs').children.filter(node=>node.className==='msg agent').map(node=>node.querySelector('.body').innerHTML),
@@ -110,7 +117,56 @@ test('refresh replays saved partial text then reconnects after its cursor into t
   assert.equal(h.run('busy'),false);
   assert.equal(h.storage.get('perfumer.session'),'saved');
   assert.equal(h.$('#btnSend').dataset.action,'send');assert.equal(h.$('#runBar').hidden,true);
+  assert.equal(h.$('#msgs').querySelectorAll('.conversation-divider').length,1);
+  assert.equal(h.$('#msgs').querySelector('.conversation-divider').textContent,'用时 0:00');
   assert.deepEqual(h.errors,[]);
+});
+
+test('large saved streaming history renders per segment and preserves replacement, user boundaries and final seq',async()=>{
+  const h=harness(),events=[];let seq=0;
+  const push=event=>events.push({...event,seq:++seq});
+  push({type:'user',text:'First question',language:'en'});
+  for(let i=0;i<8500;i++)push({type:'llm_delta',text:'a'});
+  events.push({...events.at(-1),text:'DUPLICATE'});
+  push({type:'llm_replace',text:'Corrected'});
+  for(let i=0;i<8961;i++)push({type:'llm_delta',text:'b'});
+  // Imported histories may omit done. A new user must still start a new answer.
+  push({type:'user',text:'Second question',language:'en'});
+  events.push({...events.at(-1)});
+  push({type:'llm_delta',text:'Second answer'});
+  push({type:'done',run:runState('completed',seq+1)});
+  const saved={id:'large',title:'Large history',run:runState('completed',seq),events};
+  h.route(async url=>json(url==='/api/sessions/large'?saved:[]));
+  await h.run("loadSession('large')");
+  assert.deepEqual(h.assistantTexts(),['Corrected'+'b'.repeat(8961),'Second answer']);
+  assert.equal(h.markdownRenders,4,'17,461 chunks need only four renders including replacement and the second answer');
+  assert.equal(h.$('#msgs').children.filter(node=>node.className==='msg user').length,2);
+  assert.equal(h.run('lastEventSeq'),seq);assert.equal(h.run('sessionAction'),false);assert.equal(h.$('#msgs').classList.contains('replay'),false);
+  assert.deepEqual(h.errors,[]);
+});
+
+test('an unfinished replaced answer resumes from its final saved seq in the same streaming bubble',async()=>{
+  const h=harness(),progress=controlledStream(),events=[{type:'user',text:'Running question',seq:1}];
+  for(let seq=2;seq<=51;seq++)events.push({type:'llm_delta',text:'a',seq});
+  events.push({type:'llm_replace',text:'Replaced',seq:52},{type:'llm_delta',text:' tail',seq:53},{type:'llm_delta',text:'!',seq:54});
+  const saved={id:'active-tail',title:'Active tail',events,run:runState('running',54)};
+  h.route(async url=>url==='/api/sessions/active-tail'?json(saved):url.includes('/events?')?progress.response:json([]));
+  const loading=h.run("loadSession('active-tail')");
+  await settleUntil(()=>h.requests.some(request=>request.url==='/api/sessions/active-tail/events?after=54'),'Resume after the last accepted saved sequence');
+  assert.deepEqual(h.assistantTexts(),['Replaced tail!']);assert.equal(h.run('agentAcc'),'Replaced tail!');
+  assert.equal(h.run("agentEl.querySelector('.body').classList.contains('streaming')"),true);
+  progress.push({type:'llm_delta',text:'duplicate',seq:54},{type:'llm_delta',text:' live',seq:55},{type:'done',run:runState('completed',56),seq:56});progress.end();await loading;
+  assert.deepEqual(h.assistantTexts(),['Replaced tail! live']);assert.equal(h.run('lastEventSeq'),56);assert.equal(h.run('agentEl'),null);assert.equal(h.run('busy'),false);assert.deepEqual(h.errors,[]);
+});
+
+test('a broken historical entry reports the display issue and leaves navigation recoverable',async()=>{
+  const h=harness();let broken=true;
+  h.run("const originalSetAgent=setAgent;setAgent=(el,text)=>{if(text==='Broken')throw Error('Fixture render failure');return originalSetAgent(el,text);};");
+  h.route(async url=>json(url.startsWith('/api/sessions/')?{id:'recoverable',title:'Recoverable',events:broken?[{type:'user',text:'Still valid',seq:1},{type:'llm_delta',text:'Broken',seq:2},{type:'status',text:'Checkpoint',seq:3},{type:'llm_replace',text:'Kept answer',seq:4},{type:'done',seq:5}]:[{type:'user',text:'Reopened',seq:1},{type:'llm_delta',text:'Works',seq:2},{type:'done',seq:3}]}:[]));
+  await h.run("loadSession('recoverable')");
+  assert.deepEqual(h.assistantTexts(),['Kept answer']);assert.equal(h.$('#msgs').classList.contains('replay'),false);assert.equal(h.run('sessionAction'),false);
+  assert(h.$('#msgs').textContent.includes('部分历史内容未能显示'));assert.equal(h.errors.length,1);
+  broken=false;await h.run("loadSession('recoverable')");assert.deepEqual(h.assistantTexts(),['Works']);assert.equal(h.$('#msgs').classList.contains('replay'),false);
 });
 
 test('complete application boot restores the selected conversation from localStorage',async()=>{
@@ -199,12 +255,15 @@ test('failed reconnection exposes retry and never requests cancellation',async()
   assert.equal(h.$('#runBar').hidden,true);
 });
 
-test('there is one composer control and ordinary terminal states never leave a status strip',()=>{
+test('one composer control and per-turn divider preserve final elapsed status without a duplicate footer',()=>{
   assert(!html.includes('id="btnStop"'),'The independent stop button must be removed');
-  const h=harness();h.run("curSession='controls'");
+  const h=harness();h.run("curSession='controls';addUser('Calculate this structure')");
   for(const status of ['completed','failed','cancelled','interrupted']){
-    h.context.finished=runState(status,9);h.run('updateRun(finished);busy=false;syncInteractionState()');
+    h.context.finished={...runState(status,9),started_at:1000,ended_at:66000,elapsed_ms:65000};h.run('updateRun(finished);busy=false;syncInteractionState()');
     assert.equal(h.$('#runBar').hidden,true,status);assert.equal(h.$('#btnSend').dataset.action,'send',status);
+    const divider=h.$('#msgs').querySelector('.conversation-divider');
+    assert.equal(divider.dataset.status,status);assert.match(divider.textContent,/1:05$/);assert.match(divider.title,/结束于/);
+    assert.equal(h.$('#runText').textContent,'');assert.equal(h.$('#msgs').querySelectorAll('.conversation-divider').length,1);
     assert.equal(h.$('#btnSend').disabled,false,status);
   }
   for(const lock of ['uploading','sessionAction']){
@@ -278,7 +337,7 @@ test('stopping a disconnected run reconnects to cleanup events without starting 
   h.run("curSession='disconnected';busy=true;streamActive=false;updateRun({id:'test-run',status:'running',seq:1});syncInteractionState()");
   h.$('#btnReconnect').hidden=false;h.$('#runBar').hidden=false;
   const pending=h.run('cancelCurrentRun()');
-  await settleUntil(()=>h.requests.some(item=>item.url.includes('/events?'))&&h.$('#runBar').hidden,'Disconnected cancellation reconnects to its existing event stream');
+  await settleUntil(()=>h.requests.some(item=>item.url.includes('/events?'))&&h.$('#btnReconnect').hidden,'Disconnected cancellation reconnects to its existing event stream');
   assert.equal(h.$('#btnSend').disabled,true);assert.equal(h.$('#runBar').hidden,true);
   progress.push({type:'run_status',seq:3,run:runState('cancelled',3)},{type:'done',seq:4,run:runState('cancelled',4)});
   progress.end();await pending;

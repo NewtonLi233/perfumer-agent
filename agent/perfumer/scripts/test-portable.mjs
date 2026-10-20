@@ -99,6 +99,84 @@ try {
     assert.equal(fs.existsSync(path.join(destination.sessionsRoot, first.id + '.json')), true);
     assert.equal(fs.existsSync(path.join(destination.sessionsRoot, second.id + '.json')), true);
   });
+  test('generated result ZIP links rebase across messages, events and serialized tool data without changing user inputs', () => {
+    const zip='/api/sessions/original_session/results.zip';
+    const generated=[zip,zip+'?scope=all',zip+'?scope=latest','http://127.0.0.1:8261'+zip,
+      'http://localhost:5000'+zip+'?scope=latest','https://old-computer:8261'+zip+'?scope=all'];
+    const preserved=[zip+'?scope=latest&file=private',zip+'?scope=all&scope=latest',zip+'?scope=%6catest',zip+'#section',zip+'?',zip+'#',
+      zip+'.exe',zip+'/extra',zip.replace('original_session','original_session_backup'),zip.replace('original_session','other_session'),
+      'https://example.test/other'+zip,'https://example.test/?return='+zip,'https://user:password@old-computer'+zip,'//old-computer'+zip];
+    const text=generated.map((url,index)=>`[ZIP ${index}](${url})`).join('\n')+'\n'+preserved.map(url=>`[Keep](${url})`).join('\n');
+    const bytes=altered(copy=>{
+      copy.session.title=zip;copy.session.memory.notes=zip;
+      copy.session.messages=[{role:'user',content:[{type:'text',text:zip}]},{role:'assistant',content:[{type:'text',text},
+        {type:'toolCall',name:'read',arguments:{url:zip}}]},{role:'toolResult',content:[{type:'text',text:JSON.stringify({url:generated[4],filename:zip})}]}];
+      copy.session.events=[{type:'user',text:zip,attachments:[zip]},{type:'upload',original_name:zip,filename:zip},
+        {type:'assistant',text},{type:'tool_result',result:{url:generated[0],nested:{url:generated[5]},filename:zip}}];
+    });
+    const result=importSessionBundle(bytes,destination),restored=JSON.parse(fs.readFileSync(path.join(destination.sessionsRoot,result.id+'.json'))),next=zip.replace('original_session',result.id);
+    const expected=generated.map((url,index)=>`[ZIP ${index}](${next+(url.includes('?')?'?'+url.split('?')[1]:'')})`).join('\n')+'\n'+preserved.map(url=>`[Keep](${url})`).join('\n');
+    assert.equal(restored.messages[1].content[0].text,expected);assert.equal(restored.events[2].text,expected);
+    assert.equal(JSON.parse(restored.messages[2].content[0].text).url,next+'?scope=latest');
+    assert.equal(restored.events[3].result.url,next);assert.equal(restored.events[3].result.nested.url,next+'?scope=all');
+    assert.equal(restored.messages[0].content[0].text,zip);assert.equal(restored.messages[1].content[1].arguments.url,zip);
+    assert.equal(restored.events[0].text,zip);assert.deepEqual(restored.events[0].attachments,[zip]);
+    assert.equal(restored.events[1].original_name,zip);assert.equal(restored.events[1].filename,zip);
+    assert.equal(JSON.parse(restored.messages[2].content[0].text).filename,zip);assert.equal(restored.events[3].result.filename,zip);
+    assert.equal(restored.title,zip);assert.equal(restored.memory.notes,zip);
+  });
+  test('serialized UI replay events and cleaned replacement replies rebase generated ZIP links', () => {
+    // Production export shape: llm_delta contains the appended download block;
+    // llm_replace contains a cleaned local-model reply. Neither is "assistant".
+    const fixture=JSON.parse('[{"timestamp":1792214657473,"type":"llm_delta","text":"Recorded results.","seq":15,"run_id":"fixture-run"},{"timestamp":1792214657474,"type":"llm_delta","text":"\\n\\n[Download all conversation results (ZIP)](/api/sessions/original_session/results.zip)","seq":16,"run_id":"fixture-run"},{"type":"run_status","run":{"status":"completed"},"seq":17,"run_id":"fixture-run"},{"type":"done","status":"completed","seq":18,"run_id":"fixture-run"}]');
+    fixture.push({type:'user',text:'/api/sessions/original_session/results.zip'},
+      {type:'llm_delta',text:'Uncleaned reply'},
+      {type:'llm_replace',text:'[Latest](http://localhost:8261/api/sessions/original_session/results.zip?scope=latest)'},
+      {type:'llm_delta',text:' Complete.'},{type:'done'});
+    const result=importSessionBundle(altered(copy=>{copy.session.events=fixture;}),destination);
+    const restored=JSON.parse(fs.readFileSync(path.join(destination.sessionsRoot,result.id+'.json')));
+    assert.equal(restored.events.length,fixture.length);
+    assert.equal(restored.events[0].text+restored.events[1].text,fixture[0].text+fixture[1].text.replace('original_session',result.id));
+    assert.equal(restored.events[6].text+restored.events[7].text,`[Latest](/api/sessions/${result.id}/results.zip?scope=latest) Complete.`);
+    assert.deepEqual(restored.events[4],fixture[4]);
+    for(let i=0;i<fixture.length;i++){
+      const {text:oldText,...before}=fixture[i],{text:newText,...after}=restored.events[i];assert.deepEqual(after,before);
+    }
+  });
+  test('streamed URLs rebase at every split position and validate the whole query across chunks', () => {
+    const zip='/api/sessions/original_session/results.zip',events=[],groups=[];
+    for(const url of [zip,zip+'?scope=latest','http://127.0.0.1:8261'+zip+'?scope=all',
+      zip+'?scope=all&private=1',zip+'#fragment',zip+'.exe','https://example.test/?return='+zip]){
+      const valid=[zip,zip+'?scope=latest','http://127.0.0.1:8261'+zip+'?scope=all'].includes(url),text='[ZIP]('+url+')';
+      for(let split=1;split<text.length;split++){
+        const first=events.length;
+        events.push({type:'llm_delta',text:text.slice(0,split),seq:first+1},
+          {type:'context',input_tokens_estimate:42,seq:first+2},
+          {type:'llm_delta',text:text.slice(split),seq:first+3},{type:'done',seq:first+4});
+        groups.push({first,text,valid});
+      }
+    }
+    const result=importSessionBundle(altered(copy=>{copy.session.events=events;}),destination);
+    const restored=JSON.parse(fs.readFileSync(path.join(destination.sessionsRoot,result.id+'.json')));
+    assert.equal(restored.events.length,events.length);
+    for(const {first,text,valid} of groups){
+      const expected=valid?text.replace('http://127.0.0.1:8261','').replace('original_session',result.id):text;
+      assert.equal(restored.events[first].text+restored.events[first+2].text,expected);
+      assert.deepEqual(restored.events[first+1],events[first+1]);assert.deepEqual(restored.events[first+3],events[first+3]);
+      assert.equal(restored.events[first].seq,events[first].seq);assert.equal(restored.events[first+2].seq,events[first+2].seq);
+    }
+  });
+  test('stream migration never joins separate users, tools, replacements or runs', () => {
+    const start='[ZIP](/api/sessions/original_',end='session/results.zip)',events=[];
+    for(const type of ['user','tool_call','tool_result','done','error','upload','llm_replace']){
+      events.push({type:'llm_delta',text:start},{type,text:'Boundary text',arguments:{url:start},original_name:end},
+        {type:'llm_delta',text:end},{type:'done'});
+    }
+    events.push({type:'llm_delta',text:start,run_id:'one'},{type:'llm_delta',text:end,run_id:'two'});
+    const result=importSessionBundle(altered(copy=>{copy.session.events=events;}),destination);
+    const restored=JSON.parse(fs.readFileSync(path.join(destination.sessionsRoot,result.id+'.json')));
+    assert.deepEqual(restored.events,events);
+  });
   test('Windows source paths rebase after cross-platform relocation', () => {
     const oldRoot = 'D:\\Old machine\\workspaces\\original_session';
     const bytes = altered(copy => {

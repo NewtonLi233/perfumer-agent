@@ -34,7 +34,7 @@ function harness({language='en'}={}){
         if(!queries.has(selector))queries.set(selector,node());return queries.get(selector);},
       querySelectorAll(selector){return this===$('#sessionMenu')&&selector==='button:not(:disabled)'?
         [$('#sessionMenuArchive'),$('#sessionMenuDelete')].filter(button=>!button.disabled):[];},
-      appendChild(child){this.children.push(child);return child;},
+      appendChild(child){this.children.push(child);return child;},append(...children){this.children.push(...children);},
       replaceChildren(...children){this.children=children;text='';markup='';},add(option){this.options.push(option);},remove(){this.isConnected=false;},
     };
     Object.defineProperties(item,{
@@ -57,9 +57,10 @@ function harness({language='en'}={}){
     localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},
     ResizeObserver:class{observe(){}},Option:class{constructor(text,value){this.text=text;this.value=String(value);this.dataset={};}},
     marked:{setOptions(){},parse:value=>value},DOMPurify:{sanitize:value=>value},TextDecoder,TextEncoder,
-    setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},
+    setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},setInterval(){return 1;},clearInterval(){},URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},
     fetch:async(url,options)=>{requests.push({url,options});return route(url,options);},
   });
+  vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;
   vm.runInContext(app.slice(0,boot),context);vm.runInContext(`uiLanguage=${JSON.stringify(language)}`,context);
   modules.forEach(code=>vm.runInContext(code,context));
   return {$,context,document,window,requests,storage,rows,route:handler=>{route=handler;},run:code=>vm.runInContext(code,context),

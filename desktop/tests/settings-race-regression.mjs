@@ -1,0 +1,49 @@
+// Read-only source execution. No HTTP server, native bridge, profile or API access.
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const root=path.resolve(import.meta.dirname,'../../..');
+const results=[],findings=[];
+function harness(source){
+  const nodes=new Map(),queue=[],timers=new Map();let clock=0;
+  function node(id){if(!nodes.has(id))nodes.set(id,{id,value:'',checked:false,disabled:false,inert:false,hidden:false,textContent:'',style:{display:'none'},handlers:{},classList:{set:new Set(),contains(x){return this.set.has(x)},toggle(x,on){if(on===undefined)on=!this.set.has(x);on?this.set.add(x):this.set.delete(x)}},setAttribute(){},addEventListener(event,fn){(this.handlers[event]??=[]).push(fn)},async emit(event){const a=this['on'+event]?.({currentTarget:this});await Promise.all((this.handlers[event]||[]).map(f=>f({currentTarget:this})));return a},click(){return this.emit('click')}});return nodes.get(id)}
+  const sandbox={console,AbortController,Number,String,Error,JSON,Math,document:{activeElement:null,getElementById:node},window:{},ui:(zh,en)=>sandbox.uiLanguage==='zh'?zh:en,uiLanguage:'en',currentConfig:{context_length:131072,ui_language:'en'},lastContext:null,selectSaved:(id,v)=>node(id.slice(1)).value=v,updateContext(){},refreshUILanguage(){},refreshRuntime:async()=>{},uiError:(z,e,error)=>e+': '+error.message,$:id=>node(id.slice(1)),setTimeout(fn,ms){timers.set(++clock,{fn,ms});return clock},clearTimeout(id){timers.delete(id)},fetch:(url,options={})=>new Promise((resolve,reject)=>queue.push({url,options,resolve:(data,ok=true)=>resolve({ok,status:ok?200:500,json:async()=>data}),reject}))};
+  vm.createContext(sandbox);
+  const html=fs.readFileSync(path.join(source,'agent/perfumer/web/index.html'),'utf8');
+  const block=html.slice(html.indexOf('let configLoadRevision='),html.indexOf('/* ---------- boot:'));
+  vm.runInContext(block+'\nglobalThis.openAudit=openSettings;',sandbox);
+  vm.runInContext(fs.readFileSync(path.join(source,'agent/perfumer/web/llm-connection.js'),'utf8'),sandbox);
+  return {s:sandbox,node,queue,flush:async()=>{for(let i=0;i<8;i++)await Promise.resolve()},runMetadata:()=>{for(const [id,t]of timers)if(t.ms===650){timers.delete(id);void t.fn()}}};
+}
+const config=(model='original',extra={})=>({builtin:false,builtin_supported:false,provider:'custom',base_url:'http://fixture.invalid/v1',model,context_mode:'auto',context_length:131072,max_output_tokens:2048,ai_steps:100,ui_language:'en',providers:[{id:'openai',base_url:'https://openai.invalid/v1',model:'gpt-fixture',max_tokens_field:'max_completion_tokens'},{id:'anthropic',base_url:'https://anthropic.invalid',model:'claude-fixture'}],...extra});
+for(const name of [path.basename(path.resolve(import.meta.dirname,'../..'))]){
+  const h=harness(path.join(root,name)),{s,node,queue,flush}=h;const checks=[];
+  let open=s.openAudit();assert.equal(node('settingsBody').disabled,true);assert.equal(node('settingsBody').inert,true);assert.equal(node('cfSave').disabled,true);assert.equal(node('cfCancel').disabled,false);checks.push('load disables fieldset/inert and Save; Cancel remains enabled');
+  await node('cfCancel').click();queue.shift().resolve(config('stale'));await open;assert.equal(node('modal').style.display,'none');assert.notEqual(node('cf_model').value,'stale');checks.push('cancel rejects a late GET');
+  const first=s.openAudit();const old=queue.shift();await node('cfCancel').click();const second=s.openAudit();const fresh=queue.shift();fresh.resolve(config('new'));await second;old.resolve(config('old'));await first;assert.equal(node('cf_model').value,'new');checks.push('cancel/reopen rejects old GET after new GET');
+  node('cf_provider').value='openai';await node('cf_provider').emit('change');assert.equal(node('cf_model').value,'gpt-fixture');assert.equal(node('cf_context').value,131072);assert.equal(node('cf_key').value,'');checks.push('preset changes model/endpoint and clears key; unknown Auto returns 131072');
+  h.runMetadata();const oldMeta=queue.shift();assert.equal(oldMeta.url,'/api/connection/context');node('cf_provider').value='anthropic';await node('cf_provider').emit('change');h.runMetadata();const newMeta=queue.shift();newMeta.resolve({context:{effective_context_length:200000,model_context_limit:200000}});await flush();oldMeta.resolve({context:{effective_context_length:999999,model_context_limit:999999}});await flush();assert.equal(node('cf_context').value,200000);assert.equal(node('cf_model').value,'claude-fixture');checks.push('late metadata cannot overwrite newer preset capacity/model even if abort is ignored');
+  node('cf_context').value=65536;await node('cf_context').emit('input');assert.equal(node('cf_context_mode').value,'manual');checks.push('manual context remains manual');
+  const test=node('cfTest').click();await flush();const pendingTest=queue.shift();assert.equal(pendingTest.url,'/api/connection/test');node('cf_model').value='edited';await node('cf_model').emit('input');pendingTest.resolve({latency_ms:1,context:{effective_context_length:999999}});await test;assert.equal(node('cf_context').value,65536);assert.equal(node('cf_test_status').textContent,'');checks.push('late Test result cannot update an edited form');
+  node('cf_ui_language').value='zh';await node('cf_ui_language').emit('change');await node('cfCancel').click();assert.equal(s.uiLanguage,'en');checks.push('language preview Cancel restores saved language');
+  open=s.openAudit();queue.shift().resolve(config('save-model'));await open;node('cf_model').value='saved-model';const save=node('cfSave').click();await flush();const post=queue.shift();assert.equal(post.options.method,'POST');assert.equal(JSON.parse(post.options.body).model,'saved-model');assert.equal(node('cfCancel').disabled,true);assert.equal(node('cfClose').disabled,true);assert.equal(node('settingsBody').disabled,true);await node('cfCancel').click();assert.equal(node('modal').style.display,'flex');post.resolve({});await flush();queue.shift().resolve(config('saved-model'));await save;assert.equal(node('modal').style.display,'none');assert.equal(s.currentConfig.model,'saved-model');checks.push('Save posts latest selection, locks dismiss until reload and then closes');
+  open=s.openAudit();queue.shift().resolve(config());await open;const failed=node('cfSave').click();await flush();queue.shift().resolve({error:'fixture failure'},false);await failed;assert.equal(node('modal').style.display,'flex');assert.equal(node('cfSave').disabled,false);assert.match(node('cf_error').textContent,/fixture failure/);checks.push('failed Save stays open with error and allows retry');
+  results.push({source:name,checks,passed:checks.length});
+  const eventHandlers={};s.window.addEventListener=(event,fn)=>eventHandlers[event]=fn;
+  const ui=fs.readFileSync(path.join(root,name,'agent/perfumer/web/workspace-ui.js'),'utf8');
+  vm.runInContext(ui.slice(ui.indexOf("window.addEventListener('perfumer:language-sync'"),ui.indexOf('  const desktop=window.perfumerDesktop;')),s);
+  open=s.openAudit();const pendingLanguageLoad=queue.shift();eventHandlers['perfumer:language-sync']({detail:{language:'zh'}});assert.equal(s.uiLanguage,'zh');assert.equal(s.currentConfig.ui_language,'zh');pendingLanguageLoad.resolve(config('original',{ui_language:'en'}));await open;assert.equal(s.uiLanguage,'zh');assert.equal(s.currentConfig.ui_language,'zh');assert.equal(node('cf_ui_language').value,'zh');assert.equal(node('settingsBody').disabled,false);assert.equal(node('cfSave').disabled,false);const quickSave=node('cfSave').click();await flush();const quickPost=queue.shift();assert.equal(JSON.parse(quickPost.options.body).ui_language,'zh');quickPost.resolve({});await flush();queue.shift().resolve(config('saved',{ui_language:'zh'}));await quickSave;
+  checks.push('UI-01: delayed GET preserves native language; loading completes; immediate Save persists newer language');
+  const configSource=fs.readFileSync(path.join(root,name,'agent/perfumer/src/config.mjs'),'utf8');
+  let saved={};const raw={fs:{readFileSync:()=>JSON.stringify(saved)},CONFIG_PATH:'MOCK-ONLY',DEFAULT_CONFIG:{context_length:131072,context_mode:'auto',builtin:false},DEFAULT_CONTEXT_LENGTH:131072,process:{env:{PERFUMER_DESKTOP:'1'}}};vm.createContext(raw);
+  vm.runInContext(configSource.slice(configSource.indexOf('export function loadConfigRaw()'),configSource.indexOf('export function saveConfig(')).replace('export function','function')+'\nglobalThis.readRaw=loadConfigRaw;',raw);
+  saved={};assert.equal(raw.readRaw().context_length,131072);assert.equal(raw.readRaw().context_mode,'auto');
+  saved={context_length:16384,builtin:false,model:'REPLACE_WITH_YOUR_INSTALLED_TOOL_CALLING_MODEL',base_url:'http://127.0.0.1:11434/v1'};assert.equal(raw.readRaw().context_length,131072);assert.equal(raw.readRaw().context_mode,'auto');
+  saved={context_length:16384,builtin:false,model:'existing-model',base_url:'http://fixture.invalid/v1'};assert.equal(raw.readRaw().context_length,16384);assert.equal(raw.readRaw().context_mode,'manual');
+  saved={context_length:65536,context_mode:'manual',builtin:false};assert.equal(raw.readRaw().context_length,65536);assert.equal(raw.readRaw().context_mode,'manual');
+  checks.push('backend new/untouched 16K placeholder => 128K Auto; configured 16K and explicit manual 64K preserved');results.at(-1).passed=checks.length;
+}
+const output={success:true,mode:'Node VM executes repair Settings and connection source with DOM and fetch mocks; ignores abort deliberately to test revision guards',networkCalls:0,results,findings};
+fs.mkdirSync(path.join(root,'Perfumer 1.4.0 Validation/ui'),{recursive:true});
+fs.writeFileSync(path.join(root,'Perfumer 1.4.0 Validation/ui/settings-regression.json'),JSON.stringify(output,null,2));console.log(JSON.stringify(output,null,2));

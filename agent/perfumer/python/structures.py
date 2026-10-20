@@ -34,6 +34,8 @@ def load_structure(spec, workspace=None):
     return data
 
 def to_atoms(data):
+    if not isinstance(data.get('sites'), list) or not 1 <= len(data['sites']) <= 4096:
+        raise ValueError('RESOURCE_BUDGET: structure must contain 1..4096 ordered atomic sites.')
     cell = np.asarray(data['lattice'], float)
     frac = np.asarray([s['frac'] for s in data['sites']], float)
     if cell.shape != (3, 3) or abs(np.linalg.det(cell)) < 1e-6 or not np.isfinite(cell).all():
@@ -69,7 +71,10 @@ def components(atoms, scale=1.15):
     """Bond graph components plus rank of their periodic translation cycles."""
     a = atoms.copy()
     a.pbc = True  # distinguish isolated layers from bonds across cell boundaries
-    ii, jj, shifts = neighbor_list('ijS', a, natural_cutoffs(a, mult=scale))
+    from resource_budget import count_neighbors
+    cutoffs = natural_cutoffs(a, mult=scale)
+    count_neighbors(a.cell.array, a.get_scaled_positions(), cutoff=2*max(cutoffs), max_edges=100000)
+    ii, jj, shifts = neighbor_list('ijS', a, cutoffs, max_nbins=100000)
     graph = [[] for _ in a]
     for i, j, shift in zip(ii, jj, shifts):
         graph[int(i)].append((int(j), shift))

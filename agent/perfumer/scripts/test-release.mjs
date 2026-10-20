@@ -6,6 +6,14 @@ import os from 'node:os';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tests=[
   "test-band-display.mjs",
+  "test-band-analysis.mjs",
+  "test-band-memory.mjs",
+  "test-material-identity.mjs",
+  "test-result-lifecycle.mjs",
+  "test-result-panes.mjs",
+  "test-history-replay.mjs",
+  "test-ui-selection-state.mjs",
+  "test-symmetry-label-layout.mjs",
   "test-context.mjs",
   "test-memory.mjs",
   "test-memory-context.mjs",
@@ -14,10 +22,14 @@ const tests=[
   "test-delete-sessions.mjs",
   "test-ui-delete.mjs",
   "test-ui-presentation.mjs",
+  "test-ui-state.mjs",
+  "test-backend-repair-20261019.mjs",
   "test-motion-summary.mjs",
   "test-presentation-settings.mjs",
   "test-model-runtime.mjs",
   "test-runs.mjs",
+  "test-run-budget.mjs",
+  "test-run-budget-http.mjs",
   "test-recovery.mjs",
   "test-storage.mjs",
   "test-session-isolation.mjs",
@@ -27,6 +39,11 @@ const tests=[
   "test-ui-motion.mjs",
   "test-ui-usability.mjs",
   "test-agent-transport-guard.mjs",
+  "test-llm-providers.mjs",
+  "test-llm-connection-http.mjs",
+  "test-llm-context.mjs",
+  "test-ui-llm-context.mjs",
+  "test-ui-settings-loading.mjs",
   "test-chat-attachments.mjs",
   "test-context-settings.mjs",
   "test-error-diagnostics.mjs",
@@ -38,7 +55,12 @@ const tests=[
   "test-selected-language.mjs",
   "test-short-titles.mjs",
   "test-structure-viewer.mjs",
-  "test-web-tools.mjs"
+  "test-web-tools.mjs",
+  "test-google-search.mjs",
+  "test-materials-project.mjs",
+  "test-defensive-boundaries.mjs",
+  "test-owned-process.mjs",
+  "test-runner-cancellation.mjs"
 ];
 const dataRoot=fs.mkdtempSync(path.join(os.tmpdir(),'perfumer-release-tests-'));
 const failures=[];

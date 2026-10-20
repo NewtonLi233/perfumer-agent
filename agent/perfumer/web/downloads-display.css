@@ -1,8 +1,8 @@
 .downloads-bundle{margin:18px 0 4px}
-.md a.download-bundle-link{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:10px;padding:10px 14px;background:#fafafa;color:var(--ink);font-size:14px;font-weight:550;text-decoration:none}
+.md a.download-bundle-link{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:10px;padding:10px 14px;background:#fafafa;color:var(--ink);font-size:15px;font-weight:550;text-decoration:none}
 .md a.download-bundle-link::before{content:'↓';font-size:17px;font-weight:500}
 .md a.download-bundle-link:hover{background:#f0f0f0;border-color:#bdbdbd}
-.download-files{margin:10px 0 0;color:var(--ink2);font-size:13px}
+.download-files{margin:10px 0 0;color:var(--ink2);font-size:14px}
 .download-files>summary{cursor:pointer;padding:5px 0;color:var(--dim);user-select:none}
 .download-files>summary:hover{color:var(--ink)}
-.download-files ul{font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+.download-files ul{font-size:14px;line-height:1.8;overflow-wrap:anywhere}

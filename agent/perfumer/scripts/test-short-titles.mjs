@@ -93,7 +93,7 @@ try {
   const custom = await api('/api/sessions', {title: prompt}, 201);
   assert.equal(custom.title, prompt);
   assert.equal((await api('/api/sessions', {}, 201)).title, 'New conversation');
-  const out = path.join(app, 'validation/short-titles'); fs.mkdirSync(out, {recursive: true});
+  const out = path.join(process.env.PERFUMER_REPAIR_TEST_ROOT||path.join(os.tmpdir(),'perfumer-validation'), 'short-titles'); fs.mkdirSync(out, {recursive: true});
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify({passed: true, no_LLM_requests: true,
     examples: examples.map(([message, language, expected]) => ({message, language, title: expected})),
     preserved_custom_titles: true, preserved_user_messages: true,

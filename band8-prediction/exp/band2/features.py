@@ -102,44 +102,8 @@ def periodic_graph(lattice: np.ndarray, frac: np.ndarray, cutoff: float = 6.0,
     neighbour list on one axis. `max_neigh` caps the degree by distance, so nothing
     downstream may assume a fixed neighbour count.
     """
-    lattice = np.asarray(lattice, np.float64)
-    frac = np.asarray(frac, np.float64) % 1.0
-    cart = frac @ lattice
-    nat = len(cart)
-
-    inv = np.linalg.inv(lattice)                              # columns are reciprocal vecs
-    reach = np.ceil(cutoff * np.linalg.norm(inv, axis=0)).astype(int)
-    rng = [np.arange(-r, r + 1) for r in np.maximum(reach, 1)]
-    T = np.stack(np.meshgrid(*rng, indexing="ij"), -1).reshape(-1, 3).astype(np.float64)
-    offsets = T @ lattice                                     # (n_img, 3)
-
-    # d[i, j, m] = cart[j] + offsets[m] - cart[i]
-    d = cart[None, :, None, :] + offsets[None, None, :, :] - cart[:, None, None, :]
-    r = np.linalg.norm(d, axis=-1)                            # (nat, nat, n_img)
-    r[r < 1e-8] = np.inf                                      # drop each atom's own image
-
-    src, dst, shift, vec = [], [], [], []
-    n_img = len(offsets)
-    for i in range(nat):
-        flat = r[i].reshape(-1)
-        keep = np.where(flat < cutoff)[0]
-        if len(keep) > max_neigh:
-            keep = keep[np.argsort(flat[keep], kind="stable")[:max_neigh]]
-        if len(keep) == 0:
-            continue
-        j, m = keep // n_img, keep % n_img
-        src.append(np.full(len(keep), i, np.int64))
-        dst.append(j.astype(np.int64))
-        shift.append(T[m])
-        vec.append(d[i].reshape(-1, 3)[keep])
-
-    if not src:
-        # Every atom isolated beyond the cutoff. Keep a legal empty-ish graph rather than
-        # crash; the encoder falls back to node features alone for such a material.
-        return (np.zeros(0, np.int64), np.zeros(0, np.int64),
-                np.zeros((0, 3), np.float64), np.zeros((0, 3), np.float64))
-    return (np.concatenate(src), np.concatenate(dst),
-            np.concatenate(shift), np.concatenate(vec))
+    from bounded_geometry import periodic_graph as bounded_graph
+    return bounded_graph(lattice, frac, cutoff, max_neigh)
 
 
 def atom_features(species: list[str], settings: dict) -> tuple[np.ndarray, np.ndarray]:

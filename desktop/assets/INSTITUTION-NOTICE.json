@@ -1,0 +1,24 @@
+{
+  "assets": [
+    {
+      "file": "iae-icon.png",
+      "institution": "Institute of Advanced Energy, Kyoto University",
+      "source_page": "https://www.iae.kyoto-u.ac.jp/en",
+      "source_image": "https://www.iae.kyoto-u.ac.jp/wp-content/uploads/2025/11/cropped-iae_logo2019CS6-02-192x192.png",
+      "retrieved": "2026-10-16",
+      "sha256": "0ec533099f71d56b8b76b0e1190f0bdd768371ee1293cdf6b158fef741ad63f3"
+    },
+    {
+      "file": "scu-logo.png",
+      "institution": "Sichuan University",
+      "displayed_unit": "College of Computer Science",
+      "source_page": "https://www.scu.edu.cn/?v=1.0.24",
+      "source_image": "https://www.scu.edu.cn/images/logo.png",
+      "retrieved": "2026-10-16",
+      "sha256": "76b6a006cfad46f346fccf30436045801b6054f71575cfe288242a764ae6c6e9"
+    }
+  ],
+  "use": "User-requested institutional identifiers in the About page. Original files are unchanged; CSS renders the transparent white Sichuan University logotype in black. Its university logo is paired with the college name, not presented as a separate college emblem.",
+  "rights": "Institutional names and marks belong to their respective owners. This repository grants no license to their marks or claim of institutional endorsement.",
+  "ai_generated": false
+}

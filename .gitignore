@@ -37,3 +37,6 @@ deployment.local.json
 *.sqlite3
 *.db
 *.jsonl
+desktop/dist/
+desktop/stage/
+desktop/test-results/

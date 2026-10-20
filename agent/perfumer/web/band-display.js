@@ -141,5 +141,65 @@
     return base;
   }
 
-  root.PerfumerBandDisplay = Object.freeze({compute});
+  // Only the annotations are packed. Sample coordinates, segment breaks and
+  // energies retain their exact values, including discontinuous shared ends.
+  function layoutLabels(res, {width, left=72, right=28, measure, gap=9, lineHeight=24}={}) {
+    if (!(width>0) || typeof measure!=='function') return {labels:[],rows:0,height:0};
+    const x=Array.isArray(res?.kpath_x)?res.kpath_x:[], maximum=Math.max(0,...x.filter(Number.isFinite))||1;
+    const points=[];
+    for(const [name,indices] of Object.entries(res?.highsym_labels||{}))
+      for(const index of Array.isArray(indices)?indices:[])if(Number.isInteger(index)&&Number.isFinite(x[index]))
+        points.push({x:x[index],index,name:name==='Gamma'||name==='G'?'Γ':String(name)});
+    points.sort((a,b)=>a.x-b.x||a.index-b.index);
+    const groups=[];
+    for(const point of points){
+      let group=groups.at(-1);
+      if(!group||group.x!==point.x){group={x:point.x,names:[]};groups.push(group);}
+      if(!group.names.includes(point.name))group.names.push(point.name);
+    }
+    const occupied=[],labels=[],available=Math.max(1,width-12),maximumLabelWidth=Math.min(160,available);
+    for(const group of groups){
+      const text=group.names.join(' | '),lines=[];let line='';
+      for(const character of Array.from(text)){
+        if(line&&measure(line+character)>maximumLabelWidth){lines.push(line);line='';}
+        line+=character;
+      }
+      if(line)lines.push(line);
+      const labelWidth=Math.min(available,Math.max(1,...lines.map(measure))),anchor=left+group.x/maximum*Math.max(0,width-left-right);
+      const start=Math.max(6,Math.min(width-6-labelWidth,anchor-labelWidth/2)),end=start+labelWidth;
+      let row=0;
+      while(lines.some((_,offset)=>(occupied[row+offset]||[]).some(item=>start<item.end+gap&&end+gap>item.start)))row++;
+      for(let offset=0;offset<lines.length;offset++)(occupied[row+offset]||=[]).push({start,end});
+      labels.push({text,lines,x:group.x,anchor,left:start,width:labelWidth,top:row*lineHeight,height:lines.length*lineHeight,row});
+    }
+    return {labels,rows:occupied.length,height:occupied.length*lineHeight};
+  }
+
+  // Recalculate historical analyses from the same original columns as new runs.
+  // Rank inversions remain diagnostic; group extrema require no sorting.
+  function assess(res={}){
+    const valid=channels=>Array.isArray(channels)&&[1,2].includes(channels.length)
+      &&channels.every(rows=>validMatrix(rows)&&rows[0].length===12&&rows.length===channels[0].length);
+    const raw=valid(res.raw_eigenvalues_ev)?res.raw_eigenvalues_ev:null;
+    const channels=raw||res.eigenvalues_ev,convention=res.convention==='vbm'?'vb':res.convention;
+    function metrics(gap){return {nominalGap:gap,bandGap:gap>1e-6?gap:null,bandOverlap:gap< -1e-6?-gap:null,
+      classification:gap>1e-6?'predicted_positive_gap':gap< -1e-6?'predicted_band_overlap':'predicted_near_zero'};}
+    if(convention!==undefined&&!['vb','fermi'].includes(convention))return {status:'unavailable'};
+    if((res.smoothed===true&&!raw)||channels===undefined){
+      const saved=res.analysis||{},out={status:'saved',source:'saved_analysis',reference:'model_reference_zero'};
+      if(convention==='fermi'&&Number.isFinite(saved.n_channels_crossing_model_zero))out.crossings=saved.n_channels_crossing_model_zero;
+      else if(convention!=='fermi'&&Number.isFinite(saved.nominal_indirect_gap_ev))Object.assign(out,metrics(saved.nominal_indirect_gap_ev));
+      else if(convention!=='fermi'&&Number.isFinite(saved.band_gap_ev))out.bandGap=saved.band_gap_ev;
+      return out;
+    }
+    if(!valid(channels)||!['vb','fermi'].includes(convention))return {status:'unavailable'};
+    let violations=0,vbm=-Infinity,cbm=Infinity,crossings=0;
+    for(const rows of channels){
+      for(const row of rows){for(let band=0;band<11;band++)if(row[band]>row[band+1]+1e-6)violations++;for(let band=0;band<6;band++)vbm=Math.max(vbm,row[band]);for(let band=6;band<12;band++)cbm=Math.min(cbm,row[band]);}
+      for(let band=0;band<12;band++)if(rows.some(row=>row[band]<=0)&&rows.some(row=>row[band]>=0))crossings++;
+    }
+    return {status:'predicted',source:'raw_model_samples',violations,reference:'model_reference_zero',
+      ...(convention==='vb'?metrics(cbm-vbm):{crossings,classification:'reference_zero_crossings'})};
+  }
+  root.PerfumerBandDisplay = Object.freeze({compute,layoutLabels,assess});
 })(typeof window === 'undefined' ? globalThis : window);

@@ -1,0 +1,90 @@
+"""Band analysis and actual candidate scoring functions; predictor isolated by mock."""
+from copy import deepcopy
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'python'))
+from band_analysis import analyse_bands
+from material_candidates import generate_material_candidates
+
+
+def positive():
+    return np.asarray([[[-5, -4, -3, -2, 0, -1, 1, 3, 2, 4, 5, 6],
+                        [-4, -3, -2, -1, 0, -.5, 2, 4, 3, 5, 6, 7]]], dtype=float)
+
+
+class BandAnalysis(unittest.TestCase):
+    def test_rank_inversion_positive_gap_and_no_mutation(self):
+        pred = positive(); before = pred.copy(); analysis = analyse_bands(pred, 'vb')
+        self.assertEqual(analysis['rank_order']['adjacent_violation_count'], 4)
+        self.assertEqual(analysis['validity']['status'], 'predicted')
+        self.assertEqual(analysis['band_gap_ev'], 1)
+        self.assertTrue(analysis['eligible_for_gap_target'])
+        self.assertFalse(analysis['rank_order']['affects_band_group_analysis'])
+        self.assertIsNone(analysis['is_metallic_by_prediction'])
+        np.testing.assert_array_equal(pred, before)
+
+    def test_overlap_uses_all_six_columns(self):
+        pred = positive(); pred[0, 1, 4] = 1.25
+        analysis = analyse_bands(pred, 'vb')
+        self.assertEqual(analysis['nominal_indirect_gap_ev'], -.25)
+        self.assertEqual(analysis['band_overlap_ev'], .25)
+        self.assertEqual(analysis['diagnostics']['fixed_columns_indirect_gap_ev'], 1.5)
+        self.assertIsNone(analysis['band_gap_ev'])
+        self.assertIsNone(analysis['is_metallic_by_prediction'])
+
+    def test_near_zero_keeps_signed_metric(self):
+        for gap in [-5e-7, 0, 5e-7]:
+            pred = positive(); pred[0, 0, 6] = gap
+            analysis = analyse_bands(pred, 'vb')
+            self.assertEqual(analysis['nominal_indirect_gap_ev'], gap)
+            self.assertEqual(analysis['classification'], 'predicted_near_zero')
+            self.assertIsNone(analysis['band_gap_ev'])
+
+    def test_cross_spin_and_fermi_semantics(self):
+        pred = np.concatenate([positive(), positive() + 2])
+        analysis = analyse_bands(pred, 'vb')
+        self.assertEqual(analysis['nominal_indirect_gap_ev'], -1)
+        self.assertEqual([spin['band_gap_ev'] for spin in analysis['spin_channels']], [1, 1])
+        fermi = analyse_bands(pred, 'fermi')
+        self.assertNotIn('nominal_indirect_gap_ev', fermi)
+        self.assertIsNone(fermi['band_gap_ev'])
+        self.assertIsNone(fermi['is_metallic_by_prediction'])
+
+    def test_candidate_ranking_accepts_inverted_positive_gap(self):
+        good = positive(); overlap = good.copy(); overlap[0, 1, 4] = 1.25
+        arrays = [overlap, good, good.copy()]; arrays[2][:, :, 6:] += .4
+        original = [value.copy() for value in arrays]
+        calls = []
+        def predict(*args, **kwargs):
+            index = len(calls) % 3; calls.append(index)
+            return dict(analysis=analyse_bands(arrays[index], 'vb'), model_provenance={})
+        fake = SimpleNamespace(auto_kpath_labelled=lambda *args: (np.zeros((10, 3)), {}, None, None), predict_bands=predict)
+        structure = dict(lattice=(np.eye(3) * 5.4).tolist(), pbc=[True, True, True],
+                         sites=[dict(element='Si', frac=[0, 0, 0]), dict(element='Si', frac=[.25, .25, .25])])
+        before = deepcopy(structure)
+        with tempfile.TemporaryDirectory(prefix='perfumer-band-analysis-') as workspace, patch.dict(sys.modules, band_infer=fake):
+            result = generate_material_candidates(structure, workspace, dict(max_candidates=3, n_kpoints=10,
+                isotropic_strains=[0, .01, .02], target_band_gap_ev=1.))
+            self.assertEqual([item['candidate_id'] for item in result['screening']], ['candidate-02', 'candidate-03', 'candidate-01'])
+            self.assertEqual(result['screening'][0]['target_gap_error_ev'], 0)
+            self.assertTrue(result['screening'][0]['target_eligible'])
+            self.assertFalse(result['screening'][2]['target_eligible'])
+            metallic = generate_material_candidates(structure, workspace, dict(max_candidates=3, n_kpoints=10,
+                isotropic_strains=[0, .01, .02], target_metallic=True))
+            self.assertTrue(all(not item['target_eligible'] and item['target_metallicity_match'] is None for item in metallic['screening']))
+        self.assertEqual(structure, before)
+        for value, saved in zip(arrays, original): np.testing.assert_array_equal(value, saved)
+
+    def test_invalid_arrays_still_fail(self):
+        for pred in [np.zeros((1, 0, 12)), np.zeros((3, 4, 12)), np.zeros((1, 3, 11)), np.full((1, 1, 12), np.nan)]:
+            with self.assertRaises(ValueError): analyse_bands(pred, 'vb')
+
+
+if __name__ == '__main__': unittest.main()

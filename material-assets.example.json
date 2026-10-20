@@ -1,5 +1,5 @@
 {
-  "band_checkpoint": "models/pooled_point_lr1e4_final.pt",
+  "band_checkpoint": "models/Perfumer-band-model.pt",
   "band_sha256": "46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101",
   "band8_root": "band8-prediction",
   "band_package_root": "band_package",

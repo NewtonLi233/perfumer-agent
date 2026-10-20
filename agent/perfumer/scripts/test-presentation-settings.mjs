@@ -58,7 +58,7 @@ try{
   assert.equal(defaults.ui_language,'zh');assert.equal(defaults.band_smoothing,true);
   const saved=await request('/api/config',{ui_language:'zh',band_smoothing:false});
   assert.equal(saved.ui_language,'zh');assert.equal(saved.band_smoothing,false);
-  await request('/api/config',{ui_language:'en',band_smoothing:true,builtin:true,context_length:16384,
+  await request('/api/config',{ui_language:'en',band_smoothing:true,builtin:true,context_length:defaults.context_length,
     max_output_tokens:2048,ai_steps:100,ai_step_mode:'fixed',temperature:.3});
   assert(!fs.readFileSync(upstreamLog,'utf8').includes('/api/show'),'UI edits must not validate or reload the model');
   assert(!fs.readFileSync(upstreamLog,'utf8').includes('/api/create'));
@@ -70,14 +70,14 @@ try{
   // A real allocation change still reaches the (blocked) runtime validator and
   // must fail before saving, demonstrating that the guard is not a blanket skip.
   await request('/api/config',{context_length:32768},500);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dataRoot,'config.json'),'utf8')).context_length,16384);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataRoot,'config.json'),'utf8')).context_length,defaults.context_length);
   assert.match(fs.readFileSync(upstreamLog,'utf8'),/\/api\/show/);
   console.log('PASS UI defaults, strict settings validation and no runtime calls for presentation-only changes');
 
   const list=await request('/api/sessions');
   for(const session of fixtures){
     const expected=['legacy','imported','messages_only'].includes(session.id)?normalized:
-      session.id==='upload_title'?titleFrom(filename,'en',{uploaded:true}):session.title;
+      session.id==='upload_title'?'New conversation':session.title;
     assert.equal(list.find(item=>item.id===session.id).title,expected);
     assert.equal((await request('/api/sessions/'+session.id)).title,expected);
     assert.equal(fs.readFileSync(path.join(sessions,session.id+'.json'),'utf8'),before[session.id]);
@@ -111,8 +111,8 @@ try{
     }
     assert.match(localizeProgress('Quantum ESPRESSO pw.x started: actual DFT relax calculation.',language),/Quantum ESPRESSO pw\.x/);
     assert.match(localizedToolSummary('relax_structure',{phases:[{steps:100}],converged:true},language,''),/Perfumer relax model/);
-    assert.match(localizedToolSummary('predict_band_structure',{analysis:{},convention:'vb'},language,''),/Perfumer band model/);
-    for(const filename of ['ml_bands.csv','ml_bands.json'])assert.match(localizeDownload({filename},language).label,/Perfumer band model/);
+    assert.match(localizedToolSummary('predict_band_structure',{analysis:{},convention:'vb'},language,''),/Perfumer-band model/);
+    for(const filename of ['ml_bands.csv','ml_bands.json'])assert.match(localizeDownload({filename},language).label,/Perfumer-band model/);
     const legacyFile=localizeDownload({filename:'ml_bands.csv',description:'历史平滑数据（原始预测不可恢复）'},language);
     assert.match(legacyFile.description,language==='zh'?/原始预测不可恢复/:/raw predictions cannot be recovered/);
   }

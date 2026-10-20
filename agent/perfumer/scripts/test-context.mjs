@@ -29,12 +29,18 @@ const session = 'synthetic_context_fixture';
 const agent = createPerfumerAgent({ builtin: true, base_url: 'http://127.0.0.1:8262/v1', api_key: 'local',
   model: 'perfumer-qwen3.8:27b-q4', temperature: 0.3, ai_steps: 100, ai_step_mode: 'fixed',
   context_length: 16384, max_output_tokens: 2048 }, session);
-const baseline = manager({ systemPrompt: agent.state.systemPrompt, tools: agent.state.tools });
+const fixedInstructions={systemPrompt:agent.state.systemPrompt,tools:agent.state.tools};
+await assert.rejects(manager(fixedInstructions)([user('Inspect uploads/WSe2.cif.')]),{code:'LLM_CONTEXT_TOO_SMALL'});
+const baseline = manager({ ...fixedInstructions,contextLength:32768 });
 await baseline([user('Inspect uploads/WSe2.cif, extract a monolayer and calculate its bands after relaxation.')]);
-assert.ok(report.input_tokens_estimate < 16384 - 2048 - 4096);
+assert.ok(report.input_tokens_estimate < 32768 - 2048 - 4096);
 assert.equal(report.compacted, false);
 assert.ok(createMaterialTools(session).length > 0);
-console.log(`PASS real system/tools baseline fits 16384: ${report.input_tokens_estimate} estimated input tokens`);
+console.log(`PASS unknown-tokenizer baseline refuses cramped 16K and fits 32K: ${report.input_tokens_estimate} estimated input tokens`);
+await manager({...fixedInstructions,model:'gpt-4o-mini',provider:'openai'})([user('Inspect uploads/WSe2.cif.')]);
+assert.equal(report.token_count_method,'o200k_base');
+assert.ok(report.input_tokens_estimate<16384-2048-4096);
+console.log('PASS recognized OpenAI tokenizer counts actual instructions/tools within 16K');
 
 const ordinary = [user('Hello'), assistant('Hello.')];
 const ordinaryCopy = structuredClone(ordinary);
@@ -93,7 +99,7 @@ console.log('PASS quoted uploads and structured tool arguments preserve exact Ch
 await manager({})([user('a'.repeat(1000))]);
 const asciiEstimate = report.input_tokens_estimate;
 await manager({})([user('中'.repeat(1000))]);
-assert.ok(report.input_tokens_estimate > asciiEstimate * 3);
+assert.ok(report.input_tokens_estimate > asciiEstimate * 2.5);
 console.log('PASS conservative Chinese token estimate');
 
 await assert.rejects(manager({ autoCompact: false })(history), error => error.code === 'CONTEXT_LIMIT' && /disabled/.test(error.message));

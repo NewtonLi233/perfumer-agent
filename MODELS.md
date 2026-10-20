@@ -4,16 +4,16 @@ Scientific assets are external files. Keep them out of Git and verify them again
 
 | Asset | Default location | SHA256 |
 | --- | --- | --- |
-| Pinned lr1e4 band checkpoint | `models/pooled_point_lr1e4_final.pt` | `46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101` |
+| Perfumer-band model v1.0 band checkpoint | `models/Perfumer-band-model.pt` | `46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101` |
 | MACE feature model | `band_package/models/mace_model.model` | `b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95` |
 | MACE normalization | `band_package/models/mace_norm.npz` | `fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc` |
 | Relaxation MACE model | `relax_package/models/relax_model.model` | `b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95` |
 
 ## Obtain and configure the assets
 
-1. Obtain the pinned lr1e4 checkpoint from the repository owner's approved scientific-asset distribution. Its size is 472,277,751 bytes. There is no newly published checkpoint download in this source update.
+1. Obtain the pinned Perfumer-band model v1.0 checkpoint from the repository owner's approved scientific-asset distribution. Its size is 472,277,751 bytes. There is no newly published checkpoint download in this source update.
 2. Authorized users can obtain the matching MACE files from the existing `perfumer-agent-v1.1.0.zip` asset on the [historical v1.1.0 release](https://github.com/NewtonLi233/perfumer-agent/releases/tag/v1.1.0), or reuse verified copies already installed locally. Extract only the three MACE asset paths listed above into the new source checkout. The historical application's band checkpoint has a different hash and must not be reused for this version.
-3. Verify downloaded files, for example `Get-FileHash models/pooled_point_lr1e4_final.pt -Algorithm SHA256` in PowerShell.
+3. Verify downloaded files, for example `Get-FileHash models/Perfumer-band-model.pt -Algorithm SHA256` in PowerShell.
 4. For other locations, copy `material-assets.example.json` to the ignored `material-assets.json` and edit paths. Relative paths resolve beside that configuration file. Environment overrides are documented in [INSTALL.md](INSTALL.md).
 
 LLM weights, Ollama, Python/Node runtimes, QE binaries, and SSSP pseudopotentials are separately installed dependencies. The optional input-only material SQLite database and original JSONL are private local assets, not repository downloads.

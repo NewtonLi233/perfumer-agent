@@ -6,18 +6,18 @@ import {test} from 'node:test';
 const html=fs.readFileSync(new URL('../web/index.html',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const app=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].find(item=>! /\bsrc\s*=/.test(item[1])&&/^\s*const \$=/.test(item[2]))[2];
 const boot=app.indexOf('/* ---------- boot:');
-const modules=['ui-language','band-display','memory','motion'].map(name=>fs.readFileSync(new URL(`../web/${name}.js`,import.meta.url),'utf8'));
+const modules=['ui-language','band-display','relax-display','memory','motion'].map(name=>fs.readFileSync(new URL(`../web/${name}.js`,import.meta.url),'utf8'));
 for(const code of [app,...modules])new vm.Script(code);
 
 function harness({language='en'}={}){
   const nodes=new Map(),all=[],requests=[],charts=[],staticLabels=[],handlers={};
   function node(tag='div'){
     const children=[],queries=new Map(),classes=new Set(),attrs={},listeners={};let text='',markup='';
-    const n={tagName:tag.toUpperCase(),children,dataset:{},style:{},value:'',checked:false,disabled:false,hidden:false,open:false,
-      scrollTop:0,scrollHeight:1000,clientHeight:360,clientWidth:640,options:[],
+    const n={tagName:tag.toUpperCase(),children,dataset:{},style:{setProperty(key,value){this[key]=value;}},value:'',checked:false,disabled:false,hidden:false,open:false,
+      getContext:()=>({measureText:text=>({width:String(text).length*10})}),scrollTop:0,scrollHeight:1000,clientHeight:360,clientWidth:640,options:[],
       classList:{add:(...keys)=>keys.forEach(key=>classes.add(key)),remove:(...keys)=>keys.forEach(key=>classes.delete(key)),contains:key=>classes.has(key),toggle(key,on){if(on??!classes.has(key))classes.add(key);else classes.delete(key);}},
       setAttribute(key,value){attrs[key]=value;},getAttribute:key=>attrs[key],
-      appendChild(child){children.push(child);return child;},replaceChildren(...items){children.splice(0,children.length,...items);text='';markup='';},
+      appendChild(child){children.push(child);return child;},append(...items){children.push(...items);},replaceChildren(...items){children.splice(0,children.length,...items);text='';markup='';},
       querySelector(key){if(!queries.has(key))queries.set(key,node());return queries.get(key);},
       querySelectorAll(selector){const found=[];const walk=item=>{for(const child of item.children){if(selector==='[data-progress]'&&child.dataset.progress!==undefined)found.push(child);walk(child);}for(const child of item._queries?.values()||[])walk(child);};walk(this);return found;},
       add(option){this.options.push(option);children.push(option);},addEventListener(name,callback){listeners[name]=callback;},fire(name,event){return listeners[name]?.(event);},
@@ -33,17 +33,18 @@ function harness({language='en'}={}){
   const json=value=>({ok:true,json:async()=>structuredClone(value)});
   const document={querySelector:$,querySelectorAll:selectAll,getElementById:id=>$('#'+id),createElement:node,body:node('body'),documentElement:node('html'),
     readyState:'complete',addEventListener:(name,fn)=>{handlers[name]=fn;}};
-  const echarts={init(host){const chart={host,setOption(option){this.option=option;},dispose(){},resize(){}};charts.push(chart);return chart;}};
+  const echarts={init(host){const chart={host,setOption(option){this.option={...this.option,...option,grid:{...this.option?.grid,...option.grid}};},dispose(){},resize(){}};charts.push(chart);return chart;}};
   const context=vm.createContext({document,navigator:{language:'zh-CN'},window:{addEventListener(){},echarts},echarts,
-    ResizeObserver:class{observe(){}},Option:class{constructor(text,value){
+    getComputedStyle:()=>({fontWeight:'600',fontSize:'18px',fontFamily:'sans-serif'}),ResizeObserver:class{observe(){}},Option:class{constructor(text,value){
       const option=node('option');option.textContent=text;option.value=String(value);
       Object.defineProperty(option,'text',{get:()=>option.textContent,set:value=>{option.textContent=value;}});return option;
     }},
     marked:{setOptions(){},parse:text=>text},DOMPurify:{sanitize:text=>text},console,
-    localStorage:{getItem(){return null;},setItem(){},removeItem(){}},setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},TextDecoder,
+    localStorage:{getItem(){return null;},setItem(){},removeItem(){}},setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},setInterval(){return 1;},clearInterval(){},TextDecoder,
     fetch:async(url,options)=>{requests.push({url,options});if(url==='/api/config'){if(options?.method==='POST')Object.assign(config,JSON.parse(options.body));return json(config);}
       if(url.includes('/memory'))return json({memory:{notes:'用户原始备注',enabled:true,files:[]},preview:url.includes('ui_language=zh')?'中文预览':'English preview'});return json([]);},
   });
+  vm.runInContext(fs.readFileSync(new URL('../web/result-store.js',import.meta.url),'utf8'),context);context.PerfumerResultStore=context.window.PerfumerResultStore;
   vm.runInContext(app.slice(0,boot),context);
   // Tests without boot isolate an explicitly selected UI locale, independent of the reply locale.
   context.fixtureLanguage=language;vm.runInContext('uiLanguage=fixtureLanguage',context);
@@ -68,19 +69,22 @@ test('saved UI language stays independent of old Chinese conversation and model 
   assert.equal(h.run('replyLanguage'),'zh');
   h.event({type:'language',language:'en'});assert.equal(h.run('uiLanguage'),'zh');
   const metals=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:{convention:'fermi',analysis:{n_bands_crossing_fermi:3}}});
-  assert(metals.includes('3 条能带'));assert(!metals.includes('未获得'));
+  assert(metals.includes('能带预测已完成'),'Historical output without original samples or current metrics keeps a concise completion summary.');
+  assert(!metals.includes('金属'),'A historical field must not imply independently established metallicity.');
 });
 
-test('tool progress is collapsed by default and retains every line with a visible final summary',()=>{
+test('only real tool progress is collapsed and coalesced with a truthful final summary',()=>{
   const h=harness();h.event({type:'status',text:'Requesting the local language model…'});
-  assert(h.$('#msgs').children[0].innerHTML.includes('<details class="tool-log">'));
+  assert.equal(h.$('#msgs').children.length,0,'A runtime notice must not create a fake Actions tool');
   h.event({type:'tool_call',name:'relax_structure',arguments:'{"steps":100}'});
-  assert.equal(h.$('#msgs').children[0].querySelector('.tsum').textContent,'Recorded run details');
+  assert.equal(h.$('#msgs').children.length,1);assert(h.$('#msgs').children[0].innerHTML.includes('<details class="tool-log">'));
   const row=h.$('#msgs').children.at(-1);for(let n=1;n<=100;n++)h.event({type:'status',text:`Perfumer relax model: ${n}/100 steps (fixed), max force .02 eV/A.`});
-  assert.equal(row.querySelector('.log-lines').children.length,100);
+  assert.equal(row.querySelector('.log-lines').children.length,1);
   assert(!/<details[^>]*\bopen\b/.test(row.innerHTML));assert(row.querySelector('.tsum').textContent.includes('100/100 steps'));
   h.event({type:'tool_result',name:'relax_structure',isError:true,result:{error:'failed'}});
-  assert(row.querySelector('.tsum').textContent.startsWith('Failed'));assert.equal(row.querySelector('.stepline').querySelector('.tick').innerHTML,'✕');
+  assert(row.querySelector('.tsum').textContent.startsWith('Failed'));assert.equal(row.querySelector('.stepline').querySelector('.tick').textContent,'×');
+  h.event({type:'status',text:'Waiting for the final answer…'});assert.equal(h.$('#msgs').children.length,1);
+  assert(row.querySelector('.tsum').textContent.startsWith('Failed'),'An unassociated notice must not overwrite a completed tool outcome');
 });
 
 test('branding changes assistant prose only, preserving code, links, filenames and input strings',()=>{
@@ -88,11 +92,30 @@ test('branding changes assistant prose only, preserving code, links, filenames a
   const values=[['MACE/FIRE and ML pointwise model',false],['MACE and pointwise model',true],['/models/MACE.json',false],['MACE',true],['Quantum ESPRESSO',false]];
   const nodes=values.map(([nodeValue,protectedNode])=>({nodeValue,parentElement:{closest:()=>protectedNode?{}:null}}));
   h.document.createTreeWalker=()=>{let index=0;return {nextNode:()=>nodes[index++]||null};};
-  api.brandAssistant({});assert.equal(nodes[0].nodeValue,'Perfumer relax model and Perfumer band model');
+  api.brandAssistant({});assert.equal(nodes[0].nodeValue,'Perfumer relax model v1.0 and Perfumer-band model v1.0');
   assert.equal(nodes[1].nodeValue,values[1][0]);assert.equal(nodes[2].nodeValue,values[2][0]);assert.equal(nodes[3].nodeValue,'MACE');assert.equal(nodes[4].nodeValue,'Quantum ESPRESSO');
-  assert.equal(api.brandText('使用 ML 逐点模型 预测能带'),'使用 Perfumer band model 预测能带');
-  assert.equal(api.brandText('ML pointwise-model bands'),'Perfumer band model bands');
+  assert.equal(api.brandText('使用 ML 逐点模型 预测能带'),'使用 Perfumer-band model v1.0 预测能带');
+  assert.equal(api.brandText('ML pointwise-model bands'),'Perfumer-band model v1.0 bands');
   assert.equal(api.brandText('/models/ML 逐点模型.json'),'/models/ML 逐点模型.json');
+  assert.equal(api.brandText('pooled_point_lr1e4_final'),'Perfumer-band model v1.0');
+  assert.equal(api.brandText('/models/pooled_point_lr1e4_final.pth'),'/models/pooled_point_lr1e4_final.pth');
+  assert.equal(api.brandText('Perfumer-band model v1.1'),'Perfumer-band model v1.1');
+  assert.equal(api.brandText('Perfumer relax model'),'Perfumer relax model v1.0');
+  assert.equal(api.brandText('Perfumer relax model v1.2'),'Perfumer relax model v1.2');
+});
+
+test('result model versions remain accurate after model updates, while legacy IDs get a public label',()=>{
+  const h=harness(),api=h.context.window.PerfumerUI;
+  for(const language of ['en','zh']){
+    h.run(`uiLanguage='${language}'`);
+    for(const source of [{model_version:'Perfumer-band model v1.1'},{model_provenance:{model_version:'Perfumer-band model v1.1'}},{provenance:{model_version:'Perfumer-band model v1.1'}}]){
+      const summary=api.toolSummary({name:'predict_band_structure',result:{...source,analysis:{band_gap_ev:1.25}}});
+      assert(summary.startsWith('Perfumer-band model v1.1'));assert(!summary.includes('v1.0'));
+      h.context.versioned=source;assert.equal(h.run('resultModelLabel(versioned)'),'Perfumer-band model v1.1');
+    }
+    assert(api.toolSummary({name:'predict_band_structure',result:{model_version:'pooled_point_lr1e4_final',analysis:{}}}).startsWith('Perfumer-band model v1.0'));
+    assert(api.toolSummary({name:'relax_structure',result:{model:{model_version:'Perfumer relax model v1.2'},phases:[{steps:2}]}}).startsWith('Perfumer relax model v1.2'));
+  }
 });
 
 test('language preview refreshes session actions and local model status without touching titles',async()=>{
@@ -128,9 +151,11 @@ test('smooth connections render interpolated curves through exact raw knots and 
   const point=data=>({data,marker:'',seriesName:'Band 0'});
   assert(chart.tooltip.formatter([point(chart.series[0].data.find(p=>p[2]>=0))]).includes('Original prediction point'));
   assert(chart.tooltip.formatter([point(chart.series[0].data.find(p=>p[2]===-1&&p[1]!==null))]).includes('Curve interpolation (display only)'));
-  assert(h.$('#band-display-note').textContent.includes('every original prediction point'));
+  assert.equal(h.$('#band-display-note').textContent,'');
+  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Model reference zero/);
   h.$('#bandSmoothing').checked=false;await h.$('#bandSmoothing').onchange();assert.equal(h.config.band_smoothing,false);assert.equal(JSON.stringify(res),original);
-  assert(h.$('#band-display-note').textContent.includes('raw model values'));
+  assert.equal(h.$('#band-display-note').textContent,'');
+  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Model reference zero/);
   const straight=h.charts.at(-1).option.series[0].data.filter(p=>p[1]!==null);assert.equal(straight.length,res.kpath_x.length);
   for(const [x,y,k] of straight){assert.equal(x,res.kpath_x[k]);assert.equal(y,res.eigenvalues_ev[0][k][0]);}
   h.run('drawBand({eigenvalues_ev:[],kpath_x:[]})');assert(h.$('#bandchart').textContent.includes('cannot be plotted'));
@@ -143,9 +168,23 @@ test('disconnected paths retain the full axis range when a later segment resets 
   const chart=h.charts.at(-1).option;assert.equal(chart.xAxis.max,8);assert(chart.series[0].data.some(p=>p[0]===1&&p[1]===null));
 });
 
+test('spin headers recompute each raw channel instead of repeating stale historical gaps',()=>{
+  const h=harness(),row=[-4,-3,-2,-1,.4,.1,.8,.3,.5,.6,.7,.9];
+  const raw=[[row.slice(),row.slice()],[row.map((value,index)=>index<6?value-2:value),row.map((value,index)=>index<6?value-2:value)]];
+  const res={convention:'vb',raw_eigenvalues_ev:raw,eigenvalues_ev:structuredClone(raw),kpath_x:[0,1],highsym_labels:{G:[0],X:[1]},analysis_by_spin:[{band_gap_ev:7},{band_gap_ev:8}]};
+  const before=JSON.stringify(res);h.context.res=res;h.run('drawBand(res)');
+  assert.match(h.$('#band-spin-note').textContent,/Predicted band-group overlap in this channel: 0.1 eV/);
+  assert.doesNotMatch(h.$('#band-spin-note').textContent,/7 eV/);
+  h.run("uiLanguage='zh';bandView.spin=1;drawBand(res)");
+  assert.match(h.$('#band-spin-note').textContent,/本通道预测带隙：1.9 eV/);
+  assert.doesNotMatch(h.$('#band-spin-note').textContent,/8 eV/);
+  assert.equal(JSON.stringify(res),before);
+});
+
 test('legacy filtered results without raw samples are not labelled as original predictions',()=>{
   const h=harness();h.context.res={eigenvalues_ev:[[[0],[2],[1]]],kpath_x:[0,1,2],smoothed:true};h.run('drawBand(res)');
-  assert.equal(h.$('#bandSmoothing').disabled,true);assert(h.$('#band-display-note').textContent.includes('cannot be restored'));
+  assert.equal(h.$('#bandSmoothing').disabled,true);assert.equal(h.$('#band-display-note').textContent,'');
+  assert(h.$('#bandProvenanceData').children.some(node=>node.textContent.includes('saved smoothed curves')));
   const chart=h.charts.at(-1).option,point={data:chart.series[0].data[0],marker:'',seriesName:'Band 0'};
   assert(chart.tooltip.formatter([point]).includes('Historical saved values'));
 });

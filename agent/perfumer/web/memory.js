@@ -63,7 +63,7 @@
     panel=view;labels(view);$('#memoryError').textContent='';$('#memoryResults').textContent='';
     $('#memoryNotes').value='';$('#memoryEnabled').checked=true;$('#memoryFiles').replaceChildren();
     $('#memoryPreview').textContent=label(view,'正在载入本会话记忆…','Loading this conversation’s memory…');
-    $('#memoryModal').style.display='flex';actions(view);
+    window.PerfumerDialogs?.remember('memoryModal',$('#btnMemory'));$('#memoryModal').style.display='flex';actions(view);
     let ownsSessionAction=false;
     try{
       if(!curSession){
@@ -86,6 +86,7 @@
     }
   };
   $('#btnMemory').onclick=openMemory;
+  $('#memoryDismiss').onclick=()=>$('#memoryClose').click();
   $('#memoryClose').onclick=()=>{generation++;panel=null;$('#memoryModal').style.display='none';actions();};
   window.perfumerMemorySessionDeleted=id=>{
     if(panel&&panel.id!==id)return;

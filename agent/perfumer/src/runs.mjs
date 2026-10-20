@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {validateSessionId, assertSessionNotDeleted, isSessionDeleted} from './storage.mjs';
 
 export const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
-export const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
+export const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'cancelled', 'interrupted', 'budget_stopped']);
 
 export class RunError extends Error {
   constructor(message, code, status = 409) {
@@ -122,12 +122,32 @@ class Run {
       throw new TypeError('Run events require a string type.');
     if (['done', 'run_status'].includes(event.type))
       throw new RunError('Use run.finish(), markRunning() or cancel() for lifecycle events.', 'RESERVED_RUN_EVENT', 400);
+    if(event.type==='tool_call')event={...event,call_id:event.call_id||randomUUID(),status:'running'};
+    if(event.type==='tool_result'){
+      const pending=this.pendingTools();
+      const call=event.call_id?pending.find(item=>item.call_id===event.call_id):pending.find(item=>item.name===event.name);
+      event={...event,call_id:event.call_id||call?.call_id||randomUUID(),status:event.status||(event.isError?'failed':'completed')};
+    }
     return this.append(event);
+  }
+
+  pendingTools() {
+    const pending=[];
+    for(const event of this.session.events||[]){
+      if(event.run_id!==this.id)continue;
+      if(event.type==='tool_call')pending.push(event);
+      if(event.type==='tool_result'){
+        const index=event.call_id?pending.findIndex(item=>item.call_id===event.call_id):pending.findIndex(item=>item.name===event.name);
+        if(index>=0)pending.splice(index,1);
+      }
+    }
+    return pending;
   }
 
   append(event) {
     if(this.disposed)return null;
     const value = JSON.parse(JSON.stringify(event));
+    value.timestamp ??= Date.now();
     if (this.runState.seq >= Number.MAX_SAFE_INTEGER)
       throw new RunError('The event sequence is exhausted.', 'RUN_SEQUENCE_EXHAUSTED', 500);
     value.seq = ++this.runState.seq;
@@ -174,8 +194,19 @@ class Run {
     if (status === 'cancelled' && this.status !== 'cancelling')
       throw new RunError('Only an explicitly cancelled run can finish as cancelled.', 'INVALID_RUN_TRANSITION');
     if (this.status === 'cancelling' && status !== 'interrupted') status = 'cancelled';
+    const pending=this.pendingTools();
+    if(pending.length&&status==='completed'){
+      status='failed';error ||= 'A tool ended without reporting a result.';
+    }
+    const zh=this.session.language==='zh';
+    for(const call of pending)this.emit({type:'tool_result',name:call.name,call_id:call.call_id,
+      result:{},isError:status!=='cancelled',status,
+      summary:status==='cancelled'?(zh?'已取消。':'Cancelled.'):
+        status==='interrupted'?(zh?'运行中断，未自动重新计算。':'Interrupted; no calculation was restarted.'):
+        (zh?'工具未完成。':'The tool did not finish.'),synthetic:true});
     this.runState.status = status;
     this.runState.ended_at = Date.now();
+    this.runState.elapsed_ms = Math.max(0,this.runState.ended_at-this.runState.started_at);
     this.runState.error = errorText(error);
     this.statusEvent();
     this.append({type: 'done', status, run: {...this.runState, seq: this.runState.seq + 1}});
@@ -251,7 +282,7 @@ export class RunManager {
     this.retainedRuns = new Map();
   }
 
-  start(session, {status = 'running'} = {}) {
+  start(session, {status = 'running', budget} = {}) {
     validateSessionId(session?.id);
     assertSessionNotDeleted(this.sessionsRoot,session.id);
     if (!['queued', 'running'].includes(status))
@@ -263,7 +294,7 @@ export class RunManager {
     session.events ||= [];
     if (!Array.isArray(session.events)) throw new TypeError('Session events must be an array.');
     const state = {id: randomUUID(), status, started_at: Date.now(), ended_at: null,
-      error: null, seq: sequenceOf(session)};
+      error: null, seq: sequenceOf(session), ...(budget?{budget:copy(budget)}:{})};
     session.run = state;
     const run = new Run(this, session, state);
     this.activeRuns.set(session.id, run);

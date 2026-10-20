@@ -17,6 +17,35 @@ export function cleanAssistantReply(message, preserveLiteralTags = false) {
   if (cleaned === text[0].text) return message;
   return {...message, content:message.content.map(block => block === text[0] ? {...block,text:cleaned} : block)};
 }
+
+/** Only public answer text crosses the UI boundary; native reasoning blocks stay private. */
+export function publicAssistantMessage(message, preserveLiteralTags=false) {
+  if(message?.role!=='assistant')return message;
+  const {reasoning,reasoning_content,thinking,...publicMessage}=message;
+  return {...publicMessage,content:Array.isArray(message.content)?message.content.filter(block=>['text','toolCall'].includes(block.type)).map(block=>{
+    const {thoughtSignature,thinkingSignature,signature,...publicBlock}=block;
+    return block.type==='text'?{...publicBlock,text:createPublicTextStream(preserveLiteralTags).write(block.text,true)}:publicBlock;
+  }):typeof message.content==='string'?createPublicTextStream(preserveLiteralTags).write(message.content,true):message.content};
+}
+
+/** Some compatible endpoints incorrectly put <think> in text; hide across chunk boundaries. */
+export function createPublicTextStream(preserveLiteralTags=false){
+  let pending='',hidden=false;
+  return {write(value,final=false){
+    if(preserveLiteralTags)return String(value||'');
+    pending+=String(value||'');let output='';
+    while(pending){
+      const tag=hidden?'</think>':'<think>',lower=pending.toLowerCase(),index=lower.indexOf(tag);
+      if(index>=0){if(!hidden)output+=pending.slice(0,index);pending=pending.slice(index+tag.length);hidden=!hidden;continue;}
+      if(final){if(!hidden)output+=pending;pending='';break;}
+      let held=0;
+      for(let n=1;n<tag.length&&n<=pending.length;n++)if(lower.endsWith(tag.slice(0,n)))held=n;
+      if(!hidden)output+=pending.slice(0,pending.length-held);
+      pending=held?pending.slice(-held):'';break;
+    }
+    return output;
+  }};
+}
 const normalized = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 const elementSymbols = new Set(('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og').split(' '));
 const nonMaterialTokens = new Set(['I', 'In', 'As', 'At', 'He', 'Be', 'Am', 'No', 'CIF', 'SOC', 'CSV', 'ON', 'OFF', 'NO', 'Ne', 'K']);
@@ -116,10 +145,9 @@ function automaticTitleSource(session) {
   const isUploadNotice = event => event.source === 'upload' || /^I uploaded the structure file /i.test(event.text || '');
   const user = events.find(event => event.type === 'user' && !isUploadNotice(event) && normalized(event.text));
   if (user) return {text: user.text, uploaded: false};
-  const upload = events.find(event => event.type === 'upload');
-  if (upload) return {text: upload.filename, uploaded: true};
-  const notice = events.find(event => event.type === 'user' && normalized(event.text));
-  if (notice) return {text: notice.text, uploaded: isUploadNotice(notice)};
+  // Attaching a file does not name the conversation. Keep filenames as attachment
+  // metadata and wait for an actual human request before generating its title.
+  if(events.some(event=>event.type==='upload'||isUploadNotice(event)))return {text:'',uploaded:false};
   const message = (session.messages || []).find(item => item.role === 'user');
   if (message) return {text: typeof message.content === 'string' ? message.content
     : (message.content || []).filter(block => block.type === 'text').map(block => block.text).join('\n'), uploaded: false};

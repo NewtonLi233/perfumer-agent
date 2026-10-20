@@ -154,7 +154,7 @@ try {
     const reply = events.filter(item => item.type === 'llm_delta').map(item => item.text).join('');
     const statuses = events.filter(item => item.type === 'status').map(item => item.text).join('');
     if (test.language === 'en') assert(!/\p{Script=Han}/u.test(reply + statuses), reply + statuses);
-    else { assert.match(reply, /本轮提问的语言/); assert.match(statuses, /正在请求/); }
+    else { assert.match(reply, /本轮提问的语言/); assert.match(statuses, /正在处理请求/); }
     if (test.downloads) assert.match(reply, test.language === 'zh' ? /下载本会话全部结果/ : /Download all conversation results/);
     assert.equal(JSON.parse(fs.readFileSync(path.join(temporary, 'sessions', session + '.json'))).language, test.language);
     assert.equal((await api('/api/config')).ui_language, test.ui, 'Answer language must not mutate UI settings');
@@ -166,7 +166,7 @@ try {
   await api('/api/config', {ui_language: 'en'});
   const errorEn = await api('/api/chat', {message: ''}, 400);
   assert.equal(errorEn.error, 'A message is required.');
-  const out = path.join(app, 'validation/reply-language'); fs.mkdirSync(out, {recursive: true});
+  const out = path.join(process.env.PERFUMER_REPAIR_TEST_ROOT||path.join(os.tmpdir(),'perfumer-validation'), 'reply-language'); fs.mkdirSync(out, {recursive: true});
   fs.writeFileSync(path.join(out, 'mock-report.json'), JSON.stringify({passed: true,
     scope: 'mock OpenAI transport; current human question selects replies independently of UI; no real LLM inference',
     detector_cases: detectorCases.length, checked_download_types: names.length, evidence}, null, 2));

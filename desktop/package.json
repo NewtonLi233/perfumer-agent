@@ -1,0 +1,102 @@
+{
+  "name": "perfumer-desktop",
+  "productName": "Perfumer",
+  "version": "1.4.7",
+  "description": "Perfumer materials research desktop application",
+  "author": "Perfumer",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "stage": "node scripts/stage.mjs",
+    "dist": "node scripts/stage.mjs && node scripts/build.mjs",
+    "benchmark:installer": "node scripts/benchmark-installer.mjs",
+    "check:installer": "node scripts/check-installer.mjs",
+    "postinstall": "node node_modules/electron/install.js",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "electron": "44.7.2",
+    "electron-builder": "26.15.3",
+    "playwright": "1.64.1"
+  },
+  "build": {
+    "appId": "org.perfumer.desktop",
+    "productName": "Perfumer",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "settings.cjs",
+      "model-assets.cjs",
+      "runtime-status.cjs",
+      "starter-materials.cjs",
+      "qe-installer.cjs",
+      "wsl-prerequisites.cjs",
+      "qe-assets/**",
+      "preload.cjs",
+      "setup.html",
+      "setup.js",
+      "setup.css",
+      "welcome.html",
+      "welcome.js",
+      "welcome.css",
+      "chrome.css",
+      "build/icon.svg",
+      "package.json",
+      "about.html",
+      "about.css",
+      "about.js",
+      "assets/**",
+      "i18n.js",
+      "onboarding.cjs",
+      "model-updates.cjs",
+      "profile-storage.cjs",
+      "window-placement.cjs",
+      "relax-model-updates.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "stage",
+        "to": "perfumer"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "include": "build/installer-ui.nsh",
+      "installerLanguages": [
+        "en_US",
+        "zh_CN",
+        "zh_TW"
+      ],
+      "displayLanguageSelector": true,
+      "differentialPackage": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "packElevateHelper": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Perfumer",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": false,
+      "artifactName": "Perfumer-Setup-${version}-win-x64.exe"
+    }
+  }
+}

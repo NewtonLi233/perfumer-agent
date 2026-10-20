@@ -1,4 +1,66 @@
+# 1.4.7 — 2026-10-20 — Windows setup and bounded tasks
+
+- Track WSL administrator approval, installation, reboot and actual availability; show real progress when reported and clear stages otherwise.
+- Make first configuration requirements, status and next actions visible.
+- Bound AI tasks to 64 provider requests and 2 million cumulative budget tokens by default, with durable accounting and explicit continuation.
+- Stop repeated tiny-page scans of large calculation logs; retain previous results.
+- Preserve the 1.4.6 startup history compaction, separate result panes and unchanged scientific weights without model activation keys.
+- See `docs/RELEASE-1.4.7.md` for behavior, accounting definitions and validation limits.
+
+# 1.4.0 — 2026-10-17 — Windows
+
+- Restore tested periodic origin/representative/order invariance with a versioned deterministic feature protocol.
+- Constrain file tools to each conversation, refuse credential-bearing provider redirects, reclaim owned worker trees, and count known-model contexts with local tokenizers.
+- Repair language revision races and preserve attachment names independently of conversation titles.
+- Add optional Google Search/Web fetch, parsed public structure downloads and standard virtual-candidate generation/screening artifacts.
+- Add independent signed updates/import/rollback for Perfumer relax model v1.0; retain pinned Band features.
+- Ship Windows only; defer macOS. Preserve frozen 1.3.1 deliveries.
+
 # Changelog
+
+## 1.3.1 — 2026-10-16 — Adjustable panels and personal folders
+
+- Make Results adjustable and Settings movable and resizable, with stable focus and scroll restoration when closing dialogs.
+- Keep Settings fields disabled while loading, allow cancellation, and reject stale responses so a provider choice cannot be overwritten by an earlier request.
+- Remove redundant chart and context subtitles, give Test connection a visible background, and unify dialog typography and moderate rounded corners.
+- Keep secondary title bars focused on the Perfumer brand and window controls.
+- Separate overlapping high-symmetry labels without changing scientific data or path coordinates.
+- Add verified personal-folder migration with restart activation and recovery; retain the original folder and managed scientific dependencies.
+- Simplify About and show the requested development units with official institutional identifiers.
+
+## 1.3.0 — 2026-10-16 — Guided setup and a clearer workspace
+
+- Add a skippable first-launch guide for scientific components, optional QE, local or API chat services, and context settings.
+- Remove the historical-example and live-demo sidebar shortcuts; align model status, increase the default typography, and unify close controls.
+- Improve Results, high-symmetry band labels, Crystal View sizing, and the Run Log navigation icon.
+- Synchronize English and Chinese across the workspace, desktop setup, menus and About page.
+- Use **Perfumer-band model v1.0** as the included band's public name while retaining compatibility with existing scientific weights.
+- Add a publisher-signed model update interface with verified downloads, restart activation and fallback to the included version. The public update source remains unconfigured until publication.
+- Replace the small About dialog with a bilingual explanation of Perfumer's goals, architecture and scientific workflow, with the requested faded Arknights Perfumer artwork.
+
+## 1.2.2 — 2026-10-16 — Desktop startup and installation
+
+- Extract the application directly with native Unicode NSIS zlib compression, with visible installation details and progress. Select Chinese on Chinese-language Windows systems and English elsewhere, with a language selector.
+- Open the workspace directly; move scientific imports and model verification to explicit checks that leave workspace access available.
+- Add visible **File**, **Edit**, **View**, and **Help** menus. Optional components are available through **File → Dependencies & models…**.
+- Add resumable optional QE setup using a separate WSL 2 environment, pinned QE 7.5 binary packages, and SSSP 1.3.0 pseudopotentials. WSL prerequisite setup is a separate administrator-authorized Windows action.
+- Default new LLM context settings to 128K Auto with capacity detection and an editable manual fallback; preserve existing manual budgets.
+- Keep the included scientific models and runtime, per-user installation, shortcuts, and retained personal profile.
+
+See the accompanying [VALIDATION.md](VALIDATION.md) for measurements and checks against the final installer. Clean Windows machine/VM validation is not included.
+
+## 1.2.1 — 2026-10-15 — Windows desktop edition
+
+- Add an unsigned per-user Windows x64 installer, standalone Perfumer window, white title bar, application menu, shortcuts and uninstall.
+- Bundle **Perfumer relax model**, **Perfumer band model**, and portable CPython 3.12.10 with CPU PyTorch 2.5.1+cpu and matching scientific dependencies; select their installed paths automatically.
+- Replace user scientific installation/path selection with model status cards, **Verify included models**, and **Check scientific runtime**. Keep optional Git Bash, material-library, and QE configuration paths.
+- Add OpenAI, Claude / Anthropic, and DeepSeek connection presets alongside custom/local services, with **Test connection**. Claude uses the Anthropic Messages protocol. Chat LLM weights remain external, including the 27B model.
+- Keep the personal profile under `%APPDATA%\Perfumer`, outside the application directory; retain it during updates and uninstall.
+- Use an authenticated ephemeral loopback service with owned process shutdown; support user-owned QE configuration.
+- Preserve the latest lr1e4 scientific workflows and white interface.
+- Include scientific-runtime package inventories, licenses, and corresponding upstream source archives for selected dependencies. Private scientific assets are bundled only in the authorized installer, not in Git.
+
+The prepared Python runtime passed isolated and relocated imports, dependency checks, and direct structure inspection. See the accompanying [VALIDATION.md](VALIDATION.md) for checks against this installer. Clean Windows machine/VM validation is not included; packaging and hash checks alone do not establish scientific execution or QE workflow outcomes.
 
 ## 1.2.0 — 2026-10-15
 

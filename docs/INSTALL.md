@@ -4,7 +4,7 @@
 
 Log in to an authorized GitHub account. On [main](https://github.com/NewtonLi233/perfumer-agent/tree/main), choose **Code → Download ZIP**, then extract all files into a normal local folder such as `C:/Perfumer`. Alternatively, clone `https://github.com/NewtonLi233/perfumer-agent.git` with branch `main`. Keep the directory structure intact.
 
-The latest source includes `agent/perfumer`, the band feature/model architecture code, library construction tools, small built-in structures, and tests. It contains no private conversations or installed runtimes. Historical release ZIPs do not contain the latest application or the required lr1e4 checkpoint.
+The latest source includes `agent/perfumer`, the band feature/model architecture code, library construction tools, small built-in structures, and tests. It contains no private conversations or installed runtimes. Historical release ZIPs do not contain the latest application or the required Perfumer-band model v1.0 checkpoint.
 
 ## 2. Install dependencies (Windows)
 
@@ -14,7 +14,7 @@ For an existing compatible environment, set `PERFUMER_PYTHON` to its Python exec
 
 ## 3. Supply scientific assets
 
-Follow [MODELS.md](MODELS.md) for locations and exact hashes. Obtain `pooled_point_lr1e4_final.pt` through the repository owner's approved distribution; this checkpoint is not included in Git or the historical v1.1.0 release. Obtain the matching MACE model and normalization assets as described there. Missing or mismatched assets fail explicitly, with no fallback to old weights.
+Follow [MODELS.md](MODELS.md) for locations and exact hashes. Obtain `Perfumer-band-model.pt` through the repository owner's approved distribution; this checkpoint is not included in Git or the historical v1.1.0 release. Obtain the matching MACE model and normalization assets as described there. Missing or mismatched assets fail explicitly, with no fallback to old weights.
 
 Copy `material-assets.example.json` to `material-assets.json` if paths differ from the defaults. Paths may be absolute, or relative to this configuration file. `PERFUMER_MATERIAL_CONFIG` selects an alternative configuration file. Individual `PERFUMER_BAND_CHECKPOINT`, `PERFUMER_BAND8_ROOT`, `PERFUMER_BAND_PACKAGE_ROOT`, `PERFUMER_MACE_MODEL`, `PERFUMER_MACE_NORM`, and `PERFUMER_RELAX_MODEL` variables override the corresponding paths. The Python band and relax loaders also support these variables for direct calls. Hashes are pinned in the loaders; editing a JSON hash does not relax validation.
 
@@ -73,7 +73,7 @@ Linux QE execution is supported by the helper but the complete scientific workfl
 | --- | --- |
 | GitHub 404 / download denied | Sign in with a repository-authorized account. |
 | No model connected | Configure your own compatible LLM endpoint or start the installed local model. |
-| Missing or mismatched checkpoint | Obtain the exact lr1e4 asset; do not rename the older release checkpoint. |
+| Missing or mismatched checkpoint | Obtain the exact Perfumer-band model v1.0 asset; do not rename the older release checkpoint. |
 | Missing QE or pseudopotentials | Configure the QE file and matching SSSP assets; no simulated QE fallback exists. |
 | Missing material library | Install an authorized input-only corpus, or continue with uploaded/built-in structures. |
 | Test worker cannot import numpy | Set `PERFUMER_PYTHON` to the Python environment containing the scientific dependencies. |

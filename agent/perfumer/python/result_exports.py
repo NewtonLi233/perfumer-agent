@@ -1,7 +1,9 @@
 """Export standard files from recorded results; never rerun a calculation."""
 import csv
 import json
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ase.io import write
 from structures import to_atoms
 from atomic_motion import analyze_result, qe_verified
@@ -11,10 +13,15 @@ def export_result(tool, result, workspace, export_id):
     ws = Path(workspace).resolve()
     folder = ws / 'exports' / Path(export_id).name
     files = []
+    model_label = result.get('model_version') or 'Perfumer-band model'
+    if model_label == 'pooled_point_lr1e4_final':
+        model_label = 'Perfumer-band model v1.0'
 
     def add(file, label, description, **metadata):
         file = Path(file).resolve()
         if file.is_relative_to(ws) and file.is_file():
+            if file.name in {'ml_bands.csv', 'ml_bands.json'}:
+                metadata['model_version'] = model_label
             files.append(dict(path=file.relative_to(ws).as_posix(), filename=file.name,
                               label=label, description=description, bytes=file.stat().st_size, **metadata))
 
@@ -53,7 +60,7 @@ def export_result(tool, result, workspace, export_id):
             writer.writerow(['step', 'phase', 'energy_eV', 'max_atomic_force_eV_per_A'])
             for row in result.get('trajectory', []):
                 writer.writerow([row.get(k) for k in ['step', 'phase', 'energy_ev', 'fmax_ev_per_A']])
-        add(p, '弛豫轨迹 CSV', '逐步能量与最大原子力；Perfumer relax model 和 QE 能量基准不同')
+        add(p, '弛豫轨迹 CSV', '逐步能量与最大原子力；' + result.get('model', {}).get('model_version', 'Perfumer relax model v1.0') + ' 和 QE 能量基准不同')
         save_json('atomic_displacements.json', motion, '原子位移 JSON',
                   '按原始原子顺序匹配的总过程及各阶段净位移、方向和真实记录的位移统计；含可用性与验证状态')
         p = folder / 'atomic_displacements.csv'
@@ -89,6 +96,20 @@ def export_result(tool, result, workspace, export_id):
             if result.get('artifacts', {}).get(key):
                 add(ws / result['artifacts'][key], label, description)
     elif tool == 'predict_band_structure':
+        # Re-exports derive current semantics from the available samples, never
+        # repeat historical fixed-column/clamped gap claims.
+        from band_analysis import analyse_bands
+        source = result.get('raw_eigenvalues_ev') or result.get('eigenvalues_ev')
+        if source and not (result.get('smoothed') and not result.get('raw_eigenvalues_ev')):
+            result['analysis'] = analyse_bands(source, result.get('convention', 'vb'))
+            result['band_axis_semantics'] = 'predicted_nominal_energy_rank_columns'
+            result['intended_band_axis_semantics'] = 'energy_rank_at_each_k'
+            result['analysis_source'] = 'unmodified stored model predictions at sampled k points; current consistency checks'
+            result['note'] = ('Analysis uses available raw samples and nominal model rank columns, which can violate energy order. '
+                'Stored arrays have not been sorted, shifted or clipped. Model reference zero is not an independently calculated Fermi level; '
+                'nominal band-group separation does not establish occupations or metallicity.')
+            if 'spin_channels' in result['analysis']:
+                result['analysis_by_spin'] = result['analysis']['spin_channels']
         reused_input = result.pop('library_model_input', None)
         if reused_input is not None:
             save_json('reused_model_input.json', reused_input, '复用的材料库输入 JSON',
@@ -107,10 +128,10 @@ def export_result(tool, result, workspace, export_id):
         unit = result.get('kpath_x_unit', '历史结果，请以 JSON 中的定义为准')
         legacy_smoothed = bool(result.get('smoothed') and not (isinstance(raw, list) and raw))
         source = '历史平滑数据（原始预测不可恢复）' if legacy_smoothed else '原始采样预测能量；图中平滑仅连接采样点，不修改任何预测值或分析'
-        add(p, 'Perfumer band model 能带数据 CSV', f'{source}；可导入绘图软件；路径距离单位：{unit}；不含显式 SOC',
+        add(p, model_label + ' 能带数据 CSV', f'{source}；可导入绘图软件；路径距离单位：{unit}；不含显式 SOC',
             data_source='legacy_smoothed_unrecoverable' if legacy_smoothed else 'raw_predictions')
         save_json('ml_bands.json', {k: v for k, v in result.items() if k not in {'downloads', 'artifact_urls'}},
-                  'Perfumer band model 能带完整结果 JSON',
+                  model_label + ' 能带完整结果 JSON',
                   '原始采样 k 点、预测能量、分析和输入结构；连线插值不作为新的预测点导出；旧滤波结果保留可用原始副本及来源说明；不是 QE 能带计算')
     result['downloads'] = files
     return result

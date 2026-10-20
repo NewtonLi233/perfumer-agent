@@ -1,0 +1,65 @@
+{
+  "description": "Minimized latest local example: only calculation type, anonymous IDs, input structure paths and failed/cancelled status. No conversation text, credentials or logs.",
+  "events": [
+    {
+      "type": "tool_call",
+      "name": "predict_band_structure",
+      "call_id": "latest-1",
+      "run_id": "latest-example",
+      "seq": 1,
+      "arguments": {
+        "structure_spec": "web_sources/9313e273-9f1b-4d63-89dd-6e7870356c1d-PdSe2.cif"
+      }
+    },
+    {
+      "type": "tool_call",
+      "name": "predict_band_structure",
+      "call_id": "latest-2",
+      "run_id": "latest-example",
+      "seq": 2,
+      "arguments": {
+        "structure_spec": "web_sources/4ebf931d-fdea-451c-979a-8855bcf5cfde-CuFeS2.cif"
+      }
+    },
+    {
+      "type": "tool_result",
+      "name": "predict_band_structure",
+      "call_id": "latest-1",
+      "run_id": "latest-example",
+      "seq": 3,
+      "isError": true,
+      "status": "failed",
+      "result": {}
+    },
+    {
+      "type": "tool_result",
+      "name": "predict_band_structure",
+      "call_id": "latest-2",
+      "run_id": "latest-example",
+      "seq": 4,
+      "isError": true,
+      "status": "failed",
+      "result": {}
+    },
+    {
+      "type": "tool_call",
+      "name": "relax_structure",
+      "call_id": "latest-3",
+      "run_id": "latest-example",
+      "seq": 5,
+      "arguments": {
+        "structure_spec": "web_sources/9313e273-9f1b-4d63-89dd-6e7870356c1d-PdSe2.cif"
+      }
+    },
+    {
+      "type": "tool_result",
+      "name": "relax_structure",
+      "call_id": "latest-3",
+      "run_id": "latest-example",
+      "seq": 6,
+      "isError": true,
+      "status": "cancelled",
+      "result": {}
+    }
+  ]
+}

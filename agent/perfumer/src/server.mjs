@@ -11,26 +11,37 @@ import { selectedLanguage, replyLanguage, conversationLanguage, isUploadNotice, 
 import { ensureBuiltinContext, ensureBuiltinLoaded, getBuiltinRuntimeStatus } from './model-runtime.mjs';
 import { saveUpload, safeUploadName, archiveSession, restoreSession, listArchivedSessions, validateSessionId,
   isSessionDeleted, assertSessionNotDeleted, deleteSessionPermanently } from './storage.mjs';
-import { cleanAssistantReply, titleFrom, sessionDisplayTitle } from './response.mjs';
+import { cleanAssistantReply, titleFrom, sessionDisplayTitle, publicAssistantMessage, createPublicTextStream } from './response.mjs';
 import { SESSIONS_ROOT, WORKSPACES_ROOT, DATA_ROOT } from './paths.mjs';
 import { buildSessionMemory, renderSessionMemory, searchSessionMemory } from './memory.mjs';
 import { RunManager } from './runs.mjs';
 import { requestInterruptedJobCancellation } from './recovery.mjs';
 import { exportSessionBundle, importSessionBundle } from './portable.mjs';
 import { randomUUID } from 'node:crypto';
-import { materialConfig } from './material-config.mjs';
+import { materialConfig, bandModelIdentity } from './material-config.mjs';
 import {createResultArchive,openResultFile} from './result-zip.mjs';
 import {errorDiagnostics} from './error-diagnostics.mjs';
+import {LLM_PRESETS,resolveConnectionInput,testLlmConnection} from './llm-providers.mjs';
+import {MAX_CONTEXT_LENGTH,MAX_OUTPUT_TOKENS,contextIdentity,contextSettings,discoverModelContext,applyContextLimits} from './llm-context.mjs';
+import {isUploadArchive,parseUploadArchive,extractUploadArchive} from './upload-archive.mjs';
+import {resolveWorkspacePath} from './workspace-boundary.mjs';
+import {bandAnalysisSummary} from './band-summary.mjs';
+import {UIStateStore} from './ui-state.mjs';
+import {materialsProjectConfig,searchMaterialsProject} from './materials-project.mjs';
+import {prepareRunBudget,createRunBudget} from './run-budget.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
 const SESSIONS = SESSIONS_ROOT;
 fs.mkdirSync(SESSIONS, { recursive: true });
+const uiState=new UIStateStore({dataRoot:DATA_ROOT,sessionsRoot:SESSIONS});
 const PORT = Number(process.env.PERFUMER_PORT || 8301);
 const HOST = process.env.PERFUMER_HOST || "127.0.0.1";
 if (!['127.0.0.1', '::1', 'localhost'].includes(HOST)) throw new Error('Perfumer lr1e4 only supports a local loopback address.');
 const runs = new RunManager({sessionsRoot:SESSIONS, saveSession});
 const activeSessions = {has:id=>runs.isActive(id)};
+let connectionTestRunning=false;
+let materialsProjectTestRunning=false;
 
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
@@ -144,6 +155,10 @@ function ndjson(res, channel) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
+    // The desktop renderer receives this random capability from its native host.
+    // Other local pages/processes cannot accidentally operate on this instance.
+    if (process.env.PERFUMER_DESKTOP_TOKEN && req.headers['x-perfumer-desktop-token'] !== process.env.PERFUMER_DESKTOP_TOKEN)
+      return json(res, 403, {error:'This desktop service is private to its application window.'});
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
       // Render the page with the GeSi showcase embedded: the default view needs no
       // network, no streaming, and works even behind proxies that break chunked POSTs.
@@ -165,6 +180,15 @@ const server = createServer(async (req, res) => {
       return serveFile(res, p);
     }
 
+    if(url.pathname==='/api/ui-state'&&['GET','POST'].includes(req.method)){
+      res.setHeader('Cache-Control','no-store');
+      if(req.method==='GET')return json(res,200,uiState.get());
+      let patch;
+      try {patch=JSON.parse((await readBytes(req,512*1024)).toString('utf8'));}
+      catch(error){if(error.status)throw error;return json(res,400,{error:'UI state must be valid JSON.',code:'INVALID_UI_STATE'});}
+      try {return json(res,200,uiState.update(patch));}
+      catch(error){return json(res,error.status||500,{error:error.message,code:error.code,...(error.state?{state:error.state}:{})});}
+    }
     if (req.method === 'GET' && url.pathname === '/api/material-library') {
       const directory=process.env.PERFUMER_MATERIAL_LIBRARY_DIR||path.join(DATA_ROOT,'material-library');
       try {
@@ -177,34 +201,117 @@ const server = createServer(async (req, res) => {
       const raw = loadConfigRaw();
       const effective = loadConfig();
       const key = raw.api_key || "";
+      const context=contextSettings(raw);
       return json(res, 200, {
         builtin: !!raw.builtin,
+        builtin_supported: process.env.PERFUMER_DESKTOP!=='1',
+        provider: raw.provider || 'custom',
+        providers: LLM_PRESETS,
         base_url: raw.builtin ? BUILTIN.base_url : raw.base_url,
         model: effective.model,
         temperature: effective.temperature,
         ai_steps: effective.ai_steps,
         ai_step_mode: effective.ai_step_mode,
-        context_length: effective.context_length,
-        max_output_tokens: effective.max_output_tokens,
+        context_length: raw.context_length,
+        context_mode: context.mode,
+        context,
+        max_output_tokens: raw.max_output_tokens,
         auto_compact: effective.auto_compact,
         memory_enabled: effective.memory_enabled,
         stream_usage: effective.stream_usage,
         max_tokens_field: effective.max_tokens_field,
         ui_language: effective.ui_language,
         band_smoothing: effective.band_smoothing,
+        web_search_enabled: raw.web_search_enabled === true,
+        web_fetch_enabled: raw.web_fetch_enabled === true,
+        google_search_model: raw.google_search_model,
+        google_search_api_key: '',
+        google_search_api_key_set: !!raw.google_search_api_key,
+        materials_project_enabled: raw.materials_project_enabled === true,
+        materials_project_api_key: '',
+        materials_project_api_key_set: !!raw.materials_project_api_key,
         custom_base_url: raw.base_url,
         custom_model: raw.model,
         api_key: "",
         api_key_set: key.length > 0,
-        builtin_available: await builtinAvailable(),
+        builtin_available: process.env.PERFUMER_DESKTOP==='1' ? false : await builtinAvailable(),
         builtin_label: BUILTIN.label,
       });
+    }
+    if(req.method==='POST'&&url.pathname==='/api/materials-project/test'){
+      if(materialsProjectTestRunning)return json(res,409,{error:'A Materials Project connection test is already running.'});
+      const body=await readBody(req);
+      if(!body||typeof body!=='object'||Array.isArray(body))return json(res,400,{error:'Materials Project settings must be an object.'});
+      const config=materialsProjectConfig(body,loadConfigRaw()),controller=new AbortController();
+      const stop=()=>{if(!res.writableEnded)controller.abort();};res.once('close',stop);materialsProjectTestRunning=true;
+      try{
+        const result=await searchMaterialsProject({query:'mp-149',limit:1},{config,signal:controller.signal});
+        if(!result.results.some(item=>item.material_id==='mp-149'))return json(res,502,{error:'Materials Project did not return the test record.',code:'MP_TEST_RECORD'});
+        return json(res,200,{ok:true,source:'Materials Project',material_id:'mp-149',tested_at:new Date().toISOString()});
+      }finally{materialsProjectTestRunning=false;res.off('close',stop);}
+    }
+    if(req.method==='POST'&&url.pathname==='/api/connection/context'){
+      const body=await readBody(req),saved=loadConfigRaw();
+      if(body?.builtin===true)return json(res,400,{error:'Automatic API metadata discovery is for external connections.'});
+      const connection=resolveConnectionInput(body,saved,{requireKey:true});
+      if(body.context_mode!==undefined&&!['auto','manual'].includes(body.context_mode))return json(res,400,{error:'Context mode must be auto or manual.'});
+      const cfg={...saved,...connection,builtin:false,context_mode:body.context_mode||saved.context_mode,
+        context_length:body.context_length??saved.context_length,max_output_tokens:body.max_output_tokens??saved.max_output_tokens};
+      const controller=new AbortController(),stop=()=>{if(!res.writableEnded)controller.abort();};res.once('close',stop);
+      try{
+        const limits=await discoverModelContext(cfg,{signal:controller.signal});
+        return json(res,200,{context:applyContextLimits(cfg,limits)});
+      }finally{res.off('close',stop);}
+    }
+    if(req.method==='POST'&&url.pathname==='/api/connection/test'){
+      if(connectionTestRunning)return json(res,409,{error:'A connection test is already running.'});
+      const body=await readBody(req);
+      if(!body||typeof body!=='object'||Array.isArray(body))return json(res,400,{error:'Connection settings must be an object.'});
+      if(process.env.PERFUMER_DESKTOP==='1'&&body.builtin===true)return json(res,400,{error:'Desktop connects to existing services. Choose a provider or a custom endpoint.'});
+      const saved=loadConfigRaw();
+      const cfg=body.builtin===true?{...loadConfig(),provider:'custom'}:{...saved,...resolveConnectionInput(body,saved,{requireKey:true}),builtin:false,
+        context_mode:body.context_mode||saved.context_mode,context_length:body.context_length??saved.context_length,
+        max_output_tokens:body.max_output_tokens??saved.max_output_tokens};
+      if(body.builtin===true&&!loadConfigRaw().builtin)return json(res,400,{error:'Save the local model selection before testing it.'});
+      if(connectionTestRunning)return json(res,409,{error:'A connection test is already running.'});
+      connectionTestRunning=true;
+      const controller=new AbortController();
+      const stop=()=>{if(!res.writableEnded)controller.abort();};res.once('close',stop);
+      try{
+        const result=await testLlmConnection(cfg,{signal:controller.signal});
+        const context=cfg.builtin?contextSettings(cfg):applyContextLimits(cfg,await discoverModelContext(cfg,{signal:controller.signal}));
+        return json(res,200,{...result,context});
+      }
+      finally{connectionTestRunning=false;res.off('close',stop);}
     }
     if (req.method === "POST" && url.pathname === "/api/config") {
       const body = await readBody(req);
       if(!body||typeof body!=='object'||Array.isArray(body))return json(res,400,{error:'Settings must be an object.'});
+      if(process.env.PERFUMER_DESKTOP==='1'&&body.builtin===true)return json(res,400,{error:'Desktop connects to existing services. Choose a provider or a custom endpoint.'});
       const cfg = loadConfigRaw();
       const previous = {...cfg};
+      Object.assign(cfg,materialsProjectConfig(body,cfg));
+      for(const key of ['web_search_enabled','web_fetch_enabled'])if(body[key]!==undefined){
+        if(typeof body[key]!=='boolean')return json(res,400,{error:'Invalid '+key});
+        cfg[key]=body[key];
+      }
+      if(body.google_search_model!==undefined){
+        if(typeof body.google_search_model!=='string'||!/^gemini-[a-z0-9][a-z0-9._-]{0,100}$/i.test(body.google_search_model.trim()))
+          return json(res,400,{error:'Invalid Google Search API model ID.'});
+        cfg.google_search_model=body.google_search_model.trim();
+      }
+      if(body.google_search_api_key_clear!==undefined&&typeof body.google_search_api_key_clear!=='boolean')
+        return json(res,400,{error:'Invalid Google Search key clear flag.'});
+      if(body.google_search_api_key!==undefined){
+        if(typeof body.google_search_api_key!=='string'||body.google_search_api_key.length>4096||/[\r\n\u0000]/.test(body.google_search_api_key))
+          return json(res,400,{error:'Invalid Google Search API key.'});
+        if(body.google_search_api_key.trim())cfg.google_search_api_key=body.google_search_api_key.trim();
+      }
+      if(body.google_search_api_key_clear===true)cfg.google_search_api_key='';
+      if(body.context_mode!==undefined){
+        if(!['auto','manual'].includes(body.context_mode))return json(res,400,{error:'Context mode must be auto or manual.'});
+        cfg.context_mode=body.context_mode;
+      }else if(body.context_length!==undefined&&body.context_length!==previous.context_length)cfg.context_mode='manual';
       if(body.ui_language!==undefined){
         if(!['en','zh'].includes(body.ui_language))return json(res,400,{error:'UI language must be en or zh.'});
         cfg.ui_language=body.ui_language;
@@ -222,21 +329,19 @@ const server = createServer(async (req, res) => {
         cfg.max_tokens_field=body.max_tokens_field;
       }
       if (body.context_length !== undefined) {
-        if (!Number.isInteger(body.context_length) || body.context_length < 16384 || body.context_length > 262144 || body.context_length % 1024 !== 0)
-          return json(res, 400, {error: 'Context length must be a multiple of 1024 from 16384 to 262144 tokens.'});
+        if (!Number.isInteger(body.context_length) || body.context_length < 16384 || body.context_length > MAX_CONTEXT_LENGTH)
+          return json(res, 400, {error: 'Context length must be an integer from 16384 to 2097152 tokens.'});
         cfg.context_length = body.context_length;
       }
       if (body.max_output_tokens !== undefined) {
-        if (!Number.isInteger(body.max_output_tokens) || body.max_output_tokens < 512 || body.max_output_tokens > 8192)
-          return json(res, 400, {error: 'Output limit must be an integer from 512 to 8192 tokens.'});
+        if (!Number.isInteger(body.max_output_tokens) || body.max_output_tokens < 512 || body.max_output_tokens > MAX_OUTPUT_TOKENS)
+          return json(res, 400, {error: `Output limit must be an integer from 512 to ${MAX_OUTPUT_TOKENS} tokens.`});
         cfg.max_output_tokens = body.max_output_tokens;
       }
       if (body.auto_compact !== undefined) {
         if (typeof body.auto_compact !== 'boolean') return json(res, 400, {error: 'Invalid auto-compaction setting.'});
         cfg.auto_compact = body.auto_compact;
       }
-      if (cfg.context_length - cfg.max_output_tokens - 4096 < 6144)
-        return json(res, 400, {error: 'Leave at least 10240 tokens between the context limit and output limit for the agent instructions, tools and history.'});
       if (body.ai_steps !== undefined) {
         if (!Number.isInteger(body.ai_steps) || body.ai_steps < 1 || body.ai_steps > 500)
           return json(res, 400, {error: "AI steps must be an integer from 1 to 500."});
@@ -249,31 +354,40 @@ const server = createServer(async (req, res) => {
       if (body.builtin === true) cfg.builtin = true;
       if (body.builtin === false) cfg.builtin = false;
       if (!cfg.builtin) {
-        for (const k of ["base_url", "api_key", "model"]) {
-          if (typeof body[k] === "string" && body[k].length) cfg[k] = body[k];
-        }
-        let endpoint;
-        try { endpoint=new URL(cfg.base_url); } catch { return json(res,400,{error:'Invalid endpoint URL.'}); }
-        if(!['http:','https:'].includes(endpoint.protocol)||!cfg.model.trim()) return json(res,400,{error:'A valid HTTP endpoint and model name are required.'});
+        Object.assign(cfg,resolveConnectionInput(body,previous));
+        const changed=contextIdentity(cfg)!==contextIdentity(previous);
+        if(changed)delete cfg.context_limits;
+        // Metadata-only requests do not run the model. Presentation-only saves
+        // never contact an endpoint or silently reset an existing manual budget.
+        const connectionEdited=['provider','base_url','model','api_key'].some(key=>body[key]!==undefined);
+        if(connectionEdited||changed||(body.context_mode==='auto'&&previous.context_mode!=='auto'))
+          applyContextLimits(cfg,await discoverModelContext(cfg));
       }
+      if(cfg.builtin&&(cfg.context_length>262144||cfg.context_length%1024!==0))
+        return json(res,400,{error:'The builtin model requires a multiple of 1024 up to 262144 context tokens.'});
+      const context=contextSettings(cfg);
+      if(!context.usable)return json(res,400,{error:'The model context is too small for the agent instructions, tools and output reserve. Choose a larger-capacity model or endpoint.',code:'LLM_CONTEXT_TOO_SMALL'});
       if (typeof body.temperature === "number") cfg.temperature = body.temperature;
       // Presentation edits need no model service. Prepare a verified local alias
       // on capacity changes; allocate and verify the runner only on the next chat.
       if (cfg.builtin && (!previous.builtin || cfg.context_length!==previous.context_length))
         await ensureBuiltinContext(cfg.context_length);
+      if(JSON.stringify(loadConfigRaw())!==JSON.stringify(previous))return json(res,409,{error:'Settings changed during discovery. Reload settings and try again.'});
       saveConfig(cfg);
       return json(res, 200, { ok: true, builtin: !!cfg.builtin, context_length: cfg.context_length,
+        context_mode:context.mode,context,
         ui_language:cfg.ui_language,band_smoothing:cfg.band_smoothing });
     }
     if (req.method === 'GET' && url.pathname === '/api/runtime')
-      return json(res, 200, await getBuiltinRuntimeStatus());
+      return json(res, 200, process.env.PERFUMER_DESKTOP==='1' ? {available:false,models:[]} : await getBuiltinRuntimeStatus());
     if (req.method === "GET" && url.pathname === "/api/meta")
       return json(res, 200, {
         sandbox: SANDBOX_MODE,
         application: 'perfumer-lr1e4',
         app_root: ROOT,
-        material_model: { version: 'pooled_point_lr1e4_final', checkpoint: materialConfig.band_checkpoint,
-          expected_sha256: materialConfig.band_sha256, verification: 'verified by Python loader on each inference process' },
+        material_model: { version: bandModelIdentity().label, release_version:bandModelIdentity().version,
+          checkpoint: process.env.PERFUMER_BAND_CHECKPOINT||materialConfig.band_checkpoint,
+          expected_sha256: bandModelIdentity().sha256, verification: 'verified by Python loader on each inference process' },
         tools: TOOL_DEFS.map(t => ({ name: t.name, label: t.label })),
         model: loadConfig().model,
       });
@@ -295,11 +409,15 @@ const server = createServer(async (req, res) => {
       if (!buf.length) return json(res, 400, { error: "empty upload" });
       // Uploading only stores the file. An explicit chat request selects which
       // recorded uploads belong to the user's next message.
+      const extract=url.searchParams.get('extract')!=='0'&&isUploadArchive(rawName);
+      const archiveRecords=extract?parseUploadArchive(buf,rawName):null;
       const file=saveUpload(WORKSPACES_ROOT, session, rawName, buf);
-      const sess=loadSession(session)||newSession(session, rawName);
-      sess.events.push({type:'upload',path:file.path,filename:file.filename,size:file.size,timestamp:Date.now()});
+      const extraction=archiveRecords?extractUploadArchive(WORKSPACES_ROOT,session,file,archiveRecords):{};
+      const sess=loadSession(session)||newSession(session, '');
+      sess.events.push({type:'upload',path:file.path,filename:file.filename,original_name:file.original_name,size:file.size,timestamp:Date.now()});
+      for(const extracted of extraction.extracted_files||[])sess.events.push({type:'upload',...extracted,timestamp:Date.now()});
       refreshMemory(sess); saveSession(sess);
-      return json(res, 200, { ok: true, ...file });
+      return json(res, 200, { ok: true, ...file, ...extraction });
     }
 
     if(req.method==='POST'&&url.pathname==='/api/sessions'){
@@ -330,11 +448,25 @@ const server = createServer(async (req, res) => {
       finally {if(isSessionDeleted(SESSIONS,id))runs.forget(id);}
       return json(res,200,deleted);
     }
-    const sessionRoute=url.pathname.match(/^\/api\/sessions\/([a-zA-Z0-9_-]{1,120})\/(memory|export|events|cancel|results\.zip)$/);
+    const sessionRoute=url.pathname.match(/^\/api\/sessions\/([a-zA-Z0-9_-]{1,120})\/(memory|export|events|cancel|title|results\.zip)$/);
     if(sessionRoute){
       const [,id,action]=sessionRoute;
       const run=runs.get(id), sess=run?.session||loadSession(id);
       if(!sess) return json(res,404,{error:'Conversation not found.'});
+      if(action==='title'&&req.method==='POST'){
+        const body=await readBody(req);
+        if(!body||typeof body.title!=='string'||!body.title.trim()||Array.from(body.title.trim()).length>120||/[\x00-\x1f\x7f]/.test(body.title))
+          return json(res,400,{error:'Title must contain 1–120 characters without control characters.',code:'INVALID_TITLE'});
+        assertSessionNotDeleted(SESSIONS,id);
+        if(fs.existsSync(path.join(SESSIONS,'archive',`${id}.json`)))return json(res,409,{error:'Restore this archived conversation before renaming.'});
+        // Resolve again after reading a slow request: an active run owns the live object.
+        const currentRun=runs.get(id),current=currentRun?.session||loadSession(id);
+        if(!current)return json(res,404,{error:'Conversation not found.'});
+        current.title=body.title.trim();current.title_source='custom';current.updated=Date.now();
+        if(currentRun?.active){currentRun.emit({type:'session_title',title:current.title,title_source:'custom'});currentRun.flush();}
+        else saveSession(current);
+        return json(res,200,{ok:true,...sessionMeta(current),title_source:'custom'});
+      }
       if(action==='results.zip'&&req.method==='GET'){
         assertSessionNotDeleted(SESSIONS,id);
         if(runs.isActive(id))return json(res,409,{error:'Download the results ZIP after this calculation finishes.'});
@@ -412,7 +544,7 @@ const server = createServer(async (req, res) => {
       const id = url.pathname.slice("/api/sessions/".length);
       const s = runs.get(id)?.session || loadSession(id);
       if (!s) return json(res, 404, { error: "no such session" });
-      return json(res, 200, {...s,title:sessionDisplayTitle(s,selectedLanguage(loadConfigRaw()))});
+      return json(res, 200, {...s,messages:(s.messages||[]).map(message=>publicAssistantMessage(message)),title:sessionDisplayTitle(s,selectedLanguage(loadConfigRaw()))});
     }
     if (req.method === "DELETE" && url.pathname.startsWith("/api/sessions/")) {
       const id = url.pathname.slice("/api/sessions/".length);
@@ -509,12 +641,12 @@ function validatedChatAttachments(sess, requested) {
   const attachments=[...new Set(requested)],workspace=path.join(WORKSPACES_ROOT,sess.id);
   for(const relative of attachments){
     const parts=typeof relative==='string'?relative.split('/'):[];
-    if(parts.length!==2||parts[0]!=='uploads'||!parts[1]||safeUploadName(parts[1])!==parts[1]||!recorded.has(relative))
+    if(parts.length<2||parts[0]!=='uploads'||parts.some(part=>!part||part==='.'||part==='..'||safeUploadName(part)!==part)||!recorded.has(relative))
       throw Object.assign(new Error('An attachment is not a recorded upload in this conversation.'),{status:400,code:'INVALID_ATTACHMENT'});
     try{
       // Use the upload path rules rather than result-download filename exclusions:
       // a user may intentionally upload a file named config.json as input data.
-      const uploadDirectory=path.join(workspace,'uploads'),target=path.join(uploadDirectory,parts[1]);
+      const uploadDirectory=path.join(workspace,'uploads'),target=resolveWorkspacePath(workspace,relative,{internalAccess:true}).target;
       for(const directory of [workspace,uploadDirectory]){
         const stat=fs.lstatSync(directory);
         if(stat.isSymbolicLink()||!stat.isDirectory())throw new Error('Linked or invalid upload directory.');
@@ -549,14 +681,24 @@ async function handleChat(req,res,isDemo) {
   if(fs.existsSync(path.join(SESSIONS,'archive',session+'.json'))) return json(res,409,{error:'Restore this archived conversation before continuing.'});
   const cfg=loadConfig(), sess=loadSession(session)||newSession(session,body.message||body.example||'demo');
   const attachments=validatedChatAttachments(sess,body.attachments);
-  if(!isDemo&&!body.message.trim()&&!attachments.length)return json(res,400,{error:'A message is required.'});
-  const run=runs.start(sess);
+  if(isDemo&&sess.run?.budget&&sess.run.status!=='completed')
+    return json(res,409,{error:'Continue or finish the current task before starting a demo here, or start a new conversation.',
+      code:'RUN_BUDGET_CONTINUE_REQUIRED'});
+  if(!isDemo&&!body.message.trim()&&!attachments.length&&body.continue_run_id===undefined)return json(res,400,{error:'A message is required.'});
+  const budget=isDemo?undefined:prepareRunBudget(sess.run,body.continue_run_id);
+  if(!isDemo&&body.continue_run_id!==undefined&&!body.message.trim())
+    body.message=sess.language==='zh'?'继续未完成的任务，使用刚才明确追加的预算；保留已有结果，避免重复计算。':
+      'Continue the unfinished task using the allowance I just explicitly added. Preserve existing results and avoid repeating calculations.';
+  const run=runs.start(sess,{budget});
   const turnStart=sess.events.length;
   const source=attachments.length&&!body.message.trim()?'upload':body.source;
   const upload=isUploadNotice(body.message,source);
   const language=replyLanguage(body.message,sess,{source});
   sess.language=language;
   run.emit({type:'user',text:body.message||'',...(attachments.length?{attachments}:{}),language,source:upload?'upload':isDemo?'demo':'user',timestamp:Date.now()});
+  sess.title=sessionDisplayTitle(sess,selectedLanguage(cfg));
+  run.emit({type:'session_title',title:sess.title,title_source:sess.title_source||'auto'});
+  run.flush();
   refreshMemory(sess);
   const push=event=>run.emit({timestamp:Date.now(),...(event.type==='error'?{...event,raw_message:event.message,message:localizedError(event.message,language)}:event)});
   push({type:'language',language});
@@ -566,9 +708,11 @@ async function handleChat(req,res,isDemo) {
 }
 async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachments=[]) {
   const sess=run.session, session=sess.id;
-  let agent=null, failure=null, stopAgent=null, phase='request_preparation';
+  let agent=null, failure=null, stopAgent=null, phase='request_preparation',budgetFailure=null;
   const initialCount=sess.messages.length;
   const literalTags=/<\/?think>/i.test(body.message||'')||sess.messages.some(m=>m.role==='user'&&/<\/?think>/i.test(JSON.stringify(m.content)));
+  let textStream=createPublicTextStream();
+  const toolFailures=new Map();
   const persistMessages=()=>{
     if(agent) sess.messages=agent.state.messages.map((message,index)=>cfg.builtin&&index>=initialCount?cleanAssistantReply(message,literalTags):message);
   };
@@ -581,39 +725,50 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
       if(cfg.builtin) {
         phase='local_model_preparation';
         push({type:'status',text:language==='zh'
-          ?`正在准备本地模型的 ${cfg.context_length.toLocaleString()} 词元上下文，并核验实际分配容量…`
-          :`Preparing the local model with ${cfg.context_length.toLocaleString()} context tokens and verifying the actual allocation…`});
+          ?'正在准备本地模型…'
+          :'Preparing the local model…'});
         const runtime=await ensureBuiltinLoaded(cfg.context_length,{signal:run.signal});
         push({type:'runtime',...runtime});
       }
       run.signal.throwIfAborted();
       phase='model_request';
       push({type:'status',text:language==='zh'
-        ?`正在请求${cfg.builtin?'本地':''}语言模型（上下文上限 ${cfg.context_length.toLocaleString()} 个词元）。首次加载或较长对话可能需要等待。`
-        :`Requesting the ${cfg.builtin?'local ':''}language model (${cfg.context_length.toLocaleString()} token context limit). Initial loading or a long conversation may take a while.`});
+        ?'正在处理请求…'
+        :'Working on your request…'});
       const memoryEnabled=cfg.memory_enabled!==false&&sess.memory?.enabled!==false;
       // Notes and explicit user requirements share one source-aware ordering rule.
       const explicit=buildSessionMemory(sess,{workspaceRoot:path.join(WORKSPACES_ROOT,session),includeNotes:memoryEnabled}).geometry;
       const geometry={...(explicit?.monolayer!=null?{monolayer:explicit.monolayer}:{}),...(explicit?.vacuum_A!=null?{vacuum_A:explicit.vacuum_A}:{})};
+      const budget=createRunBudget({state:run.runState.budget,language,
+        onChange:state=>{run.runState.budget=state;push({type:'budget',budget:state});run.flush();},
+        onStop:error=>{budgetFailure=error;if(agent)agent.executionFailure=error;},
+      });
       agent=createPerfumerAgent(cfg,session,sess.messages,geometry,language,context=>{
         sess.context=context; push({type:'context',...context});
-      },{currentMessage:body.message,...(memoryEnabled?{
+      },{currentMessage:body.message,budget,...(memoryEnabled?{
         render:()=>renderSessionMemory(refreshMemory(sess),{query:body.message,language,maxTokens:1600}),
         search:query=>searchSessionMemory(sess,query),
       }:{})});
       stopAgent=()=>agent.abort();
       run.signal.addEventListener('abort',stopAgent,{once:true});
-      agent.subscribe(async event=>{
-        if(event.type==='message_update'){
+      agent.subscribe(event=>{
+        if(event.type==='message_start'&&event.message?.role==='assistant'){
+          textStream=createPublicTextStream();
+        } else if(event.type==='message_update'){
           const item=event.assistantMessageEvent;
-          if(item?.type==='text_delta') push({type:'llm_delta',text:item.delta});
+          if(item?.type==='text_delta'){const text=textStream.write(item.delta);if(text)push({type:'llm_delta',text});}
         } else if(event.type==='message_end'){
           persistMessages();
           if(event.message?.role==='assistant'){
+            const tail=textStream.write('',true);if(tail)push({type:'llm_delta',text:tail});
             const clean=cfg.builtin?cleanAssistantReply(event.message,literalTags):event.message;
-            if(clean!==event.message) push({type:'llm_replace',text:clean.content.filter(c=>c.type==='text').map(c=>c.text).join('')});
-            if(event.message.stopReason==='error'&&!run.signal.aborted){
+            if(clean!==event.message) push({type:'llm_replace',text:createPublicTextStream().write(clean.content.filter(c=>c.type==='text').map(c=>c.text).join(''),true)});
+            if(event.message.stopReason==='error'&&!run.signal.aborted&&!budgetFailure){
               failure=event.message.errorMessage||'The model request failed.'; push({type:'error',message:failure,diagnostics:agent.lastModelDiagnostic||{phase}});
+            }
+            if(['length','aborted'].includes(event.message.stopReason)&&!run.signal.aborted){
+              failure=event.message.stopReason==='length'?'The model response reached its output token limit.':'The model response ended before completion.';
+              push({type:'error',message:failure,diagnostics:{phase,code:'MODEL_RESPONSE_INCOMPLETE'}});
             }
             const usage=event.message.usage;
             const input=Number(usage?.input||0)+Number(usage?.cacheRead||0)+Number(usage?.cacheWrite||0);
@@ -621,16 +776,19 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
           }
         } else if(event.type==='tool_execution_start'){
           phase='tool_execution:'+event.toolName;
-          push({type:'tool_call',name:event.toolName,arguments:JSON.stringify(event.args??{})});
+          push({type:'tool_call',name:event.toolName,call_id:event.toolCallId,arguments:JSON.stringify(event.args??{})});
         } else if(event.type==='tool_execution_update'&&event.partialResult?.details?.progress){
-          push({type:'status',text:localizeProgress(event.partialResult.details.progress,language),raw_text:event.partialResult.details.progress});
+          push({type:'status',call_id:event.toolCallId,text:localizeProgress(event.partialResult.details.progress,language),raw_text:event.partialResult.details.progress});
         } else if(event.type==='tool_execution_end'){
           phase='model_request';
           const details=event.result?.details??{};
           const summary=(event.result?.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(' ');
           const localSummary=event.toolName==='memory_search'?(language==='zh'?'已检索本会话历史记忆。':'Searched this conversation memory.'):
             localizedToolSummary(event.toolName,details,language,summary,event.isError);
-          push({type:'tool_result',name:event.toolName,result:details,summary:localSummary,raw_summary:summary,isError:!!event.isError});
+          const incomplete=event.isError||event.toolName==='relax_structure'&&details.converged===false;
+          if(incomplete&&!run.signal.aborted)toolFailures.set(event.toolCallId,{name:event.toolName,error:localSummary});
+          push({type:'tool_result',name:event.toolName,call_id:event.toolCallId,result:details,summary:localSummary,raw_summary:summary,isError:!!incomplete,
+            ...(run.signal.aborted?{status:'cancelled'}:{})});
           refreshMemory(sess);
         }
       });
@@ -638,6 +796,7 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
       if(run.signal.aborted) agent.abort();
       await request;
       if(agent.executionFailure)throw agent.executionFailure;
+      if(toolFailures.size&&!failure)failure=[...toolFailures.values()].map(item=>item.error).join('\n');
       persistMessages();
       run.signal.throwIfAborted();
       const events=sess.events.slice(turnStart);
@@ -650,19 +809,23 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
     }
   } catch(error){
     persistMessages();
-    if(!run.signal.aborted){failure=String(error?.message||error);push({type:'error',message:failure,diagnostics:errorDiagnostics(error,phase)});}
+    if(!run.signal.aborted){failure=String(error?.message||error);
+      if(budgetFailure)push({type:'status',text:budgetFailure.message,code:'RUN_BUDGET_EXHAUSTED'});
+      else push({type:'error',message:failure,diagnostics:errorDiagnostics(error,phase)});}
   } finally {
     if(stopAgent)run.signal.removeEventListener('abort',stopAgent);
-    refreshMemory(sess);
-    sess.updated=Date.now();
-    run.finish(run.signal.aborted?'cancelled':failure?'failed':'completed',failure?localizedError(failure,language):null);
+    try{refreshMemory(sess);}catch(error){failure ||= String(error?.message||error);}
+    finally{
+      sess.updated=Date.now();
+      run.finish(run.signal.aborted?'cancelled':budgetFailure?'budget_stopped':failure?'failed':'completed',failure?localizedError(failure,language):null);
+    }
   }
 }
 
 /* ---------- demo pipeline (no LLM) ---------- */
 async function yield_demo(channel, session, example, language = 'en', signal, cfg = loadConfig()) {
   channel.push({ type: "status",
-    text: language === 'zh' ? `${example} 内置流程：Perfumer relax model → QE 弛豫 → Perfumer band model → 分析` : `Built-in pipeline for ${example}: Perfumer relax model → QE relaxation → Perfumer band model → analysis` });
+    text: language === 'zh' ? `${example} 内置流程：Perfumer relax model → QE 弛豫 → ${bandModelIdentity().label} → 分析` : `Built-in pipeline for ${example}: Perfumer relax model → QE relaxation → ${bandModelIdentity().label} → analysis` });
   channel.push({ type: "tool_call", name: "relax_structure",
     arguments: JSON.stringify({ structure_spec: example, fmax: 0.05 }) });
   let relax;
@@ -697,19 +860,17 @@ async function yield_demo(channel, session, example, language = 'en', signal, cf
     `**Relaxation**: Perfumer relax model ran ${relax.phases[0].steps} optimizer steps (${relax.ai_step_mode}). ` +
     `Quantum ESPRESSO PBE relax converged to max atomic force ${relax.fmax_final_ev_per_A} eV/Å. ` +
     `Perfumer relax model ΔE=${relax.ai_energy_change_ev} eV; QE ΔE=${relax.qe_energy_change_ev} eV (separate energy references).\n\n` +
-    `**Bands**: Perfumer band model predicts 12 bands under the ${band.convention} convention; predicted gap ≈ ` +
-    `**${a.band_gap_ev} eV** (metallic = ${a.is_metallic_by_prediction}); ` +
+    `**Bands**: ${band.model_version||bandModelIdentity().label} predicts 12 outputs under the ${band.convention} convention. ${bandAnalysisSummary(band,'en')} ` +
     `most dispersive band #${a.most_dispersive_band} ` +
     `(span ${a.band_dispersion_ev[a.most_dispersive_band]} eV).\n\n` +
     `The right-hand panel shows the interactive band chart and the structure. ` +
-    `Energies are on the model's own reference scale; this is an ML prediction ` +
-    `meant for screening — certify with DFT before drawing conclusions.`;
+    `Energies are in eV on the model reference scale.`;
   const chinese = `### ${example} 计算结果\n\n` +
     `**弛豫**：Perfumer relax model 已完成 ${relax.phases[0].steps} 个优化步（${relax.ai_step_mode === 'fixed' ? '固定步数' : '最多步数'}）。` +
     `Quantum ESPRESSO 已收敛，最终最大原子力为 ${relax.fmax_final_ev_per_A} eV/Å。` +
     `Perfumer relax model 能量变化 ${relax.ai_energy_change_ev} eV；QE 能量变化 ${relax.qe_energy_change_ev} eV，两阶段能量基准不同。\n\n` +
-    `**能带**：Perfumer band model 预测 ${band.eigenvalues_ev[0][0].length} 条能带，带隙约为 **${a.band_gap_ev} eV**。` +
-    `使用 QE 弛豫后的结构；这不是 QE 能带计算，不含显式 SOC。`;
+    `**能带**：${band.model_version||bandModelIdentity().label} 预测 ${band.eigenvalues_ev[0][0].length} 条输出。${bandAnalysisSummary(band,'zh')}` +
+    `使用 QE 弛豫后的结构；能量零点为模型参考。`;
   channel.push({ type: "llm_delta", text: (language === 'zh' ? chinese : english) +
     downloadsMarkdown(collectDownloads([
       {type:'tool_result',result:relax}, {type:'tool_result',result:band}
@@ -721,5 +882,35 @@ for(const error of recovery.errors) console.error('Session recovery:',error);
 const recoveredJobs=requestInterruptedJobCancellation(recovery.recovered,WORKSPACES_ROOT);
 if(recoveredJobs.requested||recoveredJobs.errors)console.log('Interrupted job cancellation requests:',JSON.stringify(recoveredJobs));
 server.listen(PORT, HOST, () => {
-  console.log(`Perfumer agent running: http://${HOST}:${PORT} (sandbox=${SANDBOX_MODE})`);
+  const actualPort=server.address().port;
+  console.log(`Perfumer agent running: http://${HOST}:${actualPort} (sandbox=${SANDBOX_MODE})`);
+  if(process.env.PERFUMER_DESKTOP==='1')process.send?.({type:'ready',port:actualPort});
 });
+
+// Only an owned desktop IPC channel can request shutdown. No public stop route.
+if(process.env.PERFUMER_DESKTOP==='1' && process.send){
+  let stopping=false;
+  const shutdown=async()=>{
+    if(stopping)return;stopping=true;
+    server.close();
+    for(const run of [...runs.activeRuns.values()])if(run.active)run.cancel();
+    const deadline=Date.now()+20000;
+    while([...runs.activeRuns.values()].some(run=>run.active)&&Date.now()<deadline)
+      await new Promise(resolve=>setTimeout(resolve,100));
+    if([...runs.activeRuns.values()].some(run=>run.active)){
+      // Leave the parent alive for the desktop host's owned process-tree cleanup.
+      // Exiting first would orphan an unresponsive worker on Windows.
+      console.error('Waiting for desktop process-tree cleanup after cancellation deadline.');
+      if(!process.connected&&process.platform==='win32'){
+        const {spawn}=await import('node:child_process');
+        const killer=spawn('taskkill.exe',['/PID',String(process.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});
+        killer.once('error',()=>process.exit(1));
+      }
+      return;
+    }
+    server.closeAllConnections();
+    process.exit(0);
+  };
+  process.on('message',message=>{if(message?.type==='shutdown')void shutdown();});
+  process.on('disconnect',()=>void shutdown());
+}

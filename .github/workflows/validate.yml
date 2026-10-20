@@ -31,3 +31,5 @@ jobs:
           npm run test:release
       - name: Scientific and input-library guards
         run: python agent/perfumer/scripts/test-science.py
+      - name: Desktop settings, isolation and lifecycle
+        run: node --test desktop/tests/*.test.mjs
