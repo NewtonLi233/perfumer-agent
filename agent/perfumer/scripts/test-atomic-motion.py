@@ -186,7 +186,7 @@ class AtomicMotionTests(unittest.TestCase):
             (root / 'metadata.json').write_text(json.dumps(metadata))
             config = dict(pseudo_directory=tmp, pseudo_metadata=str(root / 'metadata.json'), kspacing_inverse_A=.3,
                 soc=False, occupations='smearing', smearing='mv', degauss_ry=.02, nstep=100, timeout_seconds=120,
-                etot_conv_thr_ry=1e-5, conv_thr_ry=1e-8, electron_maxstep=100, mixing_beta=.3, wsl_distribution='unused')
+                etot_conv_thr_ry=1e-5, conv_thr_ry=1e-8, electron_maxstep=100, mixing_beta=.3, wsl_distribution='unused', mpi_ranks=1)
             (root / 'qe-config.json').write_text(json.dumps(config))
             def fake_launcher(*args, **kwargs):
                 folder = next((root / 'qe').iterdir())
@@ -251,6 +251,7 @@ class AtomicMotionTests(unittest.TestCase):
             Path(tmp, 'ai-state.json').write_text(json.dumps(dict(input_hash=fingerprint(original), structure=to_structure(previous))))
             calculator = types.SimpleNamespace(MACECalculator=ConstantForce)
             with (patch.dict(sys.modules, {'mace.calculators': calculator}),
+                  patch.object(relax_infer, 'mace_calculator', return_value=ConstantForce()),
                   patch.object(relax_infer, 'preflight_pseudopotentials'),
                   patch.object(relax_infer, 'relax_model_provenance', return_value={'test_double': True}),
                   patch.object(relax_infer, 'relax_qe') as qe,

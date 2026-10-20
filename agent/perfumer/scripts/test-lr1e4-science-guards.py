@@ -25,6 +25,7 @@ import relax_infer
 import worker
 from structures import fingerprint, load_structure, to_structure, to_atoms
 from result_exports import export_result
+from model_assets import ModelAssetError
 
 
 class ZeroForce(Calculator):
@@ -55,7 +56,7 @@ class ScienceGuards(unittest.TestCase):
         config = dict(pseudo_directory=str(config_root), pseudo_metadata=str(config_root / 'metadata.json'),
             kspacing_inverse_A=.3, soc=False, occupations='smearing', smearing='mv', degauss_ry=.02,
             nstep=100, timeout_seconds=120, etot_conv_thr_ry=1e-5, conv_thr_ry=1e-8,
-            electron_maxstep=100, mixing_beta=.3, wsl_distribution='unused')
+            electron_maxstep=100, mixing_beta=.3, wsl_distribution='unused', mpi_ranks=1)
         (config_root / 'qe-config.json').write_text(json.dumps(config))
         config_patch = patch.object(qe_infer, 'ROOT', config_root)
         config_patch.start()
@@ -120,6 +121,7 @@ class ScienceGuards(unittest.TestCase):
             fmax_final_ev_per_A=None, energy_change_ev=None, artifacts={},
             energy_initial_ev=None, energy_final_ev=None, steps=0, error='MOCK QE failure')
         with patch.dict(sys.modules, {'mace.calculators': types.SimpleNamespace(MACECalculator=ZeroForce)}), \
+                patch.object(relax_infer, 'mace_calculator', return_value=ZeroForce()), \
                 patch.object(relax_infer, 'relax_qe', return_value=failed), \
                 patch.object(relax_infer, 'relax_model_provenance', return_value={'test_double': True}), \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -155,11 +157,12 @@ class ScienceGuards(unittest.TestCase):
     def test_wrong_relax_checkpoint_hash_fails(self):
         path = self.ws / 'wrong.model'
         path.write_bytes(b'not the deployed model')
-        with patch.object(relax_infer, 'RELAX_MODEL', path), self.assertRaisesRegex(ValueError, 'SHA256 mismatch'):
+        with patch.object(relax_infer, 'RELAX_MODEL', path), self.assertRaisesRegex(ModelAssetError, 'SHA256 does not match'):
             relax_infer.relax_model_provenance()
 
     def test_relax_model_unsupported_element_fails_before_optimizer(self):
         with patch.dict(sys.modules, {'mace.calculators': types.SimpleNamespace(MACECalculator=ZeroForce)}), \
+                patch.object(relax_infer, 'mace_calculator', return_value=ZeroForce()), \
                 patch.object(relax_infer, 'relax_model_provenance', return_value={'test_double': True}), \
                 contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'does not support: Si'):
             relax_infer.relax_structure(load_structure('Si'), workspace=self.ws)
@@ -214,12 +217,18 @@ class ScienceGuards(unittest.TestCase):
             self.assertTrue(np.allclose(parsed.get_all_distances(mic=True), source.get_all_distances(mic=True)))
 
     def test_raw_band_csv_preserves_values(self):
-        values = [[[-1.12345678912345, 2.98765432198765], [-.54321098765432, 3.45678901234567]]]
-        result = dict(eigenvalues_ev=values, kpoints_frac=[[0, 0, 0], [.5, 0, 0]], kpath_x=[0., .123456789])
+        # The model contract has twelve columns; retain high-precision values
+        # while exercising the real analysis and CSV export together.
+        values = np.arange(24, dtype=float).reshape(1, 2, 12).tolist()
+        values[0][0][:2] = [-1.12345678912345, 2.98765432198765]
+        values[0][1][:2] = [-.54321098765432, 3.45678901234567]
+        expected = deepcopy(values)
+        result = dict(eigenvalues_ev=values, convention='vb', kpoints_frac=[[0, 0, 0], [.5, 0, 0]], kpath_x=[0., .123456789])
         export_result('predict_band_structure', result, self.ws, 'mock-band')
         with (self.ws / 'exports/mock-band/ml_bands.csv').open(encoding='utf-8', newline='') as handle:
             rows = list(csv.DictReader(handle))
-        self.assertEqual([[float(row['band_0_eV']), float(row['band_1_eV'])] for row in rows], values[0])
+        self.assertEqual([[float(row[f'band_{i}_eV']) for i in range(12)] for row in rows], expected[0])
+        self.assertEqual(result['eigenvalues_ev'], expected)
 
 
 if __name__ == '__main__':
