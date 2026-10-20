@@ -63,12 +63,20 @@ const tests=[
   "test-runner-cancellation.mjs"
 ];
 const dataRoot=fs.mkdtempSync(path.join(os.tmpdir(),'perfumer-release-tests-'));
+// This integration suite launches four real Python workers. Cold starts on
+// hosted Windows runners can exceed the usual two-minute suite allowance.
+const suiteTimeouts=new Map([['test-library-discovery-tools.mjs',300000]]);
 const failures=[];
 try { for (const test of tests) {
-  console.log(`\nRUN ${test}`);
-  const result=spawnSync(process.execPath,['scripts/'+test],{cwd:root,stdio:'inherit',windowsHide:true,timeout:120000,
+  const timeout=suiteTimeouts.get(test)||120000,started=performance.now();
+  console.log(`\nRUN ${test} (timeout ${timeout/1000}s)`);
+  const result=spawnSync(process.execPath,['scripts/'+test],{cwd:root,stdio:'inherit',windowsHide:true,timeout,
     env:{...process.env,PERFUMER_DATA_DIR:dataRoot}});
-  if(result.error || result.status!==0) failures.push(test);
+  if(result.error || result.status!==0) {
+    failures.push(test);
+    console.error(`FAIL ${test}: ${JSON.stringify({elapsed_ms:Math.round(performance.now()-started),timeout_ms:timeout,
+      exit_code:result.status,signal:result.signal,error:result.error?{code:result.error.code,message:result.error.message}:undefined})}`);
+  }
 } } finally { fs.rmSync(dataRoot,{recursive:true,force:true}); }
 if(failures.length)throw new Error('Failed suites: '+failures.join(', '));
 console.log('Release regression suite passed. No real LLM or QE jobs were submitted.');
