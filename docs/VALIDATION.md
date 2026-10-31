@@ -1,18 +1,20 @@
 # Perfumer 1.5.1 source validation and delivery evidence
 
-The following source checks ran in the isolated 1.5.1 Windows checkout on
-2026-10-31. They did not write to the active installation or user profile.
+These checks ran in an isolated 1.5.1 Windows checkout without writing to the
+active installation or user profile.
 
-- Final desktop unit/integration suite: 84/84 passed (`desktop-final.log`).
-- Final JavaScript application regression: all 57 groups passed
-  (`release-final.log`).
-- Final Python scientific regression: 12 groups / 153 cases passed, including
-  automatic selection, QE evidence and electronic-prior checks
-  (`science-final.log`).
-- UI presentation: 14/14, including automatic-selection provenance without
-  upgrading estimated quantities to verified physical gaps.
-- Band display: 19/19; band analysis: 11/11; material/result identity: 8/8.
-- Context-management suite passed with the updated system prompt and tool schemas.
+- Desktop unit/integration suite: 84/84 passed; the tested desktop source remained
+  unchanged during the scientific transition repair (`desktop-final.log`).
+- Final Python scientific regression: 16 groups / 194 executed tests passed,
+  including training-basis selection, charge boundaries, lineage, condition
+  templates, QE evidence and actual checkpoint inference (`science-final.log`).
+  One optional installed-corpus class was skipped because its external fixture
+  was not supplied; it is not included in the 194 executed tests.
+- Basis-provenance UI presentation: 15/15, including separate model request and
+  actual QE counts/conditions in both languages, unchanged spectra and historical
+  results without fabricated lineage (`ui-basis-provenance.log`).
+- Band display: 19/19; band analysis: 11/11. Context-management checks passed with
+  the revised system prompt and tool schemas.
 - Real Electron history/usage checks: 7/7. The upper-right dock was measured at
   1440, 1100, 760 and 420 px window widths, with no message/composer overlap.
   Results hide/show, saved counters, explicit continuation and restart passed.
@@ -20,24 +22,43 @@ The following source checks ran in the isolated 1.5.1 Windows checkout on
   questionnaire. Wide and narrow screenshots were visually inspected.
 - Changed JavaScript syntax and Git whitespace checks passed.
 
-These history/usage checks used an isolated local fixture. A separate production
-Electron rendering check loaded the completed real AI-relaxation/QE/band results
-for GaAs, Ge and NaCl from the earlier 68,974-record source. All three showed
-12 curves over 60 k points, with all 720 raw nodes per case preserved exactly.
-Automatic-selection evidence, two relaxation stages, recorded QE convergence,
-Results/dock visibility and unchanged source JSON hashes passed. Nine screenshots
-were visually inspected. The renderer started no model/API/scientific jobs and
-made no external requests. Corrected final band results were used; the earlier
-out-of-range feature-input diagnostics were retained separately and rejected.
-This check does not validate the decision index built from the newer 114,852-record
-source or establish predictive accuracy.
+The history/usage checks used a local fixture. Separate real AI-relaxation/QE/band
+runs from the newer 114,852-record source verified the repaired transition for:
 
-Each build's delivery-directory acceptance report records checks against the
-newer index, complete scientific workflows, installer extraction and installed
-UI/runtime behavior. This source summary does not claim those build-specific
+| Material / source record | Model request electrons | Actual QE electrons | Selected global ranks |
+| --- | ---: | ---: | --- |
+| ZnSe / 3149 | 18 | 26 | 4–15 |
+| MgO / 16742 | 14 | 8 | 2–13 |
+| Ge / 110616 | 28 | 28 | 9–20, estimated after conflicting source windows |
+
+The independent pipeline evidence is `fullflow-summary-training-basis.json`.
+ZnSe and MgO retain their training request basis through verified geometry
+lineage. Ge preserves the source conflict and uses the recorded bounded estimate;
+equal electron counts do not establish cross-pseudopotential equivalence.
+
+Actual production Electron rendering of these final three results passed, with
+12 curves over 60 k points and all 720 original nodes per case preserved exactly.
+The displayed model/QE counts, separate conditions and lineage matched the source
+JSON. Results/dock visibility and unchanged scientific-file hashes passed. Nine
+screenshots were visually inspected (`app-render-training-basis/render-results.json`).
+This renderer performed no scientific/API calls or external requests. These are
+contract, workflow and presentation checks, not a held-out accuracy benchmark.
+
+GaN / 40034 remains a separate failed diagnostic: QE did not reach verified
+ionic/electronic convergence, with final force 0.070857 eV/Å above the 0.05 eV/Å
+target. Band prediction was blocked; it is not counted among the three successes.
+
+Earlier GaAs/Ge/NaCl checks covered rendering/data preservation only. Superseded
+ZnSe output exposed a `basis_mismatch` (training Ne=18 / ranks 4–15 replaced by
+QE Ne=26 / ranks 8–19), and earlier untrained-feature diagnostics produced invalid
+energy scales. Those outputs and their installer candidate remain diagnostic
+evidence and do not count as acceptance of the repaired scientific contract.
+
+Each build's delivery-directory acceptance report records the complete JavaScript
+suite exit status, scientific evidence, installer extraction and installed
+UI/runtime behavior. This source summary does not claim build-specific installer
 checks passed and does not replace that report. Scientific weights are unchanged;
-source checks alone do not establish scientific accuracy or fresh-machine
-installation behavior.
+source checks alone do not establish scientific accuracy or fresh-machine behavior.
 
 ## Previous release: 1.5.0
 

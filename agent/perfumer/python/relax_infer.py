@@ -12,6 +12,7 @@ from atomic_motion import capture_frame, attach_motion
 from relax_identity import release_identity
 from model_assets import verified_asset, mace_calculator
 from resource_budget import plan_structure
+from relaxation_lineage import save_initial_structure, strict_geometry_sha256
 
 _root = Path(__file__).resolve().parents[3]
 _default_model = _root / 'models/Perfumer-relax-model.model'
@@ -53,6 +54,8 @@ def relax_structure(structure, fmax=0.05, ai_steps=100, ai_step_mode='fixed', co
     ws = Path(workspace); ws.mkdir(parents=True, exist_ok=True)
     source_hash = fingerprint(structure)
     original = structure
+    original_geometry_hash = strict_geometry_sha256(original)
+    original_geometry_verified = True
     if continue_relax:
         state_file = ws / 'ai-state.json'
         if not state_file.exists():
@@ -60,10 +63,15 @@ def relax_structure(structure, fmax=0.05, ai_steps=100, ai_step_mode='fixed', co
         previous = json.loads(state_file.read_text(encoding='utf-8'))
         if previous['input_hash'] != source_hash:
             raise ValueError('Cannot resume: structure differs from the previous input.')
+        if previous.get('input_geometry_sha256') is not None and previous['input_geometry_sha256'] != original_geometry_hash:
+            raise ValueError('Cannot resume: original structure differs at full precision from the previous input.')
+        original_geometry_verified = (previous.get('input_geometry_sha256') == original_geometry_hash
+                                      and previous.get('input_geometry_verified') is True)
         structure = previous['structure']
     # A resumed call starts at its saved AI geometry, not the original request.
     run_start = deepcopy(structure)
-    dump(ws / 'relaxation-state.json', dict(schema_version=2, input_hash=source_hash,
+    initial_lineage = save_initial_structure(ws, original, verified=original_geometry_verified)
+    dump(ws / 'relaxation-state.json', dict(schema_version=3, input_hash=source_hash, **initial_lineage,
         converged=False, refinement_run=False, engine='pending QE', fmax_target_ev_per_A=fmax))
     preflight_pseudopotentials(structure)
     resource_plan = plan_structure(structure, 1, relaxation=True)
@@ -110,7 +118,8 @@ def relax_structure(structure, fmax=0.05, ai_steps=100, ai_step_mode='fixed', co
     ai_converged = trajectory[-1]['fmax_ev_per_A'] <= target
     metadata = {'preparation': original['preparation']} if 'preparation' in original else None
     ai_structure = to_structure(atoms, name=original.get('name', 'relaxed'), metadata=metadata)
-    dump(ws / 'ai-state.json', dict(input_hash=source_hash, structure=ai_structure, converged=ai_converged))
+    dump(ws / 'ai-state.json', dict(input_hash=source_hash, input_geometry_sha256=original_geometry_hash,
+        input_geometry_verified=original_geometry_verified, structure=ai_structure, converged=ai_converged))
     ai_delta = trajectory[-1]['energy_ev'] - trajectory[0]['energy_ev']
     result = dict(converged=False, ai_converged=ai_converged, refinement_run=False,
         input_structure=original, run_start_structure=run_start, run_start_hash=fingerprint(run_start),
@@ -148,8 +157,9 @@ def relax_structure(structure, fmax=0.05, ai_steps=100, ai_step_mode='fixed', co
     result['phases'].append(dict(name='QE / PBE / BFGS', steps=qe['steps'], converged=qe['converged'],
                                 fmax_target_ev_per_A=fmax, energy_change_ev=qe['energy_change_ev']))
     runner = qe.get('runner') or {}
-    dump(ws / 'relaxation-state.json', dict(schema_version=2,
+    dump(ws / 'relaxation-state.json', dict(schema_version=3, **initial_lineage,
         input_hash=source_hash, output_hash=fingerprint(qe['structure']),
+        output_geometry_sha256=strict_geometry_sha256(qe['structure']),
         converged=qe['converged'], refinement_run=True, engine='Quantum ESPRESSO pw.x',
         qe_artifacts=qe['artifacts'], fmax_target_ev_per_A=fmax,
         fmax_final_ev_per_A=qe['fmax_final_ev_per_A'],

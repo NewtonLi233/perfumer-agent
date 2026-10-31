@@ -39,7 +39,7 @@ for(const tree of trees)copyTree(tree);
 const priorDirectory='band_package/electronic-prior',priorManifest=priorDirectory+'/manifest.json';
 const prior=JSON.parse(fs.readFileSync(path.join(root,priorManifest),'utf8'));
 const priorDatabase=priorDirectory+'/decisions.sqlite3';
-if(prior.schema_version!=='perfumer-electronic-prior-v2'||prior.artifact?.basename!=='decisions.sqlite3'||
+if(prior.schema_version!=='perfumer-electronic-prior-v3'||prior.artifact?.basename!=='decisions.sqlite3'||
   !tracked.has(priorManifest)||!tracked.has(priorDatabase)||
   fs.statSync(path.join(root,priorDatabase)).size!==prior.artifact.size_bytes||
   await sha256(path.join(root,priorDatabase))!==prior.artifact.sha256)throw Error('Internal electronic decision catalog integrity check failed.');

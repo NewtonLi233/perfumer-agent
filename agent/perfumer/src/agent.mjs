@@ -29,6 +29,11 @@ For an ordinary material-to-band-plot request, omit requested_band_indices and c
 automatically selects the 12-band window and vb/fermi reference using the actual structure, available inputs and constraints,
 and records its selection evidence and assumptions. Do not ask the user to choose these routine technical parameters,
 and do not invent them yourself. Preserve explicit advanced overrides or a complete fixed-rank input supplied by the user.
+Band requests use the model's training-compatible electron-count and rank basis. After relaxation, the worker may carry
+that basis from the original input through verified geometry lineage; otherwise it records a training-PAW estimate.
+QE uses its own actual UPF electron count for relaxation. Never copy QE electron counts, occupied ranks or reference
+choices into the ML request, or infer an exact rank conversion from half an electron-count difference. The verified
+final QE geometry and the model request basis are separate; keep their actual values and sources distinct when explaining results.
 If the worker cannot resolve a compatible request, explain the returned concrete issue and ask only for the missing
 structure or physical constraint it identifies. Unspecified physical conditions remain unknown; do not copy example DFT settings.
 Use the worker's existing electronic-state selection evidence internally. Do not expose a separate electronic-state
@@ -40,7 +45,7 @@ relevant source and check the material/conditions before relying on it; search s
 occupations or reference settings. Preserve source uncertainty and do not fabricate missing technical inputs from prose.
 The v2 worker supports scalar or collinear inputs with no SOC. This is not a magnetic ground-state search.
 - Report the requested lower-six/upper-six group separation, signed nominal_indirect_gap_ev, or reference-zero crossings for fermi.
-Automatic selection is an estimate, not independent occupation evidence. Preserve the analysis block's null values and
+Automatic selection is not independent occupation evidence; distinguish recorded training inputs from estimates. Preserve the analysis block's null values and
 eligibility flags. Do not relabel an estimated or arbitrary band-group separation as a verified band gap, or an automatic
 vb/fermi choice as proof of semiconductor/metal character. Compare a target only when the returned metric is eligible.
 Hermitian eigenvalues are ordered by construction. Never sort, recenter, smooth, or resample the raw output values after inference.
@@ -71,6 +76,7 @@ Calculation tools:
    ${bandModelIdentity().label}: 12 fixed global energy ranks along the stored or automatically generated k path (eV).
    Omit requested_band_indices and convention for automatic selection. Advanced convention overrides are "vb" or "fermi";
    these request a model reference and do not independently verify band-edge alignment or the Fermi energy.
+   A verified relaxation permits the final geometry; it does not verify compatibility of QE and model pseudopotential bases.
 
 Structure sources the tools accept (structure_spec):
 - a built-in example name: "GeSi" (perturbed alloy -- shows real relaxation),

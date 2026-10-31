@@ -226,6 +226,40 @@ test('automatic band selection renders its evidence without upgrading an estimat
   assert.doesNotMatch(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Selected automatically/,'Old results must not acquire fabricated automatic-selection evidence.');
 });
 
+test('post-relaxation provenance separates training model inputs from actual QE counts without changing spectra',()=>{
+  const h=harness(),row=Array.from({length:12},(_,i)=>i-6);
+  const res={model_version:'Perfumer-band model',geometry_source:'QE-relaxed',convention:'vb',energy_reference:'shared_vbm_zero',
+    band_axis_semantics:'fixed_global_energy_rank',requested_band_indices:[Array.from({length:12},(_,i)=>i+4)],
+    eigenvalues_ev:[[row,row]],kpath_x:[0,1],model_input:{physical_conditions:{electron_count:18,known_mask:{electron_count:true}}},
+    qe_electronic_evidence:{electron_count:26,physical_conditions:{electron_count:26,known_mask:{electron_count:true}}},
+    relaxation_lineage:{verified:true,source_structure_fingerprint:'synthetic-source',final_structure_fingerprint:'synthetic-final'},
+    band_request_resolution:{mode:'automatic',estimated:false,electron_count:{value:18,source:'training_metadata',verified:true},
+      model_basis:{source:'training_metadata',kind:'source_training_basis',inheritance_verified:true},
+      basis_comparison:{model_electron_count:18,qe_electron_count:26,electron_count_differs:true,compatible:false,rank_offset_applied:false}}};
+  h.context.res=res;const before=JSON.stringify(res);
+  for(const language of ['en','zh']){
+    h.run(`uiLanguage='${language}';drawBand(res)`);
+    const nodes=h.$('#bandProvenanceData').children,details=new Map();
+    for(let i=0;i<nodes.length;i+=2)details.set(nodes[i].textContent,nodes[i+1].textContent);
+    assert.equal(details.get(language==='en'?'Model request electrons':'模型请求电子数'),'18');
+    assert.equal(details.get(language==='en'?'Actual QE electrons':'QE 实际电子数'),'26');
+    assert.equal(JSON.parse(details.get(language==='en'?'Model input conditions':'模型输入条件')).electron_count,18);
+    assert.equal(JSON.parse(details.get(language==='en'?'Actual QE calculation conditions':'QE 实际计算条件')).electron_count,26);
+    assert.equal(JSON.parse(details.get(language==='en'?'Relaxation geometry lineage':'弛豫几何关联')).source_structure_fingerprint,'synthetic-source');
+    assert.match(details.get(language==='en'?'Basis handling':'基础处理'),language==='en'?/without shifting model ranks/:/未按电子数差平移/);
+    assert.equal(h.charts.at(-1).option.series[0].name,language==='en'?'Band 4':'能带 4');
+  }
+  assert.equal(JSON.stringify(res),before);
+  const legacy=structuredClone(res);delete legacy.band_request_resolution.model_basis;
+  delete legacy.qe_electronic_evidence;delete legacy.relaxation_lineage;
+  legacy.band_request_resolution.rank_source='qe_final_xml';legacy.band_request_resolution.electron_count={value:26,source:'qe_final_xml',verified:true};
+  legacy.band_request_resolution.source_evidence={source:'qe_final_xml',physical_conditions:{electron_count:26}};
+  delete legacy.band_request_resolution.qe_evidence;delete legacy.band_request_resolution.basis_comparison;
+  h.context.res=legacy;h.run("uiLanguage='en';drawBand(res)");
+  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/historical result used the QE count basis without recorded training-basis compatibility/);
+  assert.equal(legacy.band_request_resolution.model_basis,undefined,'Historical records must not acquire fabricated lineage.');
+});
+
 test('spin headers recompute each raw channel instead of repeating stale historical gaps',()=>{
   const h=harness(),row=[-4,-3,-2,-1,.4,.1,.8,.3,.5,.6,.7,.9];
   const raw=[[row.slice(),row.slice()],[row.map((value,index)=>index<6?value-2:value),row.map((value,index)=>index<6?value-2:value)]];

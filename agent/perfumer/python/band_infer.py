@@ -128,7 +128,7 @@ def prepare_band_input(structure, convention=None, n_kpoints=60, kpath_frac=None
         convention=convention, requested_band_indices=requested_band_indices, n_spin=n_spin,
         physical_conditions=physical_conditions, archived=archived, selection_context=selection_context)
     if (archived is None and physical_conditions is None
-            and resolution['electron_count']['source'] in ('qe_final_xml', 'internal_electronic_prior')):
+            and resolution['electron_count']['source'] in ('training_request_basis', 'internal_electronic_prior')):
         # Only these observed training features are automatically encoded. QE
         # contains valid fields the frozen schema NEVER observed during fitting;
         # its unknown-kind numeric branch would otherwise feed raw values into
@@ -138,7 +138,11 @@ def prepare_band_input(structure, convention=None, n_kpoints=60, kpath_frac=None
                      'spin_orbit': False, 'noncollinear': False},
             'known_mask': {'electron_count': True, 'spin': {'representation': True,
                          'spin_orbit': True, 'noncollinear': True}}}
-        resolution['model_condition_policy'] = 'source_electron_count_and_spin_only_v1'
+        if isinstance(resolution.get('model_target_conditions'),dict):
+            physical_conditions = deepcopy(resolution['model_target_conditions'])
+            resolution['model_condition_policy'] = 'supported_training_condition_template_v1'
+        else:
+            resolution['model_condition_policy'] = 'training_basis_electron_count_and_spin_only_v2'
     request = build_request(structure, q, breaks, labels, convention=convention,
         requested_band_indices=requested_band_indices, n_spin=n_spin, physical_conditions=physical_conditions, archived=archived)
     structure = ordered_structure(request)

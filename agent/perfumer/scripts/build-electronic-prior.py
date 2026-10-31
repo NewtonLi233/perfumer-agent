@@ -12,6 +12,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'python'))
 from electronic_prior import SCHEMA, canonical, digest, geometry_key, formula_key, pseudo_group
+from training_condition_templates import pack_training_conditions, PROJECTION_VERSION
 
 
 def fixed_rank_starts(inp, out, spin, q):
@@ -137,8 +138,11 @@ def build(source, index, output, expected_source=None, expected_index=None, expe
         anchor BLOB NOT NULL, path BLOB NOT NULL, stable INTEGER NOT NULL,rank_kind INTEGER NOT NULL,
         PRIMARY KEY(geometry,conditions,record_id)) WITHOUT ROWID;
       CREATE TABLE formula_priors(formula BLOB NOT NULL,pseudo BLOB NOT NULL,ne_per_formula REAL NOT NULL,
-        reference INTEGER NOT NULL,records INTEGER NOT NULL,PRIMARY KEY(formula,pseudo,ne_per_formula)) WITHOUT ROWID;''')
+        reference INTEGER NOT NULL,records INTEGER NOT NULL,PRIMARY KEY(formula,pseudo,ne_per_formula)) WITHOUT ROWID;
+      CREATE TABLE training_conditions(conditions BLOB PRIMARY KEY,pc_zlib BLOB NOT NULL,
+        pc_sha256 BLOB NOT NULL,projection_version TEXT NOT NULL,projection_json TEXT NOT NULL);''')
     sha, errors, stats, aggregates = hashlib.sha256(), Counter(), Counter(), defaultdict(lambda:defaultdict(set))
+    handled_conditions, template_errors, template_stats = set(), Counter(), Counter()
     offset, started, processed = 0, time.monotonic(), 0
     with source.open('rb') as raw, (index.open(encoding='utf-8') if index is not None else nullcontext()) as offsets:
         for number, line in enumerate(raw, 1):
@@ -153,7 +157,10 @@ def build(source, index, output, expected_source=None, expected_index=None, expe
                     raise ValueError('Source record offset does not match the pinned index.')
             sha.update(line); offset += len(line); processed = number
             try:
-                row, aggregate = extract_record(json.loads(line))
+                record = json.loads(line)
+                inp = json.loads(record['input']) if isinstance(record['input'], str) else record['input']
+                record['input'] = inp
+                row, aggregate = extract_record(record)
                 con.execute('INSERT INTO samples VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (*row[:2],number,*row[2:]))
                 stats['indexed'] += 1
                 stats['scalar' if row[3] == 1 else 'collinear'] += 1
@@ -161,6 +168,16 @@ def build(source, index, output, expected_source=None, expected_index=None, expe
                 stats['rank_evidence_'+str(row[-1])] += 1
                 if aggregate:
                     aggregates[aggregate[:3]][aggregate[3]].add(row[0])
+                if row[1] not in handled_conditions:
+                    handled_conditions.add(row[1])
+                    try:
+                        compressed, payload_sha, projection = pack_training_conditions(inp['physical_conditions'], len(inp['structure']['sites']))
+                        con.execute('INSERT INTO training_conditions VALUES(?,?,?,?,?)',
+                            (row[1], compressed, payload_sha, PROJECTION_VERSION, canonical(projection)))
+                        template_stats['stored'] += 1
+                        template_stats['templates_with_removed_known_fields'] += bool(projection['removed_known_fields'])
+                    except (ValueError, KeyError, TypeError, IndexError) as error:
+                        template_errors[str(error)] += 1
             except (ValueError, KeyError, TypeError, IndexError) as error:
                 errors[str(error)] += 1
             if number % 5000 == 0:
@@ -178,6 +195,8 @@ def build(source, index, output, expected_source=None, expected_index=None, expe
     for (formula,pseudo,ne), counts in aggregates.items():
         reference = next(iter(counts)) if len(counts)==1 else -1
         con.execute('INSERT INTO formula_priors VALUES(?,?,?,?,?)',(formula,pseudo,ne,reference,len(set.union(*counts.values()))))
+    template_stats['records_with_templates'] = con.execute(
+        'SELECT count(*) FROM samples s JOIN training_conditions t ON s.conditions=t.conditions').fetchone()[0]
     con.commit(); con.execute('VACUUM'); con.close()
     with database.open('rb') as stream:
         dbsha = hashlib.file_digest(stream,'sha256').hexdigest()
@@ -185,10 +204,14 @@ def build(source, index, output, expected_source=None, expected_index=None, expe
         'source_index':{'basename':index.name,'sha256':index_sha} if index is not None else None,'statistics':dict(stats),'skipped':dict(errors),
         'formula_groups':len(aggregates),'formula_policy':'unanimous reference, >=3 distinct geometries, scalar no-Hubbard, same pseudo group and electron count per reduced formula; never transfers ranks',
         'rank_evidence':{'0':'unavailable','1':'first native columns + 1 estimated global ranks','2':'declared fixed global ranks with consistent aliases, boundary and source sorting provenance'},
+        'training_conditions':{'projection_version':PROJECTION_VERSION,'statistics':dict(template_stats),
+            'rejected_unique_conditions':dict(template_errors),
+            'semantics':'Input-only ML target-protocol conditions; not the actual settings of a QE relaxation. Known trained feature values and site alignment are preserved; unsupported known fields are explicitly removed.'},
         'geometry_matching':'full-precision canonical numeric lattice and periodic fractional sites, original atom order; no fuzzy or formula geometry matching',
         'excluded':['raw structures','raw source instructions','eigenvalues','reference energies','band gaps','k-point paths'],
         'builder_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        'builder_helpers_sha256':{'electronic_prior.py':hashlib.sha256((Path(__file__).resolve().parents[1]/'python/electronic_prior.py').read_bytes()).hexdigest()},
+        'builder_helpers_sha256':{name:hashlib.sha256((Path(__file__).resolve().parents[1]/'python'/name).read_bytes()).hexdigest()
+            for name in ('electronic_prior.py','training_condition_templates.py')},
         'artifact':{'basename':database.name,'sha256':dbsha,'size_bytes':database.stat().st_size}}
     (output/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
     print(json.dumps({'complete':True,'seconds':round(time.monotonic()-started,1),**manifest['artifact'],'statistics':dict(stats),'skipped':dict(errors)}),flush=True)

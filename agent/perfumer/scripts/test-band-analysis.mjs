@@ -129,7 +129,8 @@ test('agent delegates routine v2 selection while saved v1 summaries retain their
   const prompt = fs.readFileSync(new URL('../src/agent.mjs', import.meta.url), 'utf8');
   assert(!prompt.includes('inconsistent ordering makes the gap indeterminate'));
   assert.match(prompt,/ordinary material-to-band-plot request, omit requested_band_indices and convention/);
-  assert.match(prompt,/Automatic selection is an estimate, not independent occupation evidence/);
+  assert.match(prompt,/Automatic selection is not independent occupation evidence/);
+  assert.match(prompt,/distinguish recorded training inputs from estimates/);
   assert.doesNotMatch(prompt,/Ask for the missing window\/reference|Require a window\/reference for screening|Require explicit convention and fixed ranks/);
   assert(prompt.includes('Hermitian eigenvalues are ordered by construction'));
   for (const language of ['en', 'zh']) for (const source of [result(), {analysis: {nominal_indirect_gap_ev: -.4}}])

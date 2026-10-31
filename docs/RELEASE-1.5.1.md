@@ -6,10 +6,16 @@ Explicitly requested relaxation still must finish with verified QE convergence
 before prediction. Uploaded geometry and explicit advanced choices retain priority.
 
 The worker supplies the fixed 12-rank model contract internally. It preserves
-complete recorded inputs, uses matching verified final QE evidence when available,
-then consults a compact internal electronic-state metadata index when compatible.
+complete recorded model inputs and uses compatible training-basis evidence from a
+compact internal metadata index. After relaxation, source-basis inheritance requires
+verified original-to-final geometry lineage; the predicted geometry is the actual
+verified QE result. Without reliable source-basis evidence, selection uses the
+documented training-PAW estimate instead of QE's occupied-band count.
 The index retains 113,318 supported records from the newer 114,852-record fixed-index
 source; 1,534 records with unsupported or unknown physics are excluded. It stores
+28,713 input-only training-condition templates, covering all indexed records with
+no projection rejections or known-field removals in this build. These are model
+target conditions, kept separate from actual QE conditions. The index stores
 no coordinates, energy arrays or gap labels and has no separate user-facing module. Unique exact
 matches preserve audited fixed-rank request metadata separately from legacy native
 column estimates. Neither establishes independent occupations or a physical gap.
@@ -25,8 +31,11 @@ Low-rank clipped windows retain their filling-based reference and record uncerta
 Each generated candidate is resolved separately. The model weights
 remain Perfumer-band model 2.0.0 and Perfumer-relax model 1.0.0.
 
-Automatic post-QE prediction feeds only verified electron-count and spin fields
-supported by the trained encoder; full QE conditions remain in provenance.
+QE keeps its own actual UPF counts and conditions for relaxation. Its electron
+count, occupied ranks and reference never directly overwrite the model request.
+Result details separately show model request electrons, actual QE electrons and
+the basis evidence. No exact rank offset is inferred from their electron-count
+difference, and verified QE geometry does not establish compatible model counting.
 Explicit known fields in unknown or zero-training-count dimensions fail preflight
 before model loading. This repairs out-of-range feature input without clipping
 or rescaling scientific output.
@@ -45,10 +54,13 @@ windows reserve a top row so the panel does not cover messages or the composer.
 Opening Results hides it; closing Results restores it with the same counters.
 The 256-request / 800M-token allowance and monochrome continuation button remain.
 
-Source regression and targeted real Electron checks have passed, including
-responsive panel geometry, saved-task continuation, ordinary welcome prompts and
-automatic-selection provenance. Each build's delivery-directory acceptance report
-records its complete scientific workflows and installer checks; source regression
-does not replace that acceptance. See [VALIDATION.md](VALIDATION.md) for source
-evidence. The historical
+Scientific regression passed 194 executed tests across 16 groups; one optional
+external-corpus class was skipped. UI presentation passed 15 tests. The repaired
+ZnSe, MgO and Ge workflows and their actual application plots preserve separate
+model/QE counting bases, raw samples and geometry lineage; Ge retains an estimated
+window after conflicting source metadata. A separate GaN case failed QE convergence
+and did not proceed to band prediction. These checks do not establish predictive
+accuracy. Each build's delivery-directory acceptance report records the complete
+JavaScript run and installer checks; source regression does not replace that
+acceptance. See [VALIDATION.md](VALIDATION.md) for evidence. The historical
 [1.5.0 release notes](RELEASE-1.5.0.md) remain unchanged.

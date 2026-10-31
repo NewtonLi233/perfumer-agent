@@ -157,7 +157,7 @@ class InternalPrior(unittest.TestCase):
         query=deepcopy(self.structure);query['sites'][0]['frac'][0]+=.1
         self.assertIsNone(ep.lookup(query,estimated_electrons=24,directory=destination))
 
-    def test_qe_context_wins_over_exact_prior_and_spin_is_preserved(self):
+    def test_qe_context_does_not_override_exact_model_basis(self):
         x=deepcopy(self.request);x['physical_conditions']['spin']['representation']='collinear'
         out=self.build([self.record(x)])
         with patch.object(ep,'DEFAULT_DIRECTORY',out):
@@ -165,8 +165,32 @@ class InternalPrior(unittest.TestCase):
             ctx=dict(source='qe_final_xml',verified=True,structure_fingerprint=fingerprint(self.structure),
                 electron_count=18,spin_channels=1,convention='vb',occupied_bands=[9])
             ref,ranks,spin,res=initial_request(self.structure,[[0,0,0]],selection_context=ctx)
-        self.assertEqual((spin,ranks),(1,[list(range(4,16))]))
-        self.assertEqual(res['rank_source'],'qe_final_xml')
+        self.assertEqual((spin,ranks),(2,[list(range(7,19))]*2))
+        self.assertEqual(res['rank_source'],'internal_electronic_prior')
+        self.assertEqual(res['electron_count']['value'],24)
+        self.assertEqual(res['qe_evidence']['electron_count'],18)
+
+    def test_partial_prior_keeps_unanimous_electrons_reference_not_conflicting_rank(self):
+        a=self.record();b=deepcopy(a)
+        out=json.loads(b['output'])
+        out['original_band_indices_per_k']=[[list(range(9,21)) for _ in self.request['k_geometry']['kpoints_fractional']]]
+        b['output']=json.dumps(out)
+        destination=self.build([a,b])
+        self.assertIsNone(ep.lookup(self.structure,directory=destination))
+        partial=ep.lookup(self.structure,directory=destination,allow_partial=True)
+        self.assertEqual(partial['electron_count'],24)
+        self.assertEqual(partial['convention'],'vb')
+        self.assertIsNone(partial['occupied_bands'])
+        self.assertEqual(partial['rank_evidence'],'conflicting_fixed_ranks_not_transferred')
+
+    def test_conflicting_training_templates_are_not_arbitrarily_selected(self):
+        different=deepcopy(self.request)
+        different['physical_conditions']['precision']['plane_wave_cutoff_ev']=600.
+        destination=self.build([self.record(),self.record(different)])
+        result=ep.lookup(self.structure,directory=destination,allow_partial=True)
+        self.assertEqual(result['electron_count'],24)
+        self.assertNotIn('training_physical_conditions',result)
+        self.assertEqual(result['evidence']['training_conditions']['status'],'conflicting_training_conditions')
 
 
 if __name__=='__main__':unittest.main(verbosity=2)

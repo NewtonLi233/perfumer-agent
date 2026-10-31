@@ -10,7 +10,7 @@ import struct
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_DIRECTORY = ROOT / 'band_package' / 'electronic-prior'
-SCHEMA = 'perfumer-electronic-prior-v2'
+SCHEMA = 'perfumer-electronic-prior-v3'
 
 
 def canonical(value):
@@ -106,7 +106,27 @@ def _verified_database(directory, manifest_stamp, database_stamp):
     return database, manifest
 
 
-def lookup(structure, *, physical_conditions=None, n_spin=None, estimated_electrons=None, directory=None):
+def _training_template(con, rows):
+    """Never pick an arbitrary physical protocol among conflicting records."""
+    from training_condition_templates import decode_training_conditions
+    unique = {row['conditions'] for row in rows}
+    templates = []
+    for key in unique:
+        template = con.execute('SELECT pc_zlib,pc_sha256,projection_version,projection_json FROM training_conditions WHERE conditions=?',(key,)).fetchone()
+        if template is None:
+            return None, {'status':'missing_training_conditions_template'}
+        pc = decode_training_conditions(template['pc_zlib'],template['pc_sha256'])
+        templates.append((digest(pc),pc,template))
+    if len({entry[0] for entry in templates}) != 1:
+        return None, {'status':'conflicting_training_conditions','template_count':len(templates),
+                      'fallback':'consensus_model_electrons_and_spin_only'}
+    checksum,pc,template = templates[0]
+    return pc, {'status':'unique_supported_training_conditions','template_sha256':checksum.hex(),
+                'projection_version':template['projection_version'],
+                'projection':json.loads(template['projection_json'])}
+
+
+def lookup(structure, *, physical_conditions=None, n_spin=None, estimated_electrons=None, directory=None, allow_partial=False):
     """Return unique compatible metadata or None; never ask for a library choice."""
     directory = Path(directory or DEFAULT_DIRECTORY)
     try:
@@ -124,22 +144,32 @@ def lookup(structure, *, physical_conditions=None, n_spin=None, estimated_electr
             if n_spin is not None:
                 rows = [r for r in rows if r['spin'] == n_spin]
             decisions = {(r['ne'], r['spin'], r['reference'], r['start_up'], r['start_down'], r['anchor'], r['rank_kind']) for r in rows}
-            if rows and len(decisions) == 1:
+            partial = bool(allow_partial and rows and len(decisions) != 1
+                           and len({(r['ne'],r['spin'],r['reference']) for r in rows}) == 1)
+            if rows and (len(decisions) == 1 or partial):
                 row = rows[0]
                 starts = [row['start_up']] + ([row['start_down']] if row['spin'] == 2 else [])
                 from structures import fingerprint
-                return {'source': 'internal_electronic_prior', 'verified': True,
+                context = {'source': 'internal_electronic_prior', 'verified': True,
                     'structure_fingerprint': fingerprint(structure), 'electron_count': row['ne'],
                     'spin_channels': row['spin'], 'convention': 'vb' if row['reference'] == 0 else 'fermi',
-                    'occupied_bands': [s + 5 for s in starts] if all(s is not None for s in starts) else None,
-                    'anchor_kpoint_fractional': list(struct.unpack('<3d', row['anchor'])),
-                    'rank_evidence': {0:'unavailable',1:'legacy_native_columns_as_rank_estimate',2:'audited_fixed_global_rank_metadata'}[row['rank_kind']],
+                    'occupied_bands': [s + 5 for s in starts] if not partial and all(s is not None for s in starts) else None,
+                    'anchor_kpoint_fractional': list(struct.unpack('<3d', row['anchor'])) if not partial else None,
+                    'rank_evidence': 'conflicting_fixed_ranks_not_transferred' if partial else {0:'unavailable',1:'legacy_native_columns_as_rank_estimate',2:'audited_fixed_global_rank_metadata'}[row['rank_kind']],
                     'occupancy_source': 'source_request_metadata_not_independent_occupation_measurement',
-                    'evidence': {'match': 'exact_full_precision_geometry_and_compatible_conditions',
+                    'evidence': {'match': 'exact_geometry_consistent_electrons_reference_ambiguous_ranks' if partial else 'exact_full_precision_geometry_and_compatible_conditions',
                         'record_ids': [r['record_id'] for r in rows], 'source_sha256': manifest['source']['sha256'],
-                        'conditions_sha256': row['conditions'].hex(), 'source_path_sha256': row['path'].hex(),
-                        'fixed_rank_set': row['rank_kind'] == 2,
-                        'original_indices_stable_over_path': bool(row['stable']), 'rank_is_estimated': row['rank_kind'] != 2}}
+                        'conditions_sha256': None if partial else row['conditions'].hex(),
+                        'compatible_conditions_sha256': sorted({r['conditions'].hex() for r in rows}),
+                        'source_path_sha256': None if partial else row['path'].hex(),
+                        'fixed_rank_set': not partial and row['rank_kind'] == 2,
+                        'original_indices_stable_over_path': False if partial else bool(row['stable']),
+                        'rank_is_estimated': partial or row['rank_kind'] != 2}}
+                pc, template_evidence = _training_template(con,rows)
+                context['evidence']['training_conditions'] = template_evidence
+                if pc is not None:
+                    context['training_physical_conditions'] = pc
+                return context
             # Ambiguous exact geometry is not diluted into a formula consensus.
             if rows:
                 return None

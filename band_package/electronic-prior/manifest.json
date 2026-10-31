@@ -1,5 +1,5 @@
 {
-  "schema_version": "perfumer-electronic-prior-v2",
+  "schema_version": "perfumer-electronic-prior-v3",
   "source": {
     "basename": "merged_training_fixed_index_v1_20261028.jsonl",
     "sha256": "134637aad329b09caf99849aa9bcfdca255618f3bd566775e9ad60eac7017c04",
@@ -28,6 +28,16 @@
     "1": "first native columns + 1 estimated global ranks",
     "2": "declared fixed global ranks with consistent aliases, boundary and source sorting provenance"
   },
+  "training_conditions": {
+    "projection_version": "frozen-training-conditions-v1",
+    "statistics": {
+      "stored": 28713,
+      "templates_with_removed_known_fields": 0,
+      "records_with_templates": 113318
+    },
+    "rejected_unique_conditions": {},
+    "semantics": "Input-only ML target-protocol conditions; not the actual settings of a QE relaxation. Known trained feature values and site alignment are preserved; unsupported known fields are explicitly removed."
+  },
   "geometry_matching": "full-precision canonical numeric lattice and periodic fractional sites, original atom order; no fuzzy or formula geometry matching",
   "excluded": [
     "raw structures",
@@ -37,13 +47,14 @@
     "band gaps",
     "k-point paths"
   ],
-  "builder_sha256": "d1681497fef43fb83ab0b2dc96b0fb57c9edc6d4218fa58912da074752d31112",
+  "builder_sha256": "fbd9591dabe092d37588de20194cba26ec121103f134ea87b14b35f9f9cf670b",
   "builder_helpers_sha256": {
-    "electronic_prior.py": "dffd7b254ba814a8e90a30e8a51f8f382a3ed2f7e064185f26d5a2f8a9faba1d"
+    "electronic_prior.py": "e9d7fccb73a645f36553f60f447ed92d404cd75c9b1e55d9d0b31c9fc8ee7e5b",
+    "training_condition_templates.py": "58e2e0dbe75541f99d14c02c35a81e9d25a3288be0cb3919c7312171e50b908b"
   },
   "artifact": {
     "basename": "decisions.sqlite3",
-    "sha256": "8e24e48cdc69c2ab81c2dac443fbf1b05c825987b28ab0bcda378e1ad7be881f",
-    "size_bytes": 18948096
+    "sha256": "a2acbf1a95f94deaf29778ccc68969ef70d0ea4697b8ef9c448a54d439a32e1e",
+    "size_bytes": 58585088
   }
 }

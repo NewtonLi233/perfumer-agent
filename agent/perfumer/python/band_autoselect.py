@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from structures import fingerprint
 
-POLICY_VERSION = 'automatic-fixed-rank-v1'
+POLICY_VERSION = 'training-basis-fixed-rank-v2'
 ZERO_TOLERANCE_EV = .05
 MAX_PILOT_PASSES = 3
 
@@ -61,6 +61,15 @@ def _positive_number(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
 
+def _known_charge(pc):
+    if pc.get('known_mask', {}).get('total_charge_e') is not True:
+        return None
+    value = pc.get('total_charge_e')
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise ValueError('Known physical_conditions.total_charge_e must be finite.')
+    return float(value)
+
+
 def _window(boundaries):
     return [list(range(max(1, int(n) - 5), max(1, int(n) - 5) + 12)) for n in boundaries]
 
@@ -96,7 +105,7 @@ def _geometry_context(context, structure, n_spin, q):
         return None, None
     if not isinstance(context, dict):
         raise ValueError('Internal band selection context must be an object.')
-    if (context.get('source') not in ('qe_final_xml', 'internal_electronic_prior') or context.get('verified') is not True
+    if (context.get('source') not in ('training_request_basis', 'internal_electronic_prior') or context.get('verified') is not True
             or context.get('structure_fingerprint') != fingerprint(structure)):
         return None, 'Ignored electronic context without verified source and matching geometry.'
     if type(context.get('spin_channels')) is not int or context['spin_channels'] != n_spin:
@@ -142,21 +151,28 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
             raise ValueError('physical_conditions.spin.' + flag + ' must be boolean or null.')
     if spin_values.get('spin_orbit') is True or spin_values.get('noncollinear') is True:
         raise ValueError('SOC and noncollinear physics are not supported by the frozen band model.')
+    caller_charge = _known_charge(pc)
     pc_spin = {'scalar': 1, 'collinear': 2}.get(spin_values.get('representation'))
     internal_prior = None
-    has_qe_context = (isinstance(selection_context, dict) and selection_context.get('source') == 'qe_final_xml'
+    qe_evidence = None
+    context_rejection = selection_context.get('model_basis_rejection') if isinstance(selection_context,dict) else None
+    if isinstance(selection_context,dict):
+        qe_evidence = selection_context if selection_context.get('source') == 'qe_final_xml' else selection_context.get('qe_evidence')
+        if selection_context.get('source') == 'qe_final_xml':
+            selection_context = None  # QE's core partition is not the model's band-index basis.
+    has_training_context = (isinstance(selection_context, dict) and selection_context.get('source') == 'training_request_basis'
         and selection_context.get('verified') is True and selection_context.get('structure_fingerprint') == fingerprint(structure))
-    if not (user_ranks and user_reference) and not fixed_archive and not has_qe_context:
+    if not (user_ranks and user_reference) and not fixed_archive and not has_training_context:
         from electronic_prior import lookup
         estimated = pc.get('electron_count') if pc.get('known_mask', {}).get('electron_count') is True else assumed_electrons(structure)[0]
         internal_prior = lookup(structure, physical_conditions=pc if physical_conditions is not None or archived is not None else None,
-                                n_spin=n_spin if n_spin is not None else pc_spin, estimated_electrons=estimated)
+                                n_spin=n_spin if n_spin is not None else pc_spin, estimated_electrons=estimated, allow_partial=True)
         if internal_prior and not internal_prior.get('formula_prior'):
             selection_context = internal_prior
     if n_spin is None:
         rank_rows = requested_band_indices if user_ranks else stored_ranks
         context_spin = None
-        if (isinstance(selection_context, dict) and selection_context.get('source') in ('qe_final_xml', 'internal_electronic_prior')
+        if (isinstance(selection_context, dict) and selection_context.get('source') in ('training_request_basis', 'internal_electronic_prior')
                 and selection_context.get('verified') is True
                 and selection_context.get('structure_fingerprint') == fingerprint(structure)
                 and type(selection_context.get('spin_channels')) is int
@@ -169,10 +185,17 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
         raise ValueError('convention must be vb or fermi when explicitly supplied.')
     ranks = deepcopy(requested_band_indices if user_ranks else stored_ranks)
     reference = convention if user_reference else stored_reference
-    assumptions = []
+    assumptions = [context_rejection] if isinstance(context_rejection,str) and context_rejection else []
     context, context_note = _geometry_context(selection_context, structure, n_spin, q)
     if context_note:
         assumptions.append(context_note)
+    if context and caller_charge is not None:
+        target_charge = _known_charge(context.get('training_physical_conditions', {}))
+        charge_conflict = (abs(caller_charge) > 1e-8 if target_charge is None
+                           else abs(caller_charge - target_charge) > 1e-8)
+        if charge_conflict:
+            context = None
+            assumptions.append('Caller charge is not compatible with the source training protocol; source conditions and ranks are not inherited.')
     electron, source, verified, table, valence_defaults = None, None, False, None, None
     if pc.get('known_mask', {}).get('electron_count') is True:
         if not _positive_number(pc.get('electron_count')):
@@ -182,12 +205,17 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
         # measured by this adapter.
         if context and abs(electron - context['electron_count']) > 1e-6:
             context = None
-            assumptions.append('Caller electron count overrides conflicting QE context.')
+            assumptions.append('Caller model electron count overrides conflicting training-basis context.')
     elif context:
-        electron, source, verified = float(context['electron_count']), context['source'], context['source'] == 'qe_final_xml'
+        electron, source, verified = float(context['electron_count']), context['source'], True
     if electron is None and (ranks is None or reference is None):
         electron, table, source, valence_defaults = assumed_electrons(structure)
         assumptions.append('Neutral assumed PAW-valence defaults, with active-shell fallback for unlisted elements; actual pseudopotentials, semicore states, and charge are unverified.')
+        if caller_charge is not None:
+            electron -= caller_charge
+            if not _positive_number(electron):
+                raise ValueError('Requested charge leaves no positive estimated model electron count.')
+            assumptions.append('The known requested charge is subtracted from the assumed neutral model electron count; the resulting count remains an estimate.')
     boundaries = None
     if context and context.get('occupied_bands') is not None:
         # vb occupation boundary and first-k Fermi count are different quantities.
@@ -215,17 +243,17 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
         reference_source = 'constraint_reference_estimate'
         assumptions.append(reason)
     mode = 'explicit' if user_ranks and user_reference else 'archived' if stored_ranks is not None else 'automatic'
-    trusted_sources = ('qe_final_xml', 'internal_electronic_prior')
+    trusted_sources = ('training_request_basis', 'internal_electronic_prior')
     can_ranks = not user_ranks and stored_ranks is None and rank_source not in trusted_sources
     can_reference = not user_reference and stored_reference is None and reference_source not in trusted_sources
     need_pilot = can_reference or (can_ranks and reference == 'fermi')
     resolution = dict(mode=mode, policy_version=POLICY_VERSION, rank_source=rank_source,
         reference_source=reference_source,
         estimated=bool((rank_source and 'estimate' in rank_source) or 'estimate' in reference_source
-                       or rank_source == 'internal_electronic_prior' or reference_source == 'internal_electronic_prior'),
+                       or rank_source in trusted_sources or reference_source in trusted_sources),
         reference_verified=False,
         occupation_evidence=context['source'] if context else 'unverified',
-        electron_count={'value': electron, 'source': source, 'verified': verified},
+        electron_count={'value': electron, 'source': source, 'verified': verified, 'meaning':'model_request_basis'},
         boundary_per_channel=boundaries, assumptions=assumptions,
         electron_boundary_per_channel=[int(math.floor(electron / 2))] * n_spin if electron is not None else None,
         provisional=need_pilot, inference_pass_count=0,
@@ -237,10 +265,14 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
     if table is not None:
         resolution['electron_count']['estimated_electrons_by_element'] = table
         resolution['electron_count']['valence_defaults'] = valence_defaults
+        if caller_charge is not None:
+            resolution['electron_count']['requested_charge_applied'] = caller_charge
     if context:
         resolution['source_evidence'] = {k: deepcopy(context[k]) for k in
-            ('source', 'occupancy_source', 'evidence', 'anchor_kpoint_fractional', 'pseudopotential_provenance', 'physical_conditions', 'rank_evidence') if k in context}
-        if context['source'] == 'internal_electronic_prior':
+            ('source', 'occupancy_source', 'evidence', 'anchor_kpoint_fractional', 'rank_evidence') if k in context}
+        if isinstance(context.get('training_physical_conditions'),dict):
+            resolution['model_target_conditions'] = deepcopy(context['training_physical_conditions'])
+        if context['source'] in trusted_sources:
             resolution['resolution_status'] = 'estimated' if not need_pilot else 'pilot_pending'
             if context.get('rank_evidence') == 'audited_fixed_global_rank_metadata':
                 assumptions.append('Source fixed global ranks passed metadata consistency checks; this does not independently verify model occupations or the physical gap.')
@@ -250,6 +282,21 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
                 assumptions.append('Source reference and electron count are retained; a usable fixed-rank window was unavailable and is estimated separately.')
     elif internal_prior:
         resolution['source_evidence'] = deepcopy(internal_prior['evidence'])
+    resolution['model_basis'] = deepcopy(context.get('model_basis')) if context and isinstance(context.get('model_basis'),dict) else {
+        'source':source, 'kind':'exact_training_metadata' if context else 'explicit_target_conditions' if source=='physical_conditions' else 'assumed_training_protocol',
+        'inheritance_verified':False, 'source_structure_fingerprint':fingerprint(structure),
+        'final_structure_fingerprint':fingerprint(structure), 'rank_offset_applied':False}
+    if isinstance(qe_evidence,dict):
+        resolution['qe_evidence'] = deepcopy(qe_evidence)
+        applicable = (qe_evidence.get('source')=='qe_final_xml' and qe_evidence.get('verified') is True
+                      and qe_evidence.get('structure_fingerprint')==fingerprint(structure))
+        resolution['qe_evidence_applicable_to_geometry'] = applicable
+        actual = qe_evidence.get('electron_count') if applicable else None
+        differs = _positive_number(actual) and electron is not None and abs(float(actual)-electron)>1e-6
+        resolution['basis_comparison'] = {'model_electron_count':electron,'qe_electron_count':actual,
+            'electron_count_differs':bool(differs),'compatible':False if differs else None,
+            'compatibility':'not_established_across_pseudopotential_protocols','rank_offset_applied':False}
+        assumptions.append('QE electronic data describe the relaxation calculation only; model electrons, ranks, and target conditions follow the training request basis. No electron-count offset mapping is applied.')
     update_window_metadata(resolution, ranks)
     return reference, ranks, n_spin, resolution
 

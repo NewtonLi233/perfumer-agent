@@ -111,6 +111,8 @@ def main():
             use_relaxed = params.get('use_relaxed', explicit_input is None and match['status'] not in {'matched', 'ambiguous'})
             selected = None
             selection_context = None
+            qe_context = None
+            relaxation_lineage = None
             if use_relaxed:
                 if explicit_input is not None:
                     raise ValueError('A complete fixed-rank input includes its original geometry. Use a separate verified relaxed structure and explicit rank/condition parameters for relaxed prediction.')
@@ -123,11 +125,18 @@ def main():
                 require_verified_qe_state(state)
                 if fingerprint(structure) not in {state['input_hash'], state['output_hash']}:
                     raise ValueError('Requested structure differs from the saved QE relaxation; refusing stale or bulk/monolayer-mismatched geometry.')
+                requested_structure = structure
                 structure = load_structure(str(final_file))
                 if fingerprint(structure) != state['output_hash']:
                     raise ValueError('Saved relaxed structure changed after QE verification.')
                 from qe_band_context import load_qe_band_context
-                selection_context = load_qe_band_context(ws, state, structure)
+                qe_context = load_qe_band_context(ws, state, structure)
+                from relaxation_lineage import load_original_relaxation_structure
+                original_structure, relaxation_lineage = load_original_relaxation_structure(
+                    ws, state, requested_structure, structure)
+                from training_band_context import build_training_selection_context
+                selection_context = build_training_selection_context(original_structure, structure,
+                    state, qe_context, lineage=relaxation_lineage)
             elif mode != 'off':
                 requested = params.get('library_record_id')
                 if requested is not None:
@@ -172,6 +181,8 @@ def main():
                 'reason': 'original_input_reused' if selected else 'requested_QE_geometry' if use_relaxed else match.get('reason')}
             if use_relaxed:
                 result['relaxation_verification'] = state
+                result['relaxation_lineage'] = relaxation_lineage
+                result['qe_electronic_evidence'] = qe_context
             result['band_engine'] = (result.get('model_version') or 'Perfumer-band model') + '; machine-learning prediction, not QE bands and not an SOC calculation'
         else:
             raise ValueError(f'Unknown material tool: {tool}')

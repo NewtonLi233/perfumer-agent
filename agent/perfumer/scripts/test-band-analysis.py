@@ -88,6 +88,32 @@ class BandAnalysis(unittest.TestCase):
         for pred in [np.zeros((1, 0, 12)), np.zeros((3, 4, 12)), np.zeros((1, 3, 11)), np.full((1, 1, 12), np.nan)]:
             with self.assertRaises(ValueError): analyse_bands(pred, 'vb')
 
+    def test_virtual_substitutions_rebuild_band_electrons_without_parent_cache(self):
+        from band_autoselect import initial_request
+        import electronic_prior
+        counts = []
+        def predict(candidate, **kwargs):
+            self.assertNotIn('band_model_input', candidate)
+            self.assertNotIn('selection_context', candidate)
+            self.assertIsNone(kwargs.get('physical_conditions'))
+            _, _, _, resolution = initial_request(candidate, [[0, 0, 0]])
+            counts.append(resolution['electron_count']['value'])
+            return dict(analysis={}, model_provenance={}, band_request_resolution=resolution)
+        fake = SimpleNamespace(auto_kpath_labelled=lambda *args: (np.zeros((10, 3)), {}, None, None),
+            predict_bands=predict, validate_band_input=lambda *args, **kwargs: {'validated': True})
+        parent = dict(lattice=(np.eye(3) * 5.4).tolist(), pbc=[True, True, True],
+            sites=[dict(element='Si', frac=[0, 0, 0]), dict(element='Si', frac=[.25, .25, .25])],
+            band_model_input={'physical_conditions': {'electron_count': 999}},
+            selection_context={'electron_count': 999})
+        original = deepcopy(parent)
+        with tempfile.TemporaryDirectory(prefix='perfumer-candidate-basis-') as workspace, \
+                patch.dict(sys.modules, band_infer=fake), patch.object(electronic_prior, 'lookup', return_value=None):
+            result = generate_material_candidates(parent, workspace, dict(max_candidates=4, n_kpoints=10,
+                substitutions=[{'from': 'Si', 'to': 'Ge'}]))
+        self.assertEqual(counts, [8., 18., 18., 28.])
+        self.assertEqual(result['candidate_count'], 4)
+        self.assertEqual(parent, original)
+
     def test_fixed_ranks_survive_export_and_reexport(self):
         from result_exports import export_result
         values = np.sort(positive(), axis=-1).tolist()

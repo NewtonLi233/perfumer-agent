@@ -46,11 +46,11 @@ class AutomaticRequest(unittest.TestCase):
 
     def test_electron_source_priority_and_unknown_mask(self):
         st = silicon()
-        ctx = dict(source='qe_final_xml', verified=True, structure_fingerprint=fingerprint(st),
+        ctx = dict(source='training_request_basis', verified=True, structure_fingerprint=fingerprint(st),
             electron_count=12, spin_channels=1, convention='vb', occupied_bands=[6])
         args = dict(convention=None, requested_band_indices=None, selection_context=ctx)
         _, ranks, _, r = initial_request(st, [[0,0,0]], **args)
-        self.assertEqual(r['rank_source'], 'qe_final_xml')
+        self.assertEqual(r['rank_source'], 'training_request_basis')
         self.assertFalse(r['pilot']['required'])
         checked = bi.validate_band_input(st, kpath_frac=[[0,0,0]], selection_context=ctx)
         self.assertEqual(checked['input_conditions']['electron_count'], 12)
@@ -66,13 +66,13 @@ class AutomaticRequest(unittest.TestCase):
 
     def test_stale_context_and_wrong_anchor_are_not_trusted(self):
         st = silicon()
-        ctx = dict(source='qe_final_xml', verified=True, structure_fingerprint='stale',
+        ctx = dict(source='training_request_basis', verified=True, structure_fingerprint='stale',
             electron_count=8, spin_channels=1, convention='fermi', occupied_bands=[3], anchor_kpoint_fractional=[0,0,0])
         _, _, _, r = initial_request(st, [[0,0,0]], selection_context=ctx)
         self.assertEqual(r['electron_count']['source'], 'assumed_paw_valence_estimate')
         ctx['structure_fingerprint'] = fingerprint(st)
         _, _, _, r = initial_request(st, [[.5,0,0]], selection_context=ctx)
-        self.assertNotEqual(r['rank_source'], 'qe_final_xml')
+        self.assertNotEqual(r['rank_source'], 'training_request_basis')
         self.assertTrue(r['pilot']['required'])
         _, _, _, r = initial_request(st, [[1,0,0]], selection_context=ctx)
         self.assertEqual(r['boundary_per_channel'], [3])
@@ -84,11 +84,17 @@ class AutomaticRequest(unittest.TestCase):
             'precision':{'charge_density_cutoff_ev':7619.187482358114},
             'known_mask':{'electron_count':True,'spin':{'representation':True,'spin_orbit':True,'noncollinear':True},
                           'precision':{'charge_density_cutoff_ev':True}}}
-        ctx=dict(source='qe_final_xml',verified=True,structure_fingerprint=fingerprint(st),
-                 electron_count=8,spin_channels=1,convention='vb',occupied_bands=[4],physical_conditions=actual)
+        qe=dict(source='qe_final_xml',verified=True,structure_fingerprint=fingerprint(st),
+                 electron_count=16,spin_channels=1,convention='vb',occupied_bands=[8],physical_conditions=actual)
+        ctx=dict(source='training_request_basis',verified=True,structure_fingerprint=fingerprint(st),
+                 electron_count=8,spin_channels=1,convention='vb',occupied_bands=[4],qe_evidence=qe)
         request,_,_,_,resolution=bi.prepare_band_input(st,kpath_frac=[[0,0,0]],selection_context=ctx)
         self.assertEqual(set(request['physical_conditions']),{'electron_count','spin','known_mask'})
-        self.assertEqual(resolution['source_evidence']['physical_conditions'],actual)
+        self.assertEqual(resolution['qe_evidence']['physical_conditions'],actual)
+        self.assertEqual(request['physical_conditions']['electron_count'],8)
+        self.assertEqual(resolution['basis_comparison']['qe_electron_count'],16)
+        self.assertTrue(resolution['basis_comparison']['electron_count_differs'])
+        self.assertFalse(resolution['basis_comparison']['rank_offset_applied'])
         schema=json.loads((bi.V2/'feature_schema.json').read_text())
         sample=bi.encode_fixed_input(request,schema)
         for field in schema['global']['fields']:
@@ -98,7 +104,17 @@ class AutomaticRequest(unittest.TestCase):
             if field['count']==0:
                 values=sample['node_physics'][:,field['offset']:field['offset']+field['width']]
                 self.assertTrue(torch.equal(values,torch.zeros_like(values)),field['name'])
-        self.assertEqual(ctx['physical_conditions'],actual)
+        self.assertEqual(ctx['qe_evidence']['physical_conditions'],actual)
+
+    def test_qe_only_electron_count_never_replaces_model_basis(self):
+        st=silicon()
+        qe=dict(source='qe_final_xml',verified=True,structure_fingerprint=fingerprint(st),
+                electron_count=40,spin_channels=1,convention='fermi',occupied_bands=[20],anchor_kpoint_fractional=[0,0,0])
+        checked=bi.validate_band_input(st,kpath_frac=[[0,0,0]],selection_context=qe)
+        self.assertEqual(checked['band_request_resolution']['electron_count']['value'],8)
+        self.assertEqual(checked['band_request']['requested_band_indices'],[list(range(1,13))])
+        self.assertNotIn('electron_count',checked['input_conditions'])
+        self.assertEqual(checked['band_request_resolution']['qe_evidence']['electron_count'],40)
 
     def test_explicit_unseen_fields_rejected_by_preflight_and_predict_before_weights(self):
         original=json.loads((APP/'examples/band-v2/WSe2-request.json').read_text(encoding='utf-8'))

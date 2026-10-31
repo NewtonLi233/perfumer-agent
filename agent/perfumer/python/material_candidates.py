@@ -118,6 +118,8 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
             for index in transform['site_indices']:
                 changed[index].symbol=transform['to_element']
         changed.set_cell(atoms.cell.array*(1+strain),scale_atoms=True)
+        # Rebuild only geometry from ASE. Parent model inputs, training-condition
+        # templates and electron/rank caches must never follow a substitution.
         candidate=to_structure(changed)
         identity=fingerprint(candidate)
         if identity in seen:

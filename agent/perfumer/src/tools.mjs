@@ -110,7 +110,7 @@ return [
   {
     name: "predict_band_structure",
     label: bandModelIdentity().label,
-    description: bandModelIdentity().label+": predict and plot 12 consecutive fixed global energy ranks per scalar or collinear spin channel. For ordinary requests, omit requested_band_indices and convention: the worker selects them automatically from the actual structure and available constraints and records its assumptions. Do not ask the user for routine window/reference choices. Explicit advanced overrides or complete fixed-rank input JSON remain supported. Archived geometry/path/known conditions are preserved. Automatic selection and band-group separation do not independently establish occupations or a verified physical gap. Raw energies are never shifted or sorted after inference.",
+    description: bandModelIdentity().label+": predict and plot 12 consecutive fixed global energy ranks per scalar or collinear spin channel. For ordinary requests, omit requested_band_indices and convention: the worker selects them automatically in the training-compatible basis and records its assumptions. After relaxation it carries a source basis only through verified geometry lineage, otherwise using a recorded training-PAW estimate; QE UPF electron counts/ranks never directly replace model request values. Do not ask the user for routine window/reference choices. Explicit advanced overrides or complete fixed-rank input JSON remain supported. Archived geometry/path/known conditions are preserved. Automatic selection and band-group separation do not independently establish occupations or a verified physical gap. Raw energies are never shifted or sorted after inference.",
     parameters: Type.Object({
       structure_spec: Type.String({ description: structureSpec.description }),
       convention: Type.Optional(Type.Union([Type.Literal("vb"), Type.Literal("fermi")], {
@@ -123,7 +123,7 @@ return [
       n_kpoints: Type.Optional(Type.Number({
         description: "Omit to reuse the complete matched library path. Otherwise automatic path defaults to 60; custom counts require library_mode=off." })),
       use_relaxed: Type.Optional(Type.Boolean({
-        description: "True requires verified QE and overrides library reuse. False uses original inputs. Omit: reuse a matched library input, otherwise require QE. Use true after an explicitly requested relaxation." })),
+        description: "True requires the verified final QE geometry; the model request basis is resolved independently from QE UPF counts. False uses original inputs. Omit: reuse a matched library input, otherwise require QE. Use true after an explicitly requested relaxation." })),
       library_mode: Type.Optional(Type.Union([Type.Literal('auto'), Type.Literal('off'), Type.Literal('required')], {
         description: "auto matches original input (default); off allows user-requested custom conditions/path; required refuses unmatched input." })),
       library_record_id: Type.Optional(Type.Integer({description: "Select an input record returned by inspect_structure when the same geometry has multiple distinct input configurations."})),
