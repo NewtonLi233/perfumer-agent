@@ -20,6 +20,7 @@ try {
   assert.equal(explicit.model_loaded,false);
   assert.equal(explicit.inference_performed,false);
   assert.deepEqual(explicit.band_request.requested_band_indices,[Array.from({length:12},(_,i)=>i+7)]);
+  assert.deepEqual(explicit.model_input,JSON.parse(fs.readFileSync(path.join(ws,'input.json'),'utf8')));
   assert.equal(fs.existsSync(path.join(ws,'exports')),false);
   const params={structure_spec:'Si',convention:'vb',requested_band_indices:[Array.from({length:12},(_,i)=>i+1)],
     n_spin:1,kpath_frac:[[0,0,0],[.1,0,0]]};
@@ -31,7 +32,32 @@ try {
   const collinear=await runTool(session,'validate_band_input',{...params,n_spin:2,
     requested_band_indices:[params.requested_band_indices[0],params.requested_band_indices[0]],physical_conditions:conditions});
   assert.deepEqual(collinear.band_request.requested_channels,['up','down']);
-  assert.deepEqual(collinear.input_conditions,conditions);
+  // Partial conditions specify overrides, not a complete archived request.
+  // The supplied spin leaves remain exact while the standard target reaches
+  // the encoder with its electron count and other trained condition fields.
+  for(const [field,value] of Object.entries(conditions.spin)) {
+    assert.equal(collinear.input_conditions.spin[field],value);
+    assert.equal(collinear.input_conditions.known_mask.spin[field],true);
+  }
+  assert.equal(collinear.input_conditions.electron_count,8);
+  assert.equal(collinear.input_conditions.known_mask.electron_count,true);
+  assert.equal(collinear.input_conditions.precision.plane_wave_cutoff_ev,520);
+  assert.deepEqual(collinear.input_conditions.pseudopotentials.by_site,
+    [{type:'paw',xc_functional:'PBE'},{type:'paw',xc_functional:'PBE'}]);
+  assert.equal(collinear.band_request_resolution.electron_count.value,8);
+  assert.equal(collinear.band_request_resolution.electron_count.encoded_as_target,true);
+  assert.equal(collinear.band_request_resolution.electron_count.verified,false);
+  assert.equal(collinear.band_request_resolution.target_protocol.kind,'training_default');
+  assert.equal(collinear.band_request_resolution.target_protocol.known_mask_meaning,'specified_model_target_not_measurement');
+  assert(collinear.band_request_resolution.target_protocol.explicit_fields.includes('spin.representation'));
+  assert(collinear.band_request_resolution.target_protocol.defaulted_fields.includes('electron_count'));
+  assert.deepEqual(collinear.band_request.requested_band_indices,[params.requested_band_indices[0],params.requested_band_indices[0]]);
+  assert.equal(collinear.band_request.energy_reference,'shared_vbm_zero');
+  assert.deepEqual(collinear.model_input.k_geometry.kpoints_fractional,params.kpath_frac);
+  const silicon=JSON.parse(fs.readFileSync(path.join(app,'examples/Si.json'),'utf8'));
+  assert.deepEqual(collinear.model_input.structure.lattice,{matrix:silicon.lattice,pbc:[true,true,true]});
+  assert.deepEqual(collinear.model_input.structure.sites,silicon.sites.map(site=>({abc:site.frac,species:[{element:site.element,occu:1}]})));
+  assert.equal(collinear.model_input.structure.crystal_system.category,'cubic');
   const automatic=await runTool(session,'validate_band_input',{structure_spec:'Si'});
   assert.equal(automatic.validated,true);assert.equal(automatic.model_loaded,false);
   assert.equal(automatic.band_request.requested_band_indices[0].length,12);

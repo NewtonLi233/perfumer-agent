@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {cleanDuplicateReply,cleanAssistantReply} from '../src/response.mjs';
+import {cleanDuplicateReply,cleanAssistantReply,publicAssistantMessage} from '../src/response.mjs';
+import {localizedToolSummary} from '../src/language.mjs';
 assert.equal(cleanDuplicateReply('已收到\n</think>\n\n已收到'),'已收到');
 assert.equal(cleanDuplicateReply('OK\r\n</think>\r\n\r\nOK'),'OK');
 for(const text of ['thinking\n</think>\nanswer','OK','A\n</think>\nA\n</think>\nA',
@@ -24,6 +25,22 @@ vm.runInContext(eventCode,scope);
 vm.runInContext('handleEvent({type:"llm_delta",text:"OK\\n</think>\\nOK"}); handleEvent({type:"llm_replace",text:"OK"}); handleEvent({type:"llm_delta",text:"\\nDownload"})',scope);
 assert.equal(shown,'OK\nDownload');
 console.log('PASS exact duplicate cleanup, literal/code protection, immutable transcript handling and intact tool calls.');
+
+for(const language of ['en','zh'])for(const gap of [1.37,-0.24]){
+  const result={model_version:'Perfumer-band model',analysis:{classification:'requested_group_separation',
+    nominal_indirect_gap_ev:gap,band_gap_ev:null,eligible_for_gap_target:false,rank_order:{intended:'fixed_global_energy_rank'}}};
+  const answer=localizedToolSummary('predict_band_structure',result,language,'');
+  assert.match(answer,language==='zh'?/Perfumer-band model：模型能带间隔/:/Perfumer-band model: Model band separation/);
+  assert(answer.includes(String(gap)));assert.doesNotMatch(answer,/not verified|unverified|SOC|DFT|未经|未验证|不是/);
+  const publicMessage=publicAssistantMessage({role:'assistant',content:[{type:'text',text:answer}]});
+  scope.answer=publicMessage.content[0].text;vm.runInContext('agentEl=null;handleEvent({type:"llm_delta",text:answer})',scope);
+  assert.equal(shown,answer);assert.equal(result.analysis.band_gap_ev,null);assert.equal(result.analysis.eligible_for_gap_target,false);
+}
+for(const text of ['QE did not converge; band prediction was blocked.','输入不支持显式 SOC，请调整输入后重试。']){
+  assert.equal(publicAssistantMessage({role:'assistant',content:[{type:'text',text}]}).content[0].text,text);
+  scope.answer=text;vm.runInContext('agentEl=null;handleEvent({type:"llm_delta",text:answer})',scope);assert.equal(shown,text);
+}
+console.log('PASS direct result summaries reach the reply unchanged; real convergence and unsupported-input errors remain visible.');
 
 if(process.argv.includes('--live')){
   const base='http://127.0.0.1:8261', session='response_validation_'+Date.now();

@@ -165,7 +165,7 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
     if not (user_ranks and user_reference) and not fixed_archive and not has_training_context:
         from electronic_prior import lookup
         estimated = pc.get('electron_count') if pc.get('known_mask', {}).get('electron_count') is True else assumed_electrons(structure)[0]
-        internal_prior = lookup(structure, physical_conditions=pc if physical_conditions is not None or archived is not None else None,
+        internal_prior = lookup(structure, physical_conditions=pc if archived is not None else None,
                                 n_spin=n_spin if n_spin is not None else pc_spin, estimated_electrons=estimated, allow_partial=True)
         if internal_prior and not internal_prior.get('formula_prior'):
             selection_context = internal_prior
@@ -189,6 +189,25 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
     context, context_note = _geometry_context(selection_context, structure, n_spin, q)
     if context_note:
         assumptions.append(context_note)
+    condition_conflict=None
+    if context and physical_conditions is not None and archived is None:
+        from band_target_protocol import incompatible_training_leaves
+        conflicts=incompatible_training_leaves(physical_conditions,context.get('training_physical_conditions'))
+        if conflicts:
+            condition_conflict={'source':context['source'],'field_paths':conflicts,
+                'fallback':'training_default_target_plus_explicit_conditions',
+                'source_electron_count_retained':False}
+            context=None
+            internal_prior=None
+            assumptions.append('Explicit physical conditions do not match known source-template values; source reference, ranks, and conditions are not inherited. Only explicitly supplied electrons are retained; otherwise the model basis is re-estimated.')
+    elif internal_prior and internal_prior.get('formula_prior') and physical_conditions is not None and archived is None:
+        from band_target_protocol import incompatible_training_leaves
+        conflicts=incompatible_training_leaves(physical_conditions,None)
+        if conflicts:
+            condition_conflict={'source':'internal_formula_consensus_estimate','field_paths':conflicts,
+                'fallback':'training_default_target_plus_explicit_conditions','source_electron_count_retained':False}
+            internal_prior=None
+            assumptions.append('A formula-only reference has no source template proving compatibility with explicit conditions; the requested reference is estimated independently.')
     if context and caller_charge is not None:
         target_charge = _known_charge(context.get('training_physical_conditions', {}))
         charge_conflict = (abs(caller_charge) > 1e-8 if target_charge is None
@@ -208,7 +227,7 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
             assumptions.append('Caller model electron count overrides conflicting training-basis context.')
     elif context:
         electron, source, verified = float(context['electron_count']), context['source'], True
-    if electron is None and (ranks is None or reference is None):
+    if electron is None and (archived is None or ranks is None or reference is None):
         electron, table, source, valence_defaults = assumed_electrons(structure)
         assumptions.append('Neutral assumed PAW-valence defaults, with active-shell fallback for unlisted elements; actual pseudopotentials, semicore states, and charge are unverified.')
         if caller_charge is not None:
@@ -267,6 +286,8 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
         resolution['electron_count']['valence_defaults'] = valence_defaults
         if caller_charge is not None:
             resolution['electron_count']['requested_charge_applied'] = caller_charge
+    if condition_conflict is not None:
+        resolution['source_condition_conflict']=condition_conflict
     if context:
         resolution['source_evidence'] = {k: deepcopy(context[k]) for k in
             ('source', 'occupancy_source', 'evidence', 'anchor_kpoint_fractional', 'rank_evidence') if k in context}

@@ -127,24 +127,13 @@ def prepare_band_input(structure, convention=None, n_kpoints=60, kpath_frac=None
     convention, requested_band_indices, n_spin, resolution = initial_request(structure, q,
         convention=convention, requested_band_indices=requested_band_indices, n_spin=n_spin,
         physical_conditions=physical_conditions, archived=archived, selection_context=selection_context)
-    if (archived is None and physical_conditions is None
-            and resolution['electron_count']['source'] in ('training_request_basis', 'internal_electronic_prior')):
-        # Only these observed training features are automatically encoded. QE
-        # contains valid fields the frozen schema NEVER observed during fitting;
-        # its unknown-kind numeric branch would otherwise feed raw values into
-        # untrained dimensions (for example a 7619 eV charge-density cutoff).
-        physical_conditions = {'electron_count': resolution['electron_count']['value'],
-            'spin': {'representation': 'scalar' if n_spin == 1 else 'collinear',
-                     'spin_orbit': False, 'noncollinear': False},
-            'known_mask': {'electron_count': True, 'spin': {'representation': True,
-                         'spin_orbit': True, 'noncollinear': True}}}
-        if isinstance(resolution.get('model_target_conditions'),dict):
-            physical_conditions = deepcopy(resolution['model_target_conditions'])
-            resolution['model_condition_policy'] = 'supported_training_condition_template_v1'
-        else:
-            resolution['model_condition_policy'] = 'training_basis_electron_count_and_spin_only_v2'
     request = build_request(structure, q, breaks, labels, convention=convention,
-        requested_band_indices=requested_band_indices, n_spin=n_spin, physical_conditions=physical_conditions, archived=archived)
+        requested_band_indices=requested_band_indices, n_spin=n_spin, physical_conditions=physical_conditions, archived=archived,
+        resolution=resolution)
+    if archived is not None:
+        resolution['target_protocol']={'version':'training-compatible-target-v1','kind':'explicit_archive',
+            'source':'complete_input_request','estimated':False,'defaulted_fields':[],
+            'known_mask_meaning':'specified_model_target_not_measurement','complete_request_preserved':True}
     structure = ordered_structure(request)
     plan = plan_band_v2(structure, len(q))
     return request, structure, q, plan, resolution
@@ -162,6 +151,7 @@ def validate_band_input(structure, **kwargs):
     return {'validated': True, 'model': MODEL_VERSION, 'model_release_version': MODEL_RELEASE['version'],
         'structure_fingerprint': fingerprint(structure), 'band_request': request['band_request'],
         'input_conditions': request['physical_conditions'], 'kpoint_count': len(q), 'resource_usage_plan': plan,
+        'model_input': request,
         'band_request_resolution': resolution,
         'model_loaded': False, 'inference_performed': False}
 
@@ -170,6 +160,15 @@ def encode_supported_input(request, schema):
     """Reject unsupported known fields outside the immutable training encoder."""
     sample = encode_fixed_input(request, schema, cutoff=5.)
     unsupported = []
+    from schema_v2 import validate_input_types
+    global_leaves,node_leaves=validate_input_types(request,schema)
+    for group,rows in (('global',[global_leaves]),('node',node_leaves)):
+        for field in schema[group]['fields']:
+            if field['kind']=='categorical':
+                for leaves in rows:
+                    value,known=leaves.get(field['name'],(None,False))
+                    if known and value not in field['vocabulary']:
+                        unsupported.append(group+':'+field['name']+'='+str(value))
     for group, tensor_name in (('global', 'physics'), ('node', 'node_physics')):
         tensor = sample[tensor_name]
         for field in schema[group]['fields']:

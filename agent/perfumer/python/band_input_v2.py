@@ -43,14 +43,15 @@ def fixed_request(ranks, convention, n_spin):
 
 
 def build_request(structure, kpoints, breaks, labels, *, convention, requested_band_indices,
-                  n_spin=None, physical_conditions=None, archived=None):
-    """Unknown physical values remain unknown; only explicit inputs are encoded."""
-    if convention is None or requested_band_indices is None:
+                  n_spin=None, physical_conditions=None, archived=None, resolution=None):
+    """Preserve complete inputs; construct the selected target for partial calls."""
+    if convention is None or requested_band_indices is None or (archived is None and resolution is None):
         from band_autoselect import initial_request
         q = archived['k_geometry']['kpoints_fractional'] if archived is not None else kpoints
-        convention, requested_band_indices, n_spin, _ = initial_request(structure, q,
+        convention, requested_band_indices, n_spin, resolved = initial_request(structure, q,
             convention=convention, requested_band_indices=requested_band_indices, n_spin=n_spin,
             physical_conditions=physical_conditions, archived=archived)
+        if resolution is None:resolution=resolved
     if archived is not None:
         if not isinstance(archived, dict) or set(archived) != INPUT_FIELDS:
             raise ValueError('Band input must contain only the six input contract fields, without targets or instructions.')
@@ -80,9 +81,10 @@ def build_request(structure, kpoints, breaks, labels, *, convention, requested_b
         requested_band_indices = existing if existing is not None else requested_band_indices
         if physical_conditions is not None and physical_conditions != request['physical_conditions']:
             raise ValueError('Custom physical conditions cannot silently replace an archived input; use library_mode=off.')
-        request['band_request'] = fixed_request(requested_band_indices, convention, n_spin)
-        request['schema_version'] = 'perfumer-fixedbands-input-v1'
-        request['target_kind'] = 'fixed_band_spectrum'
+        if request['schema_version'] != 'perfumer-fixedbands-input-v1':
+            request['band_request'] = fixed_request(requested_band_indices, convention, n_spin)
+            request['schema_version'] = 'perfumer-fixedbands-input-v1'
+            request['target_kind'] = 'fixed_band_spectrum'
     else:
         n_spin = 1 if n_spin is None else n_spin
         br = fixed_request(requested_band_indices, convention, n_spin)
@@ -92,14 +94,12 @@ def build_request(structure, kpoints, breaks, labels, *, convention, requested_b
         starts = sorted({0, *breaks})
         segments = [{'start_index': a, 'end_index': b - 1} for a, b in zip(starts, starts[1:] + [len(q)])]
         edges = [[k, k + 1] for s in segments for k in range(s['start_index'], s['end_index'])]
-        pc = deepcopy(physical_conditions) if physical_conditions is not None else {
-            'spin': {'representation': 'scalar' if n_spin == 1 else 'collinear', 'spin_orbit': False, 'noncollinear': False},
-            'known_mask': {'spin': {'representation': True, 'spin_orbit': True, 'noncollinear': True}}}
+        from band_target_protocol import resolve_target_protocol
+        pc, crystal, _ = resolve_target_protocol(structure,n_spin,resolution,physical_conditions)
         request = dict(schema_version='perfumer-fixedbands-input-v1', target_kind='fixed_band_spectrum',
             structure={'lattice': {'matrix': lattice.tolist(), 'pbc': structure.get('pbc', [True, True, True])},
                 'sites': [{'abc': s['frac'], 'species': [{'element': s['element'], 'occu': 1.0}]} for s in structure['sites']],
-                'crystal_system': {'category': None, 'code': None, 'encoding_version': 'crystal-system-v1',
-                                   'known_mask': {'category': False, 'code': False}}},
+                'crystal_system': crystal},
             physical_conditions=pc, band_request=br,
             k_geometry={'kpoints_fractional': q.tolist(), 'reciprocal_lattice_inv_angstrom': reciprocal.tolist(),
                 'kpoints_cartesian_inv_angstrom': (q @ reciprocal).tolist(), 'path_break_before': [k in starts for k in range(len(q))],

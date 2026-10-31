@@ -126,7 +126,7 @@ export function bandAnalysisSummary(value = {}, language = 'en') {
   const prefix = saved ? (zh ? '已保存结果：' : 'Saved result: ') : '';
   if (finite(analysis.nominal_indirect_gap_ev)) {
     const gap = analysis.nominal_indirect_gap_ev;
-    if (analysis.classification === 'requested_group_separation') return prefix + (zh ? `请求带组间隔 ${format(gap)} eV。` : `Requested-group separation: ${format(gap)} eV.`);
+    if (analysis.classification === 'requested_group_separation') return prefix + (zh ? `模型能带间隔 ${format(gap)} eV。` : `Model band separation: ${format(gap)} eV.`);
     if (gap < -tolerance) return prefix + (zh ? `预测带组重叠 ${format(-gap)} eV。` : `Predicted band-group overlap: ${format(-gap)} eV.`);
     if (gap > tolerance) return prefix + (zh ? `预测带隙 ${format(gap)} eV。` : `Predicted band gap: ${format(gap)} eV.`);
     return prefix + (zh ? `预测带组间隔 ${format(gap)} eV（近零）。` : `Predicted band-group separation: ${format(gap)} eV (near zero).`);

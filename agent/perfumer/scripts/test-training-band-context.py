@@ -109,14 +109,16 @@ class TrainingBasis(unittest.TestCase):
         self.assertEqual(result['input_conditions']['electron_count'],18)
         self.assertEqual(result['band_request']['energy_reference'],'fermi_zero')
         self.assertTrue(result['band_request_resolution']['pilot']['required'])
-        self.assertNotIn('precision',result['input_conditions'])
+        self.assertEqual(result['input_conditions']['precision']['plane_wave_cutoff_ev'],520.)
 
     def test_explicit_model_conditions_win_over_inherited_template(self):
         custom={'electron_count':20.,'spin':{'representation':'scalar','spin_orbit':False,'noncollinear':False},
                 'known_mask':{'electron_count':True,'spin':{'representation':True,'spin_orbit':True,'noncollinear':True}}}
         result=bi.validate_band_input(self.final,kpath_frac=[[0,0,0]],physical_conditions=custom,
             requested_band_indices=[list(range(5,17))],convention='vb',selection_context=self.context())
-        self.assertEqual(result['input_conditions'],custom)
+        self.assertEqual(result['input_conditions']['electron_count'],custom['electron_count'])
+        self.assertEqual(result['input_conditions']['spin']['representation'],'scalar')
+        self.assertEqual(result['input_conditions']['precision']['plane_wave_cutoff_ev'],520.)
         self.assertEqual(result['band_request']['requested_band_indices'],[list(range(5,17))])
 
     def test_changed_requested_charge_resolves_a_new_model_basis(self):

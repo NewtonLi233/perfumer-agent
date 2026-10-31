@@ -114,7 +114,7 @@ try{
     assert.match(localizedToolSummary('predict_band_structure',{analysis:{},convention:'vb'},language,''),/Perfumer-band model/);
     for(const filename of ['ml_bands.csv','ml_bands.json'])assert.match(localizeDownload({filename},language).label,/Perfumer-band model/);
     const legacyFile=localizeDownload({filename:'ml_bands.csv',description:'历史平滑数据（原始预测不可恢复）'},language);
-    assert.match(legacyFile.description,language==='zh'?/原始预测不可恢复/:/raw predictions cannot be recovered/);
+    assert.match(legacyFile.description,language==='zh'?/历史.*平滑数据.*缺少原始采样点/:/historical.*smoothed.*original samples (?:are )?unavailable/i);
   }
   assert.equal(sessionDisplayTitle({...baseSession,title:text.slice(0,60),title_source:'custom'}),text.slice(0,60));
   console.log('PASS branded progress/tools/downloads preserve real QE and unrecoverable historical smoothing provenance');

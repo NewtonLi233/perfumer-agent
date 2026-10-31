@@ -182,7 +182,7 @@ test('v2 chart labels follow each spin rank window and preserve model release pr
   assert(!tooltip.includes('<img'));assert(tooltip.includes('&lt;img'));
 });
 
-test('v2 summaries distinguish requested rank separation from a verified physical gap',()=>{
+test('v2 summaries report model band separation directly while retaining scientific details',()=>{
   const h=harness(),row=Array.from({length:12},(_,i)=>i-6);
   h.context.res={convention:'vb',energy_reference:'shared_vbm_zero',band_axis_semantics:'fixed_global_energy_rank',
     spectral_contract:{selection_rule:'fixed_global_energy_rank'},eigenvalues_ev:[[row,row],[row,row]],kpath_x:[0,1],
@@ -190,12 +190,24 @@ test('v2 summaries distinguish requested rank separation from a verified physica
   for(const language of ['en','zh']){
     h.run(`uiLanguage='${language}';drawBand(res)`);
     const note=h.$('#band-spin-note').textContent;
-    assert.match(note,language==='en'?/Requested-group separation.*occupations are not independently verified/:/请求带组间隔.*占据情况未经独立验证/);
+    assert.match(note,language==='en'?/Model band separation in this channel: 1 eV/:/本通道模型能带间隔：1 eV/);
+    assert.doesNotMatch(note,/unverified|not independently|未经.*验证|非.*DFT|no.*SOC/i);
     const summary=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:h.context.res});
-    assert.match(summary,language==='en'?/Requested-group separation: 1 eV/:/请求带组间隔 1 eV/);
+    assert.match(summary,language==='en'?/^Perfumer-band model: Model band separation: 1 eV\.$/:/^Perfumer-band model：模型能带间隔 1 eV。$/);
     assert.doesNotMatch(summary,/Predicted band gap|预测带隙/);
     const provenance=h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' ');
     assert.match(provenance,language==='en'?/not a physical band gap/:/不等同于物理带隙/);
+  }
+});
+
+test('ordinary candidate summaries are direct and real failures remain visible',()=>{
+  const h=harness(),api=h.context.window.PerfumerUI;
+  for(const language of ['en','zh']){
+    h.run(`uiLanguage='${language}'`);
+    const summary=api.toolSummary({name:'generate_material_candidates',result:{candidate_count:3}});
+    assert.match(summary,/3/);assert.doesNotMatch(summary,/unverified|stability|synthesis|未验证|稳定性|可合成/);
+    assert.match(api.toolSummary({name:'predict_band_structure',isError:true,result:{error:'unsupported input'}}),language==='en'?/Failed/:/执行失败/);
+    assert.match(api.toolSummary({name:'relax_structure',result:{qe:{converged:false},converged:false,phases:[{steps:100}]}}),language==='en'?/convergence unverified/:/尚未通过收敛验证/);
   }
 });
 
@@ -258,6 +270,34 @@ test('post-relaxation provenance separates training model inputs from actual QE 
   h.context.res=legacy;h.run("uiLanguage='en';drawBand(res)");
   assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/historical result used the QE count basis without recorded training-basis compatibility/);
   assert.equal(legacy.band_request_resolution.model_basis,undefined,'Historical records must not acquire fabricated lineage.');
+});
+
+test('standard target defaults remain explicit estimates and never become actual QE conditions',()=>{
+  const h=harness(),row=Array.from({length:12},(_,i)=>i-6);
+  const res={model_version:'Perfumer-band model',geometry_source:'unrelaxed input',convention:'vb',
+    band_axis_semantics:'fixed_global_energy_rank',requested_band_indices:[Array.from({length:12},(_,i)=>i+7)],
+    eigenvalues_ev:[[row,row]],kpath_x:[0,1],model_input:{physical_conditions:{electron_count:24,known_mask:{electron_count:true}}},
+    band_request_resolution:{mode:'automatic',estimated:false,electron_count:{value:24,encoded_as_target:true},
+      target_protocol:{version:'training-compatible-target-v1',kind:'training_default',source:'fixture standard protocol',estimated:true,
+        defaulted_fields:['electron_count'],explicit_fields:[],explicit_unknown_fields:['precision.plane_wave_cutoff_ev'],
+        known_mask_meaning:'specified_model_target_not_measurement'}}};
+  h.context.res=res;const before=JSON.stringify(res);
+  for(const language of ['en','zh']){
+    h.run(`uiLanguage='${language}';drawBand(res)`);
+    const nodes=h.$('#bandProvenanceData').children,details=new Map();
+    for(let i=0;i<nodes.length;i+=2)details.set(nodes[i].textContent,nodes[i+1].textContent);
+    assert.match(details.get(language==='en'?'Model target condition source':'模型目标条件来源'),language==='en'?/defaults \(estimated\)/:/默认值（估计）/);
+    assert.match(details.get(language==='en'?'Target mask meaning':'目标标记含义'),language==='en'?/specified model target inputs, not measurements/:/已指定的模型目标输入，不代表实测值/);
+    assert.equal(details.has(language==='en'?'Actual QE electrons':'QE 实际电子数'),false);
+    assert.equal(details.has(language==='en'?'Actual QE calculation conditions':'QE 实际计算条件'),false);
+    assert.equal(JSON.parse(details.get(language==='en'?'Model input conditions':'模型输入条件')).known_mask.electron_count,true);
+    const summary=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:res});
+    assert.match(summary,language==='en'?/Model band separation/:/模型能带间隔/);
+    assert.doesNotMatch(summary,/estimated|not measurements|未经|估计/);
+  }
+  assert.equal(JSON.stringify(res),before);
+  delete res.band_request_resolution.target_protocol;h.run("uiLanguage='en';drawBand(res)");
+  assert.doesNotMatch(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Standard model defaults/);
 });
 
 test('spin headers recompute each raw channel instead of repeating stale historical gaps',()=>{

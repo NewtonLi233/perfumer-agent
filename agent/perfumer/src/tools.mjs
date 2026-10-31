@@ -110,7 +110,7 @@ return [
   {
     name: "predict_band_structure",
     label: bandModelIdentity().label,
-    description: bandModelIdentity().label+": predict and plot 12 consecutive fixed global energy ranks per scalar or collinear spin channel. For ordinary requests, omit requested_band_indices and convention: the worker selects them automatically in the training-compatible basis and records its assumptions. After relaxation it carries a source basis only through verified geometry lineage, otherwise using a recorded training-PAW estimate; QE UPF electron counts/ranks never directly replace model request values. Do not ask the user for routine window/reference choices. Explicit advanced overrides or complete fixed-rank input JSON remain supported. Archived geometry/path/known conditions are preserved. Automatic selection and band-group separation do not independently establish occupations or a verified physical gap. Raw energies are never shifted or sorted after inference.",
+    description: bandModelIdentity().label+": predict and plot 12 consecutive fixed global energy ranks per scalar or collinear spin channel. For ordinary requests, omit requested_band_indices, convention and physical_conditions: the worker constructs the standard model target protocol and records defaults and overrides. After relaxation it carries a source basis only through verified geometry lineage; QE UPF electron counts/ranks never directly replace model request values. Do not ask the user for routine technical parameters. Explicit advanced overrides or complete fixed-rank input JSON remain supported. Archived geometry/path/known conditions are preserved. Report the resulting plot and defined numerical metrics directly; name requested-group separation model band separation. Preserve validity and eligibility in details without adding routine disclaimer paragraphs. Raw energies are never shifted or sorted after inference.",
     parameters: Type.Object({
       structure_spec: Type.String({ description: structureSpec.description }),
       convention: Type.Optional(Type.Union([Type.Literal("vb"), Type.Literal("fermi")], {
@@ -118,7 +118,7 @@ return [
       })),
       requested_band_indices: Type.Optional(Type.Array(Type.Array(Type.Integer({minimum:1}),{minItems:12,maxItems:12}),{minItems:1,maxItems:2,description:"Advanced explicit window override: exactly 12 consecutive one-based global ranks per channel. Omit for automatic worker selection; do not ask the user to fill these routine technical values. Recorded ranks in a complete input are preserved."})),
       n_spin: Type.Optional(Type.Integer({minimum:1,maximum:2,description:"1 scalar (custom default), 2 collinear up/down. Preserve explicit archived channels."})),
-      physical_conditions: Type.Optional(Type.Object({}, {additionalProperties:true,description:"Explicit input-only physical conditions and parallel known_mask. Omit unavailable values; never substitute training-example DFT defaults."})),
+      physical_conditions: Type.Optional(Type.Object({}, {additionalProperties:true,description:"Advanced explicit model target conditions and parallel known_mask. Omit for the backend's documented standard protocol; do not invent a custom condition set."})),
       kpath_frac: Type.Optional(Type.Array(Type.Array(Type.Number(),{minItems:3,maxItems:3}),{minItems:1,maxItems:10000})),
       n_kpoints: Type.Optional(Type.Number({
         description: "Omit to reuse the complete matched library path. Otherwise automatic path defaults to 60; custom counts require library_mode=off." })),

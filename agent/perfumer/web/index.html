@@ -760,6 +760,10 @@ function renderBandProvenance(res){
   const fixedRanks=window.PerfumerBandDisplay?.fixedRanks(res),reference=res.energy_reference||res.analysis?.energy_reference;
   const selection=res.band_request_resolution,automatic=selection?.mode==='automatic';
   const modelBasis=selection?.model_basis;
+  const targetProtocol=selection?.target_protocol;
+  const targetSource=targetProtocol?.kind==='training_default'?ui('模型标准默认值（估计）','Standard model defaults (estimated)'):
+    targetProtocol?.kind==='training_template'?ui('记录的训练目标模板','Recorded training target template'):
+    targetProtocol?.kind==='explicit_archive'?ui('显式指定或输入中记录的目标条件','Explicit or recorded target conditions'):null;
   const qeEvidence=res.qe_electronic_evidence||selection?.qe_evidence||selection?.source_evidence?.qe_evidence||(selection?.source_evidence?.source==='qe_final_xml'?selection.source_evidence:null);
   const countValue=value=>typeof value==='number'?value:typeof value?.value==='number'?value.value:null;
   const modelElectrons=countValue(selection?.electron_count)??(res.model_input?.physical_conditions?.known_mask?.electron_count?countValue(res.model_input.physical_conditions.electron_count):null);
@@ -775,13 +779,19 @@ function renderBandProvenance(res){
     [ui('模型请求电子数','Model request electrons'),modelElectrons],
     [ui('QE 实际电子数','Actual QE electrons'),qeElectrons],
     [ui('模型请求基础','Model request basis'),modelBasis],
+    [ui('模型目标条件来源','Model target condition source'),targetSource],
+    [ui('目标协议','Target protocol'),targetProtocol],
+    [ui('采用的目标默认项','Defaulted target fields'),targetProtocol?.defaulted_fields?.length?targetProtocol.defaulted_fields:null],
+    [ui('显式目标参数','Explicit target fields'),targetProtocol?.explicit_fields?.length?targetProtocol.explicit_fields:null],
+    [ui('显式未知参数','Explicit unknown fields'),targetProtocol?.explicit_unknown_fields?.length?targetProtocol.explicit_unknown_fields:null],
+    [ui('目标标记含义','Target mask meaning'),targetProtocol?ui('known_mask 表示已指定的模型目标输入，不代表实测值或实际 QE 条件。','known_mask marks specified model target inputs, not measurements or actual QE conditions.'):null],
     [ui('计数基础比较','Electron-count basis comparison'),selection?.basis_comparison],
     [ui('基础处理','Basis handling'),modelBasis?ui('模型参数按训练计数基础选择；QE 使用自身的赝势计数，未按电子数差平移模型能带序号。','Model parameters use the training electron-count basis; QE retains its own pseudopotential counts, without shifting model ranks by an electron-count difference.'):
       legacyQeBasis?ui('历史结果直接采用了 QE 计数基础，未记录其与训练基础的兼容性；此结果不能作为基础转换已验证的证据。','This historical result used the QE count basis without recorded training-basis compatibility; it does not verify a basis conversion.'):null],
     [ui('能带选择方式','Band selection'),automatic?(selection.estimated===false?ui('程序根据已记录的计算输入自动选择；选择依据见下方，预测能带仍不等同于已验证的物理带隙。','Selected automatically from recorded calculation inputs; evidence is shown below, and predicted bands remain distinct from a verified physical gap.'):
       ui('程序自动选择；选择依据包含估计，不代表已验证的电子占据或金属性。','Selected automatically; the selection includes estimates and does not establish verified occupations or metallicity.')):
       selection?.mode==='explicit'?ui('使用显式指定的高级参数。','Explicit advanced parameters.'):selection?.mode==='archived'?ui('使用输入中记录的参数。','Parameters recorded in the input.'):null],
-    [ui('模型输入条件','Model input conditions'),modelBasis?res.model_input?.physical_conditions:null],
+    [ui('模型输入条件','Model input conditions'),modelBasis||targetProtocol?res.model_input?.physical_conditions:null],
     [ui('QE 实际计算条件','Actual QE calculation conditions'),qeEvidence?.physical_conditions],
     [ui('弛豫几何关联','Relaxation geometry lineage'),res.relaxation_lineage],
     [ui('选择依据','Selection provenance'),selection],
@@ -825,7 +835,7 @@ function drawBand(res){
     eigenvalues_ev:res.eigenvalues_ev?.[bandView.spin]?[res.eigenvalues_ev[bandView.spin]]:undefined,
     raw_eigenvalues_ev:res.raw_eigenvalues_ev?.[bandView.spin]?[res.raw_eigenvalues_ev[bandView.spin]]:undefined});
   let spinSummary='';
-  if(spinAssessment?.requestedGroupSeparation&&Number.isFinite(spinAssessment.nominalGap))spinSummary=ui(` 本通道请求带组间隔：${Number(spinAssessment.nominalGap.toPrecision(6))} eV；占据情况未经独立验证。`,` Requested-group separation in this channel: ${Number(spinAssessment.nominalGap.toPrecision(6))} eV; occupations are not independently verified.`);
+  if(spinAssessment?.requestedGroupSeparation&&Number.isFinite(spinAssessment.nominalGap))spinSummary=ui(` 本通道模型能带间隔：${Number(spinAssessment.nominalGap.toPrecision(6))} eV。`,` Model band separation in this channel: ${Number(spinAssessment.nominalGap.toPrecision(6))} eV.`);
   else if(Number.isFinite(spinAssessment?.bandGap))spinSummary=ui(` 本通道预测带隙：${Number(spinAssessment.bandGap.toPrecision(6))} eV。`,` Predicted gap in this channel: ${Number(spinAssessment.bandGap.toPrecision(6))} eV.`);
   else if(Number.isFinite(spinAssessment?.bandOverlap))spinSummary=ui(` 本通道预测带组重叠：${Number(spinAssessment.bandOverlap.toPrecision(6))} eV。`,` Predicted band-group overlap in this channel: ${Number(spinAssessment.bandOverlap.toPrecision(6))} eV.`);
   else if(Number.isFinite(spinAssessment?.nominalGap))spinSummary=ui(` 本通道预测带组间隔：${Number(spinAssessment.nominalGap.toPrecision(6))} eV（近零）。`,` Predicted band-group separation in this channel: ${Number(spinAssessment.nominalGap.toPrecision(6))} eV (near zero).`);
@@ -848,7 +858,7 @@ function drawBand(res){
   if(['vb','vbm'].includes(res.convention)&&Number.isFinite(assessment?.nominalGap)){
     const term=document.createElement('dt'),definition=document.createElement('dd');
     const overlap=assessment.nominalGap < -1e-6,nearZero=Math.abs(assessment.nominalGap)<=1e-6;
-    term.textContent=assessment.requestedGroupSeparation?ui('请求带组间隔','Requested-group separation'):overlap?ui('预测带组重叠','Predicted band-group overlap'):nearZero?ui('预测带组间隔（近零）','Predicted band-group separation (near zero)'):ui('预测带隙','Predicted band gap');
+    term.textContent=assessment.requestedGroupSeparation?ui('模型能带间隔','Model band separation'):overlap?ui('预测带组重叠','Predicted band-group overlap'):nearZero?ui('预测带组间隔（近零）','Predicted band-group separation (near zero)'):ui('预测带隙','Predicted band gap');
     definition.textContent=`${Number((overlap&&!assessment.requestedGroupSeparation?-assessment.nominalGap:assessment.nominalGap).toPrecision(6))} eV`;
     $('#bandProvenanceData').append(term,definition);$('#bandProvenance').hidden=false;
   }

@@ -6,7 +6,8 @@ import sys
 
 root = Path(__file__).resolve().parent
 tests = [
-    'test-band-autoselect.py', 'test-qe-band-context.py', 'test-electronic-prior.py', 'test-training-condition-templates.py',
+    'test-band-autoselect.py', 'test-band-target-protocol.py', 'test-standard-request-entrypoints.py',
+    'test-qe-band-context.py', 'test-electronic-prior.py', 'test-training-condition-templates.py',
     'test-training-band-context.py', 'test-relaxation-lineage.py', 'test-worker-training-lineage.py',
     'test-band-v2.py', 'test-atomic-motion.py', 'test-band-smoothing.py', 'test-band-analysis.py', 'test-material-library.py',
     'test-library-discovery.py', 'test-worker-library.py',

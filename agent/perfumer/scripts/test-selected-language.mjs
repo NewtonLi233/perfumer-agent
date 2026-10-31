@@ -96,13 +96,22 @@ try {
     'unverified_candidate_structure.cif', 'unverified_candidate_structure.vasp', 'unverified_candidate_structure.json',
     'relaxation_trajectory.csv', 'relaxation_result.json', 'atomic_displacements.csv', 'atomic_displacements.json',
     'atomic_motion_trajectory.csv', 'atomic_motion_trajectory.json', 'qe.in', 'qe.out', 'run-settings.json',
-    'ml_bands.csv', 'ml_bands.json', 'other.dat'];
+    'ml_bands.csv', 'ml_bands.json', 'reused_model_input.json', 'other.dat'];
   for (const filename of names) {
     const en = localizeDownload({filename, label: '中文', description: '中文描述'}, 'en');
     assert(!/\p{Script=Han}/u.test(en.label + en.description));
     const zh = localizeDownload({filename, label: 'English label', description: 'English description'}, 'zh');
     assert.match(zh.description, /\p{Script=Han}/u);
     assert(!zh.description.includes('English'));
+  }
+  for(const language of ['en','zh']){
+    for(const filename of ['ml_bands.csv','ml_bands.json','reused_model_input.json','atomic_displacements.json','atomic_motion_trajectory.json']){
+      const file=localizeDownload({filename},language);
+      assert.doesNotMatch(file.description,/not a QE|not molecular|not a dynamics|no reference|no explicit SOC|不是 QE|不是分子动力学|不含参考答案|不含显式 SOC/);
+    }
+    const incomplete=localizeDownload({filename:'unverified_candidate_structure.json'},language);
+    assert.match(incomplete.label,language==='zh'?/收敛未验证/:/convergence unverified/);
+    assert.match(localizedToolSummary('predict_band_structure',{},language,'',true),language==='zh'?/执行失败/:/failed/);
   }
   const mockPort = await listen(mock);
   const probe = http.createServer(), port = await listen(probe);

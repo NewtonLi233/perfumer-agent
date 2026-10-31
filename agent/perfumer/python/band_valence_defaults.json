@@ -9,7 +9,7 @@
     "MPRelaxSet.yaml": "c9b0a519588fb3709509a9f9964632692584905e2961a0fe2e5f657561913083",
     "vasp-available-pseudopotentials.html": "66889a7698712d1dbc3c598aa65fa2c59d2883be16f23bcecbb6c79f52c3f9bc"
   },
-  "interpretation": "Assumed MP-style PBE PAW valence counts for automatic request estimation. Not verification of the actual training or calculation pseudopotentials; does not set known model physical conditions. No POTCAR data included. Unlisted elements use a recorded neutral active-shell estimate.",
+  "interpretation": "Assumed MP-style PBE PAW valence counts assigned to the automatic model target protocol and encoded as its specified electron count. Provenance remains estimated: this does not verify measured electrons, actual training pseudopotentials, or a QE calculation. No POTCAR data included. Unlisted elements use a recorded neutral active-shell estimate.",
   "elements": {
     "Ac": {
       "potential": "Ac",

@@ -118,7 +118,7 @@ export function localizedToolSummary(name, result, language, fallback, isError =
   if(name==='load_material_library_structure')return zh?'结构已载入当前会话。':'Structure loaded into this conversation.';
   if(name==='search_materials_project')return zh?`Materials Project：找到 ${result.results?.length??0} 个结构。`:`Materials Project: found ${result.results?.length??0} structures.`;
   if(name==='import_materials_project_structure')return zh?`Materials Project 结构 ${result.material_id||''} 已载入当前会话。`:`Materials Project structure ${result.material_id||''} imported into this conversation.`;
-  if(name==='generate_material_candidates')return zh?`已生成 ${result.candidate_count??0} 个虚拟结构，已完成 ${result.screening?.filter(item=>item.screen_status==='predicted').length??0} 项能带预测；稳定性尚未验证。`:`Generated ${result.candidate_count??0} virtual structures with ${result.screening?.filter(item=>item.screen_status==='predicted').length??0} band predictions; stability is unverified.`;
+  if(name==='generate_material_candidates')return zh?`已生成 ${result.candidate_count??0} 个候选结构，已完成 ${result.screening?.filter(item=>item.screen_status==='predicted').length??0} 项能带预测。`:`Generated ${result.candidate_count??0} candidate structures with ${result.screening?.filter(item=>item.screen_status==='predicted').length??0} band predictions.`;
   if(name==='web_search')return zh?`找到 ${result.results?.length??0} 条网页来源。`:`Found ${result.results?.length??0} web sources.`;
   if(name==='fetch_web_page')return zh?'已读取网页，来源见详情。':'Web page read; source is in the details.';
   if (name === 'inspect_structure') return zh
@@ -189,21 +189,21 @@ const fileText = {
   'qe_relaxed_structure.cif': ['Final QE-relaxed structure CIF', 'Crystal structure for VESTA, ASE and other crystallographic tools'],
   'qe_relaxed_structure.vasp': ['Final QE-relaxed structure POSCAR', 'VASP 5 POSCAR format with fractional coordinates; rename to POSCAR for VASP'],
   'qe_relaxed_structure.json': ['Final QE-relaxed structure JSON', 'Cell, coordinates and periodicity flags for importing into the agent'],
-  'unverified_candidate_structure.cif': ['Candidate structure CIF (QE convergence unverified)', 'Candidate geometry; not a verified QE-relaxed result'],
-  'unverified_candidate_structure.vasp': ['Candidate structure POSCAR (QE convergence unverified)', 'VASP 5 POSCAR format; not a verified QE-relaxed result'],
-  'unverified_candidate_structure.json': ['Candidate structure JSON (QE convergence unverified)', 'Cell, coordinates and periodicity flags; convergence not verified'],
-  'relaxation_trajectory.csv': ['Relaxation trajectory CSV', 'Recorded energies and maximum atomic forces; Perfumer-relax model and QE use different energy references'],
+  'unverified_candidate_structure.cif': ['Candidate structure CIF (QE convergence unverified)', 'Recorded candidate crystal geometry'],
+  'unverified_candidate_structure.vasp': ['Candidate structure POSCAR (QE convergence unverified)', 'Recorded candidate geometry in VASP 5 POSCAR format'],
+  'unverified_candidate_structure.json': ['Candidate structure JSON (QE convergence unverified)', 'Cell, coordinates and periodicity flags'],
+  'relaxation_trajectory.csv': ['Relaxation trajectory CSV', 'Recorded energies and maximum atomic forces for each phase'],
   'relaxation_result.json': ['Complete relaxation result JSON', 'Convergence, settings, trajectories and structures'],
   'atomic_displacements.csv': ['Atomic displacement vectors CSV', 'Per-atom endpoint positions, minimum-image Cartesian displacement, distance and unit direction for each recorded phase'],
-  'atomic_displacements.json': ['Atomic displacement analysis JSON', 'Endpoint vectors, phase summaries and recorded optimization trends; not a dynamics trajectory'],
-  'atomic_motion_trajectory.csv': ['Recorded atom positions CSV', 'Actual saved optimization frames by phase, step and atom index; no interpolated motion'],
-  'atomic_motion_trajectory.json': ['Recorded atom positions JSON', 'Actual saved optimization frames and their coordinate convention; not molecular dynamics'],
+  'atomic_displacements.json': ['Atomic displacement analysis JSON', 'Endpoint vectors, phase summaries and recorded optimization trends'],
+  'atomic_motion_trajectory.csv': ['Recorded atom positions CSV', 'Saved optimization frames by phase, step and atom index'],
+  'atomic_motion_trajectory.json': ['Recorded atom positions JSON', 'Saved optimization frames and their coordinate convention'],
   'qe.in': ['QE input', 'Actual pw.x relaxation input'],
   'qe.out': ['QE output log', 'Recorded energies, forces and convergence information'],
   'run-settings.json': ['QE settings JSON', 'Pseudopotentials, cutoffs, k-point grid and runtime settings'],
-  'ml_bands.csv': ['Perfumer-band model data CSV', 'Raw model predictions; smoothing affects display only, not analysis; path-distance units are in the JSON; no explicit SOC'],
-  'ml_bands.json': ['Complete Perfumer-band model result JSON', 'k-path, energies, analysis and input geometry; not a QE band calculation'],
-  'reused_model_input.json': ['Reused material-library input JSON', 'Original structure, full k path and known physical conditions from MP/VASP; no reference answers; not a QE input deck'],
+  'ml_bands.csv': ['Perfumer-band model data CSV', 'Original prediction samples; path-distance units and calculation details are in the JSON'],
+  'ml_bands.json': ['Complete Perfumer-band model result JSON', 'k-path, energies, analysis, input geometry and model target conditions'],
+  'reused_model_input.json': ['Reused material-library input JSON', 'Original structure, full k path and recorded MP/VASP input conditions'],
 };
 
 const fileTextZh = {
@@ -213,33 +213,33 @@ const fileTextZh = {
   'qe_relaxed_structure.cif': ['QE 弛豫后的最终结构 CIF', '可用于 VESTA、ASE 等工具的晶体结构'],
   'qe_relaxed_structure.vasp': ['QE 弛豫后的最终结构 POSCAR', 'VASP 5 分数坐标格式；用于 VASP 时请将文件名改为 POSCAR'],
   'qe_relaxed_structure.json': ['QE 弛豫后的最终结构 JSON', '晶胞、坐标和周期性设置，可重新导入'],
-  'unverified_candidate_structure.cif': ['候选结构 CIF（QE 收敛未验证）', '候选几何结构，不能视为已验证的 QE 弛豫结果'],
-  'unverified_candidate_structure.vasp': ['候选结构 POSCAR（QE 收敛未验证）', 'VASP 5 格式，不能视为已验证的 QE 弛豫结果'],
-  'unverified_candidate_structure.json': ['候选结构 JSON（QE 收敛未验证）', '晶胞、坐标和周期性设置，收敛尚未验证'],
-  'relaxation_trajectory.csv': ['弛豫轨迹 CSV', '逐步能量与最大原子力；Perfumer-relax model 和 QE 能量基准不同'],
+  'unverified_candidate_structure.cif': ['候选结构 CIF（QE 收敛未验证）', '已记录的候选晶体结构'],
+  'unverified_candidate_structure.vasp': ['候选结构 POSCAR（QE 收敛未验证）', '以 VASP 5 格式记录的候选结构'],
+  'unverified_candidate_structure.json': ['候选结构 JSON（QE 收敛未验证）', '晶胞、坐标和周期性设置'],
+  'relaxation_trajectory.csv': ['弛豫轨迹 CSV', '各计算阶段逐步记录的能量与最大原子力'],
   'relaxation_result.json': ['完整弛豫结果 JSON', '收敛状态、计算设置、轨迹和结构'],
   'atomic_displacements.csv': ['原子位移向量 CSV', '各阶段每个原子的端点位置、最小镜像笛卡尔位移、距离和单位方向'],
-  'atomic_displacements.json': ['原子位移分析 JSON', '端点向量、阶段摘要及实际优化趋势，不是分子动力学轨迹'],
-  'atomic_motion_trajectory.csv': ['已记录的原子坐标 CSV', '按阶段、优化步和原子序号保存的实际坐标，未插值生成运动'],
-  'atomic_motion_trajectory.json': ['已记录的原子坐标 JSON', '实际保存的优化帧和坐标约定，不是分子动力学轨迹'],
+  'atomic_displacements.json': ['原子位移分析 JSON', '端点向量、阶段摘要及实际优化趋势'],
+  'atomic_motion_trajectory.csv': ['已记录的原子坐标 CSV', '按阶段、优化步和原子序号保存的坐标'],
+  'atomic_motion_trajectory.json': ['已记录的原子坐标 JSON', '保存的优化帧和坐标约定'],
   'qe.in': ['QE 输入文件', '实际使用的 pw.x 弛豫输入'],
   'qe.out': ['QE 输出日志', '实际记录的能量、受力和收敛信息'],
   'run-settings.json': ['QE 计算设置 JSON', '赝势、截断能、k 点网格及运行设置'],
-  'ml_bands.csv': ['Perfumer-band model 能带数据 CSV', '原始模型预测；平滑仅影响显示，不改变分析；路径距离单位见 JSON，不含显式 SOC'],
-  'ml_bands.json': ['Perfumer-band model 完整结果 JSON', 'k 路径、能量、分析和输入结构，不是 QE 能带计算'],
-  'reused_model_input.json': ['复用的材料库输入 JSON', 'MP/VASP 原始结构、完整 k 路径和已知物理条件；不含参考答案，不是 QE 输入文件'],
+  'ml_bands.csv': ['Perfumer-band model 能带数据 CSV', '原始预测采样点；路径距离单位与计算详情见 JSON'],
+  'ml_bands.json': ['Perfumer-band model 完整结果 JSON', 'k 路径、能量、分析、输入结构与模型目标条件'],
+  'reused_model_input.json': ['复用的材料库输入 JSON', '原始结构、完整 k 路径与记录的 MP/VASP 输入条件'],
 };
 
 function recordedBandLabel() {return BAND_MODEL_LABEL;}
 export function localizeDownload(file, language) {
   if(file.filename==='ml_bands.csv'&&(file.data_source==='legacy_smoothed_unrecoverable'
     ||/历史平滑|原始预测不可恢复|legacy smoothed|raw predictions? (?:cannot|unavailable)/i.test((file.label||'')+' '+(file.description||''))))
-    return {...file,...(language==='zh'?{label:'Perfumer-band model 历史平滑数据 CSV',description:'历史平滑数据；原始预测不可恢复，请勿视为原始模型输出'}
-      :{label:'Perfumer-band model legacy smoothed CSV',description:'Historical smoothed values; raw predictions cannot be recovered. These are not raw model outputs'})};
+    return {...file,...(language==='zh'?{label:'Perfumer-band model 历史平滑数据 CSV',description:'历史保存的平滑数据；缺少原始采样点'}
+      :{label:'Perfumer-band model legacy smoothed CSV',description:'Historical saved smoothed values; original samples are unavailable'})};
   if(/^(?:parent\.(?:json|cif|vasp)|candidate-\d+(?:-bands)?\.(?:json|cif|vasp)|screening\.csv|request\.json|result\.json)$/.test(file.filename||'')&&String(file.path||'').startsWith('candidate-runs/')){
     const zh=language==='zh';
     const label=file.filename==='screening.csv'?(zh?'候选能带筛选表':'Candidate band screening table'):file.filename==='request.json'?(zh?'标准生成输入 JSON':'Standard generation input JSON'):file.filename==='result.json'?(zh?'完整候选输出 JSON':'Complete candidate output JSON'):file.filename.startsWith('parent.')?(zh?'母结构':'Parent structure'):file.filename.includes('-bands')?(zh?'候选能带完整输出':'Complete candidate band output'):(zh?'虚拟候选结构':'Virtual candidate structure');
-    return {...file,label,description:zh?'虚拟候选与模型预测；未验证结构稳定性或可合成性，JSON 保留原子顺序及周期性。':'Virtual hypotheses and model predictions; stability and synthesis are unverified. JSON preserves site order and periodicity.'};
+    return {...file,label,description:zh?'候选结构与模型预测；JSON 保留原子顺序及周期性。':'Candidate structures and model predictions; JSON preserves site order and periodicity.'};
   }
   if (language === 'zh') {
     const [label, description] = fileTextZh[file.filename] || [file.filename, '已记录的计算文件'];

@@ -22,7 +22,7 @@ export function createCandidateTools(session){
       const result=await runTool(session,'generate_material_candidates',params,event=>onUpdate?.({content:[{type:'text',text:event.progress||JSON.stringify(event)}]}),signal);
       return {content:[{type:'text',text:JSON.stringify({candidate_count:result.candidate_count,screening:result.screening,
         candidates:result.candidates?.map(({candidate_id,formula,structure_path,provenance,screen_status,screen_error})=>({candidate_id,formula,structure_path,provenance,screen_status,screen_error})),
-        generation_protocol:result.generation_protocol,limitations:result.limitations})}],details:result};
+        generation_protocol:result.generation_protocol})}],details:result};
     },
   }];
 }

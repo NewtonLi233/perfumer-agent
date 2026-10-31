@@ -15,7 +15,7 @@
     materialLibrary:['材料输入库','Material input library'],
     artifacts:['计算结果','Results'],send:['发送','Send'],bandTab:['能带','Band structure'],structureTab:['晶体结构','Crystal structure'],
     relaxTab:['弛豫','Relaxation'],dataTab:['原始数据','Raw data'],
-    bandHelp:['Perfumer-band model 预测能带，单位 eV。双自旋结果可切换通道；不含显式 SOC，路径断点不连接。','Bands predicted by Perfumer-band model, in eV. Select a channel for two-spin results; no explicit SOC and no connections across path discontinuities.'],
+    bandHelp:['Perfumer-band model 预测能带，单位 eV。双自旋结果可切换通道，路径断点不连接。','Bands predicted by Perfumer-band model, in eV. Select a channel for two-spin results; path discontinuities remain separate.'],
     bandSpin:['自旋通道','Spin channel'],
     structureHelp:['拖动旋转，滚轮缩放。原子颜色遵循 CPK 约定。','Drag to rotate and scroll to zoom. Atom colours follow the CPK convention.'],
     relaxHelp:['能量变化分别来自 Perfumer-relax model 和 Quantum ESPRESSO。各阶段以自身起始能量为零点，两个模型的绝对能量不可直接比较。','Energy changes from Perfumer-relax model and Quantum ESPRESSO. Each phase uses its own starting energy as zero; their absolute energy references are not comparable.'],
@@ -101,8 +101,8 @@
     if(event.status==='interrupted')return pick('已中断；未获得完整结果。','Interrupted; no complete result.');
     if(event.isError)return pick('执行失败；展开查看记录。','Failed; expand to view the record.');
     const r=event.result||{},number=value=>Number.isFinite(value)?Number(value.toPrecision(6)):pick('未获得','unavailable');
-    if(event.name==='generate_material_candidates')return pick(`已生成 ${r.candidates?.length??r.count??0} 个假设候选；未验证稳定性或可合成性。`,`Generated ${r.candidates?.length??r.count??0} hypothetical candidates; stability and synthesizability are unverified.`);
-    if(event.name==='screen_material_candidates')return pick('候选能带比较已完成；这是模型预测，结果见记录。','Candidate band comparison completed; these are model predictions. See the record.');
+    if(event.name==='generate_material_candidates')return pick(`已生成 ${r.candidate_count??r.candidates?.length??r.count??0} 个候选结构。`,`Generated ${r.candidate_count??r.candidates?.length??r.count??0} candidate structures.`);
+    if(event.name==='screen_material_candidates')return pick('候选能带比较已完成，结果见记录。','Candidate band comparison completed; see the results.');
     if(event.name==='search_material_library')return pick(`找到 ${r.total??0} 条候选输入。`,`Found ${r.total??0} candidate inputs.`);
     if(event.name==='load_material_library_structure')return pick('结构已载入当前会话。','Structure loaded into this conversation.');
     if(event.name==='search_materials_project')return pick(`Materials Project：找到 ${(r.details||r).results?.length??0} 个结构。`,`Materials Project: found ${(r.details||r).results?.length??0} structures.`);
@@ -118,7 +118,7 @@
       const assessment=window.PerfumerBandDisplay?.assess(r);
       const saved=assessment?.source==='saved_analysis'&&r.smoothed===true;
       const prefix=model+(saved?pick('（已保存结果）：',' (saved result): '):pick('：',': '));
-      if(assessment?.requestedGroupSeparation&&Number.isFinite(assessment.nominalGap))return prefix+pick(`请求带组间隔 ${number(assessment.nominalGap)} eV；占据情况未经独立验证。`,`Requested-group separation: ${number(assessment.nominalGap)} eV; occupations are not independently verified.`);
+      if(assessment?.requestedGroupSeparation&&Number.isFinite(assessment.nominalGap))return prefix+pick(`模型能带间隔 ${number(assessment.nominalGap)} eV。`,`Model band separation: ${number(assessment.nominalGap)} eV.`);
       if(Number.isFinite(assessment?.bandGap))return prefix+pick(`预测带隙 ${number(assessment.bandGap)} eV。`,`Predicted band gap: ${number(assessment.bandGap)} eV.`);
       if(Number.isFinite(assessment?.bandOverlap))return prefix+pick(`预测带组重叠 ${number(assessment.bandOverlap)} eV。`,`Predicted band-group overlap: ${number(assessment.bandOverlap)} eV.`);
       if(Number.isFinite(assessment?.nominalGap))return prefix+pick(`预测带组间隔 ${number(assessment.nominalGap)} eV（近零）。`,`Predicted band-group separation: ${number(assessment.nominalGap)} eV (near zero).`);

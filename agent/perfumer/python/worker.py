@@ -79,15 +79,32 @@ def main():
     else:
         if params.get('require_monolayer') or params.get('monolayer'):
             report = inspect_structure(structure); vacuum = float(params.get('vacuum_A', 20))
+            complete_input = structure.get('band_model_input')
+            if complete_input is not None and report['layer_count'] != 1:
+                raise ValueError('The complete band input is not a single layer. Its geometry, periodicity and '
+                    'target conditions cannot be changed implicitly. Run prepare_structure separately, then '
+                    'use the returned geometry for a new model target request.')
+            if complete_input is not None and 'vacuum_A' in params:
+                if not 12 <= vacuum <= 80:
+                    raise ValueError('vacuum_A is the total empty inter-slab gap; use 12-80 Angstrom.')
+                gap = report.get('vacuum_gap_A')
+                if gap is None or not math.isfinite(gap) or gap < vacuum - 1e-6:
+                    raise ValueError('The complete band input does not satisfy the explicit vacuum_A constraint. '
+                        'Its geometry cannot be changed implicitly. Run prepare_structure separately, then '
+                        'use the returned geometry for a new model target request.')
             verified_final = False
             state_path = ws / 'relaxation-state.json'
-            if state_path.exists():
+            if complete_input is None and state_path.exists():
                 saved = json.loads(state_path.read_text(encoding='utf-8'))
                 verified_final = (saved.get('converged') and saved.get('engine') == 'Quantum ESPRESSO pw.x'
                                   and saved.get('output_hash') == fingerprint(structure)
                                   and structure.get('preparation', {}).get('vacuum_gap_A', 0) >= vacuum)
-            ready = (report['layer_count'] == 1 and structure.get('pbc') == [True, True, False]
-                     and (report.get('vacuum_gap_A', 0) >= vacuum - 1e-6 or verified_final))
+            # A complete request already defines its geometry and graph PBC.
+            # Monolayer intent validates its bonded layer count; it must not
+            # silently replace an archived slab's vacuum, frame, or conditions.
+            ready = (complete_input is not None or (report['layer_count'] == 1
+                     and structure.get('pbc') == [True, True, False]
+                     and (report.get('vacuum_gap_A', 0) >= vacuum - 1e-6 or verified_final)))
             if not ready:
                 preparation = prepare_monolayer(structure, ws, vacuum)
                 structure = preparation['structure']

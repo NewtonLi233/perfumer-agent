@@ -1,4 +1,30 @@
-# Perfumer 1.5.1 source validation and delivery evidence
+# Perfumer 1.5.2 standard-input validation
+
+The reported WSe2 example exposed a missing-input defect: automatic selection
+used 24 electrons to choose ranks 7–18, but the physical-condition tensor did not
+receive that count. The old request was reproduced independently. Keeping the
+same structure and checkpoint, the standard-input constructor now produces
+energies from -5.127907 to 8.873460 eV and a model band separation of 1.641204 eV.
+
+Real-checkpoint checks cover that original user structure, Si, SiGe and Ge2.
+Automatic inference exactly matches replay of its complete standard input.
+Virtual compositions encode 8/18/28 electrons independently. The complete
+training WSe2 example input and output remain unchanged. The actual Electron
+renderer preserves all 720 WSe2 samples and shows the direct model summary;
+four screenshots were reviewed.
+
+Desktop checks pass 84 tests. The final scientific suite passes 18 groups and
+220 tests, including partial condition completion, encoder values, explicit
+request preservation, source-condition compatibility, monolayer preparation
+boundaries, candidates and verified relaxation lineage. No model weights or
+frozen model/encoder files were modified. Existing user files were read-only.
+
+The build's delivery report records the final business regression, source archive,
+package hashes and isolated extracted-program checks. Evidence is stored in the
+release directory, including `standard-input/validation.json`,
+`standard-input/ui/render-results.json` and `science-final.log`.
+
+## Historical 1.5.1 validation and delivery evidence
 
 These checks ran in an isolated 1.5.1 Windows checkout without writing to the
 active installation or user profile.

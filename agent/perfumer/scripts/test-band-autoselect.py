@@ -40,7 +40,9 @@ class AutomaticRequest(unittest.TestCase):
         self.assertEqual(r['electron_count']['value'], 8)
         self.assertEqual(r['estimated_occupied_columns_per_channel'], [4])
         self.assertTrue(r['clipped_low_rank_window'])
-        self.assertNotIn('electron_count', out['input_conditions'])
+        self.assertEqual(out['input_conditions']['electron_count'],8)
+        self.assertTrue(out['input_conditions']['known_mask']['electron_count'])
+        self.assertFalse(r['electron_count']['verified'])
         self.assertTrue(r['provisional'])
         self.assertFalse(out['model_loaded'])
 
@@ -55,7 +57,7 @@ class AutomaticRequest(unittest.TestCase):
         checked = bi.validate_band_input(st, kpath_frac=[[0,0,0]], selection_context=ctx)
         self.assertEqual(checked['input_conditions']['electron_count'], 12)
         self.assertTrue(checked['input_conditions']['known_mask']['electron_count'])
-        self.assertNotIn('pseudopotentials', checked['input_conditions'])
+        self.assertEqual(checked['input_conditions']['pseudopotentials']['by_site'][0]['type'],'paw')
         pc = {'electron_count': 16, 'known_mask': {'electron_count': True}}
         _, ranks, _, r = initial_request(st, [[0,0,0]], physical_conditions=pc, **args)
         self.assertEqual(r['electron_count']['value'], 16)
@@ -89,7 +91,8 @@ class AutomaticRequest(unittest.TestCase):
         ctx=dict(source='training_request_basis',verified=True,structure_fingerprint=fingerprint(st),
                  electron_count=8,spin_channels=1,convention='vb',occupied_bands=[4],qe_evidence=qe)
         request,_,_,_,resolution=bi.prepare_band_input(st,kpath_frac=[[0,0,0]],selection_context=ctx)
-        self.assertEqual(set(request['physical_conditions']),{'electron_count','spin','known_mask'})
+        self.assertEqual(request['physical_conditions']['precision']['plane_wave_cutoff_ev'],520.)
+        self.assertNotIn('charge_density_cutoff_ev',request['physical_conditions']['precision'])
         self.assertEqual(resolution['qe_evidence']['physical_conditions'],actual)
         self.assertEqual(request['physical_conditions']['electron_count'],8)
         self.assertEqual(resolution['basis_comparison']['qe_electron_count'],16)
@@ -113,7 +116,8 @@ class AutomaticRequest(unittest.TestCase):
         checked=bi.validate_band_input(st,kpath_frac=[[0,0,0]],selection_context=qe)
         self.assertEqual(checked['band_request_resolution']['electron_count']['value'],8)
         self.assertEqual(checked['band_request']['requested_band_indices'],[list(range(1,13))])
-        self.assertNotIn('electron_count',checked['input_conditions'])
+        self.assertEqual(checked['input_conditions']['electron_count'],8)
+        self.assertFalse(checked['band_request_resolution']['electron_count']['verified'])
         self.assertEqual(checked['band_request_resolution']['qe_evidence']['electron_count'],40)
 
     def test_explicit_unseen_fields_rejected_by_preflight_and_predict_before_weights(self):

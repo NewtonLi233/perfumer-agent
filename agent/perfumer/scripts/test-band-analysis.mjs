@@ -133,6 +133,9 @@ test('agent delegates routine v2 selection while saved v1 summaries retain their
   assert.match(prompt,/distinguish recorded training inputs from estimates/);
   assert.doesNotMatch(prompt,/Ask for the missing window\/reference|Require a window\/reference for screening|Require explicit convention and fixed ranks/);
   assert(prompt.includes('Hermitian eigenvalues are ordered by construction'));
+  assert(prompt.includes('A normal successful answer states what Perfumer-band model produced'));
+  assert(prompt.includes('Keep protocol assumptions, validity and provenance in expandable details'));
+  assert.doesNotMatch(prompt,/Distinguish QE-relaxed geometry from ML-predicted bands; the bands are not QE\/DFT bands/);
   for (const language of ['en', 'zh']) for (const source of [result(), {analysis: {nominal_indirect_gap_ev: -.4}}])
     assert(!/inconsistent|indeterminate|unverified|冲突|无法确定|未验证/.test(bandAnalysisSummary(source, language)));
 });
@@ -145,8 +148,10 @@ test('fixed-rank windows never become occupied-band gaps during summaries or per
   assert.equal(analysis.eligible_for_gap_target,false);
   assert.equal(analysis.classification,'requested_group_separation');
   assert.equal(analysis.rank_order.architecturally_enforced,true);
-  assert.match(bandAnalysisSummary(source),/Requested-group separation/);
-  assert.match(bandAnalysisSummary(analysis),/Requested-group separation/);
+  assert.match(bandAnalysisSummary(source),/Model band separation/);
+  assert.match(bandAnalysisSummary(analysis),/Model band separation/);
+  assert.match(bandAnalysisSummary(source,'zh'),/模型能带间隔/);
+  assert.doesNotMatch(bandAnalysisSummary(source),/not verified|unverified|physical gap|SOC|DFT/);
   const both=bandAnalysisForResult({...source,eigenvalues_ev:[source.eigenvalues_ev[0],source.eigenvalues_ev[0]],
     requested_band_indices:[source.requested_band_indices[0],source.requested_band_indices[0]]});
   assert(both.spin_channels.every(channel=>channel.band_gap_ev===null&&!channel.eligible_for_gap_target));

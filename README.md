@@ -1,6 +1,6 @@
-# Windows 1.5.1
+# Windows 1.5.2
 
-新版：恢复“输入材料 → 预测并绘制能带”的默认流程，由程序自动选择 12 条能带及参考约定；高级显式参数仍可覆盖。自动选择的估计依据保留在结果详情中，不等于已验证的物理带隙。累计用量移至右上方，打开 Results 时隐藏。保留 Perfumer-band model 2.0、书生 Sage-A1.5 接入及 256 轮 / 800M 词元预算。详见 [1.5.1 发布说明](docs/RELEASE-1.5.1.md)。
+新版：普通材料、虚拟候选和弛豫后的预测统一使用 Perfumer-band model 标准输入。修复自动选择已算出电子数、但模型条件中没有传入该数值的问题；模型目标条件、晶体类别和来源随结果保存。对话直接报告模型结果及数值，完整参数放在结果详情中。保留右上方用量浮窗、书生 Sage-A1.5 接入及 256 次请求 / 800M 词元预算。详见 [1.5.2 发布说明](docs/RELEASE-1.5.2.md)。
 
 本次发布 Windows x64 版本，macOS 暂缓发布。
 
@@ -16,7 +16,7 @@ Google Search 使用单独配置的 Google API 密钥（默认搜索模型 `gemi
 
 A local materials-science workspace for crystal structures, relaxation, and band prediction. Describe a task in English or Chinese, upload a CIF/POSCAR/JSON structure, and inspect the geometry, predicted bands, optimization traces, and downloadable results in one workspace.
 
-Perfumer Desktop **1.5.1** packages this materials research application as a Windows app with a white interface, **Perfumer-relax model**, **Perfumer-band model**, and their scientific Python runtime included. This repository also contains the application source. Repository access and desktop distribution require the owner's authorization; existing third-party licenses and notices still apply.
+Perfumer Desktop **1.5.2** packages this materials research application as a Windows app with a white interface, **Perfumer-relax model**, **Perfumer-band model**, and their scientific Python runtime included. This repository also contains the application source. Repository access and desktop distribution require the owner's authorization; existing third-party licenses and notices still apply.
 
 ## What it does
 
@@ -32,7 +32,7 @@ Perfumer Desktop **1.5.1** packages this materials research application as a Win
 
 ## Windows desktop installer
 
-Obtain `Perfumer-Setup-1.5.1-win-x64.exe` from the approved distributor when the release is available. It installs for your Windows user, creates desktop and Start menu shortcuts, and opens as `Perfumer.exe`. Electron supplies the UI runtime; the included Python **3.12.10**, CPU PyTorch **2.5.1+cpu**, and scientific models are configured automatically. No separate Python installation or scientific model download/path selection is needed.
+Obtain `Perfumer-Setup-1.5.2-win-x64.exe` from the approved distributor when the release is available. It installs for your Windows user, creates desktop and Start menu shortcuts, and opens as `Perfumer.exe`. Electron supplies the UI runtime; the included Python **3.12.10**, CPU PyTorch **2.5.1+cpu**, and scientific models are configured automatically. No separate Python installation or scientific model download/path selection is needed.
 
 Perfumer opens the workspace directly. Open **File → Dependencies & models…** for **Verify included models**, **Check scientific runtime**, optional managed QE setup, or advanced Git Bash, material-library, and QE paths. The optional QE setup downloads its own WSL 2 environment, QE 7.5 binary packages, and verified SSSP pseudopotentials; Windows WSL prerequisites may require administrator permission and a restart. Configure your existing chat service in **Settings / LLM connection** and use **Test connection**. New context settings use 128K Auto with capacity detection and an editable manual budget.
 
