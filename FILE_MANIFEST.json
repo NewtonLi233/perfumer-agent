@@ -4,8 +4,8 @@
   "files": [
     {
       "path": ".gitattributes",
-      "size": 225,
-      "sha256": "180b24d935b7524ab9f1dbd724d0d046fdd33cec72fce193be9d74033d76df86"
+      "size": 235,
+      "sha256": "95b31e4a7f71453bd8b471fbce2a63db7853549258308062a093fcef3ab413c1"
     },
     {
       "path": ".github/workflows/validate.yml",
@@ -24,8 +24,8 @@
     },
     {
       "path": "Create-Desktop-Shortcut.ps1",
-      "size": 924,
-      "sha256": "6891b004972788f993642df755b7ce81ec6f8a84957f5f08a16e54688f78f3a4"
+      "size": 940,
+      "sha256": "a42db8aca147fc60d77434a136b4c56a2134c160d9c1debb267bd8814ddd1006"
     },
     {
       "path": "DESKTOP-INSTALL.md",
@@ -39,13 +39,13 @@
     },
     {
       "path": "Install-Perfumer.cmd",
-      "size": 116,
-      "sha256": "d29a43e0530dbc26cc7d974e1e5ad7e9840911d117d45be9402cc1d1b588d332"
+      "size": 119,
+      "sha256": "340b0f0c44d76bacc29106229f6ec735df64e08926d9934fb3eff7e38a49c331"
     },
     {
       "path": "Install-Perfumer.ps1",
-      "size": 1790,
-      "sha256": "16fe09d8e7538d73b06e75f84170641969cc8d4ad65535264ca871a040b86770"
+      "size": 1820,
+      "sha256": "37df571f53b6069cda3946571d7ea86bab8f993590de97e0c749cb2418227cac"
     },
     {
       "path": "MEMORY.md",
@@ -59,8 +59,8 @@
     },
     {
       "path": "MODEL_MANIFEST.json",
-      "size": 869,
-      "sha256": "8a4c0c897bac72bbd0229f4de5cfe8c3f6845244a651fb6060e7839e4258853e"
+      "size": 891,
+      "sha256": "2ea8bc5559a56b9a61fe5226357326e0ecf439eaca47e19dcf5f6a1d6e7ad788"
     },
     {
       "path": "OFFLINE-MODELS.txt",
@@ -84,23 +84,23 @@
     },
     {
       "path": "Start-Perfumer.cmd",
-      "size": 117,
-      "sha256": "515f5e2b2f68f2b92ff489c6400c0835505e8e9bba5a2dbbd6709c815cea96fc"
+      "size": 120,
+      "sha256": "6ecd70e2a44ae7a953a3e1c00fbed9306cbd92b7917984657e888026d43de68a"
     },
     {
       "path": "Start-Perfumer.ps1",
-      "size": 6812,
-      "sha256": "cc0b79e389d70d9cf96f3f7110c270274dff5e8cc89e00dd4ac1d215d249c918"
+      "size": 6912,
+      "sha256": "6ad7790f44ae01551924b9b9ece970e5f015a893f97e6d5417c5475ac43317bb"
     },
     {
       "path": "Stop-Perfumer.cmd",
-      "size": 116,
-      "sha256": "447ee96382febf61207a7599f19a397076cf15b7fb6d7f7c1d1fb687dafdcc64"
+      "size": 119,
+      "sha256": "e127d5ae2a34f38af45d9cfa7435417d602c673e885546154124d6ed2ad07493"
     },
     {
       "path": "Stop-Perfumer.ps1",
-      "size": 2205,
-      "sha256": "55cdf379d732b1e25b623aa94e7b10e0b9956962cddc3c67c1cd650343855795"
+      "size": 2238,
+      "sha256": "f9d87cc2a46d6dde46826a55aa8886f8a3c643cd93f9de56a597c15e6221c68c"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -139,8 +139,8 @@
     },
     {
       "path": "agent/perfumer/examples/band-v2/WSe2-request.json",
-      "size": 16902,
-      "sha256": "44cc869d4ea98c3a54d5a593702793ee15310b7dcc68367ae3994588425ef091"
+      "size": 18329,
+      "sha256": "994bfb91a488a4788511cb10f06f7fa1115d941176a0b82e20efb5ca0de04d3b"
     },
     {
       "path": "agent/perfumer/package-lock.json",
@@ -164,18 +164,18 @@
     },
     {
       "path": "agent/perfumer/python/band_identity.py",
-      "size": 1456,
-      "sha256": "3be303fafb705bc991babe103a699bcfbfac40af6c8f77871d73359f21ddb7d6"
+      "size": 1457,
+      "sha256": "97ed4234bb5e4bfe01af9c548ecef02bf5e7d12ef7693a24df203a07404e3a49"
     },
     {
       "path": "agent/perfumer/python/band_infer.py",
-      "size": 14408,
-      "sha256": "332e95b289c5ea0c42b5b37125c5a772883eae1f59a56684a6cc74b54bd6facf"
+      "size": 14635,
+      "sha256": "017c254d411ff9d3cab9da51b56ae43243d9e8cd00faf65babb9fb994856b572"
     },
     {
       "path": "agent/perfumer/python/band_input_v2.py",
-      "size": 7848,
-      "sha256": "d55c63b9d270dab0fcba146f20cbd5c176b6662234e4f2f2c23a55e19a9a4cb2"
+      "size": 7956,
+      "sha256": "581b3c1eaf09392e74a4a46d4317cbe9d97a66c8dd21dc6de805661b912e017f"
     },
     {
       "path": "agent/perfumer/python/library_band_input.py",
@@ -229,8 +229,8 @@
     },
     {
       "path": "agent/perfumer/python/result_exports.py",
-      "size": 10462,
-      "sha256": "3ba55585c89c68398a4b6e7ed3bbd1b5992683fbbd90a58b9799667655f9ebf9"
+      "size": 10608,
+      "sha256": "6ba1cd9b836f6436842f98368f4079abf326e8ed1a95bae81a8bc958c51b4f98"
     },
     {
       "path": "agent/perfumer/python/run_qe_wsl.py",
@@ -274,8 +274,8 @@
     },
     {
       "path": "agent/perfumer/scripts/profile-scientific-worker.py",
-      "size": 4746,
-      "sha256": "4408b6ba5114fa0b6f47802f4c6aa622f62345002da7da00b7583c9eeea667ba"
+      "size": 4819,
+      "sha256": "a97726f88fe00cd35bb79987d8907b34712f17c22d7b65e1a306f8d5cced428c"
     },
     {
       "path": "agent/perfumer/scripts/test-agent-transport-guard.mjs",
@@ -299,8 +299,8 @@
     },
     {
       "path": "agent/perfumer/scripts/test-band-analysis.py",
-      "size": 5030,
-      "sha256": "5d52bf428b47a56313e93fd87b70f61d8957b9a12fa1ff50da3b269245af0860"
+      "size": 5120,
+      "sha256": "0163fec041b17b1b582b3ce5e8fd42f3289824dea042297f444761862b8b4019"
     },
     {
       "path": "agent/perfumer/scripts/test-band-display.mjs",
@@ -314,8 +314,8 @@
     },
     {
       "path": "agent/perfumer/scripts/test-band-smoothing.py",
-      "size": 8731,
-      "sha256": "86939cb0212db50f8b789070fba8b35fe7767a149c13d8362b54ed99c392c850"
+      "size": 8896,
+      "sha256": "d291df0209cb60e4a349468a64a50784574a0975dd8736ef3181e64ba4ca88a8"
     },
     {
       "path": "agent/perfumer/scripts/test-band-v2-worker.mjs",
@@ -369,8 +369,8 @@
     },
     {
       "path": "agent/perfumer/scripts/test-library-band-input.py",
-      "size": 1035,
-      "sha256": "58d4cf00c6a18dc5d746124994bca0f1ed524303017a4e899eb7d3e627984494"
+      "size": 1055,
+      "sha256": "f67dff290ea389493625a3e04c67cbbd7c6beceab1db9b18c7e7d736bc6a8555"
     },
     {
       "path": "agent/perfumer/scripts/test-library-discovery-tools.mjs",
@@ -484,8 +484,8 @@
     },
     {
       "path": "agent/perfumer/scripts/test-release.mjs",
-      "size": 3158,
-      "sha256": "969ae1445711a1738e39340fe237e81400fee8ce9ca09d889d7e8b9673efd806"
+      "size": 3241,
+      "sha256": "82f8fb8368f8fed79051348ace4046cdb4b27c9827cd69d1750963d098ac786f"
     },
     {
       "path": "agent/perfumer/scripts/test-response.mjs",
@@ -544,8 +544,8 @@
     },
     {
       "path": "agent/perfumer/scripts/test-science.py",
-      "size": 883,
-      "sha256": "250f16f086c3360f46a15c2d5d22a4c6dbe499e7f732374a99c7d5cf2e8ee3b6"
+      "size": 905,
+      "sha256": "ee1175c8de770d7b6fe38c11d6023b5d3fc03eba7a769089523c493191b4bb29"
     },
     {
       "path": "agent/perfumer/scripts/test-scientific-owned-memory.mjs",
@@ -664,18 +664,18 @@
     },
     {
       "path": "agent/perfumer/src/agent.mjs",
-      "size": 22673,
-      "sha256": "98a9515d44bc3ca1eeb8bf89df80d1291be859cf77eeee2ba561c8cface488b3"
+      "size": 22842,
+      "sha256": "0b8b57da7b6547232a5d656b58be5f5da7288097f9e8c444885a5d655c07daba"
     },
     {
       "path": "agent/perfumer/src/band-summary.mjs",
-      "size": 9606,
-      "sha256": "b8b9eb1bef6ffc044e5e57099e52bf0c796941c2047536528b43df3284bcefa1"
+      "size": 9743,
+      "sha256": "158df24cbfd14d585a89b693b1eded2b025979abedeae3aeb089296578452e86"
     },
     {
       "path": "agent/perfumer/src/candidate-tools.mjs",
-      "size": 3982,
-      "sha256": "31e6287455877ba6d0cece7725f1c3be01927b3164780e4d5779c5aa69470093"
+      "size": 4010,
+      "sha256": "0d6eb8f878cd296bcc09f0a804bfc8899a6536835b19f384fb8b1643a40d9d5e"
     },
     {
       "path": "agent/perfumer/src/config.mjs",
@@ -724,8 +724,8 @@
     },
     {
       "path": "agent/perfumer/src/material-config.mjs",
-      "size": 1998,
-      "sha256": "73a4caba93d2f9c68c10413ace16927fd657c81cea68f9c78a43ed5cd7cbe255"
+      "size": 2032,
+      "sha256": "b3b9759db6afcecd087b55a530fd7847eb0b910b423c8c90703c8ed727798397"
     },
     {
       "path": "agent/perfumer/src/materials-project.mjs",
@@ -749,8 +749,8 @@
     },
     {
       "path": "agent/perfumer/src/owned-job.ps1",
-      "size": 5599,
-      "sha256": "cd4976c48d06f94945dd93be691434740dd06f48a0678c781c51c3d12149143b"
+      "size": 5661,
+      "sha256": "5ddfc423397dea25d58bbf5fc479d4fbfeaa7496b0d797d4db5d09e49496e4d5"
     },
     {
       "path": "agent/perfumer/src/owned-process.mjs",
@@ -824,8 +824,8 @@
     },
     {
       "path": "agent/perfumer/src/tools.mjs",
-      "size": 15139,
-      "sha256": "ebe1ee54970ed976ff6adaafb792dca600b66f98636f4fca704c9da74de254e8"
+      "size": 15308,
+      "sha256": "ec8b31e10f8a21ee6f24d70f4ee46558929b5ed4f262598ed2333b2c3fb61c2a"
     },
     {
       "path": "agent/perfumer/src/ui-state.mjs",
@@ -1089,8 +1089,8 @@
     },
     {
       "path": "band_package/predict.py",
-      "size": 1472,
-      "sha256": "631f05b180925b78793b2da0635738daff804ef1c568df557deca6f7a067d571"
+      "size": 1507,
+      "sha256": "7b5f38265eed0cb6b874aaa3f94ed2d001340f2ddc3521cf959540f8567c0ec3"
     },
     {
       "path": "band_package/v2/README.md",
@@ -1239,8 +1239,8 @@
     },
     {
       "path": "desktop/model-updates.cjs",
-      "size": 17260,
-      "sha256": "e11d6e312a93f3713c478c4754cc8446dd931a5bd890f718814041d3a8c64224"
+      "size": 17392,
+      "sha256": "a894300c167bed4908e38d2b96b15001f4791fd7ca4dd163fec08cb9daca1bd1"
     },
     {
       "path": "desktop/onboarding.cjs",
@@ -1399,8 +1399,8 @@
     },
     {
       "path": "desktop/settings.cjs",
-      "size": 5392,
-      "sha256": "39dab784feb288b637fe43aa0885e7ddf392685dbd2eaf14f9bfa46108b37575"
+      "size": 5469,
+      "sha256": "25dfc3e2afd4c94eff59fb88996b0a84db51b8392d8974451e467b15ad02c872"
     },
     {
       "path": "desktop/setup.css",
@@ -1434,8 +1434,8 @@
     },
     {
       "path": "desktop/tests/check-model-update-science.mjs",
-      "size": 7011,
-      "sha256": "82b711a3401c5b3c4944e7104dcdcc3b0d59b464ebd2fbe5de1ddb4b37488c13"
+      "size": 7065,
+      "sha256": "09732607bde0a8e02c78e73e92273c790ced366fce7632fc2015e78ce10205ec"
     },
     {
       "path": "desktop/tests/check-relax-update-science.mjs",
@@ -1479,8 +1479,8 @@
     },
     {
       "path": "desktop/tests/model-updates.test.mjs",
-      "size": 9651,
-      "sha256": "7585a1c6db6baeac1962f7f2de7affcff8cdf559adcf3a356ab655c77093bc7a"
+      "size": 9739,
+      "sha256": "31a88b1b99a055a1cd4425add06de7cc2c44bbabb727fc9fe33394c6c8ea65ee"
     },
     {
       "path": "desktop/tests/navigation.test.mjs",
