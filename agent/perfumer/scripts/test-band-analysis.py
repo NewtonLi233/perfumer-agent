@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+import json
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'python'))
 from band_analysis import analyse_bands
@@ -65,7 +66,8 @@ class BandAnalysis(unittest.TestCase):
         def predict(*args, **kwargs):
             index = len(calls) % 3; calls.append(index)
             return dict(analysis=analyse_bands(arrays[index], 'vb'), model_provenance={})
-        fake = SimpleNamespace(auto_kpath_labelled=lambda *args: (np.zeros((10, 3)), {}, None, None), predict_bands=predict)
+        fake = SimpleNamespace(auto_kpath_labelled=lambda *args: (np.zeros((10, 3)), {}, None, None),
+            predict_bands=predict, validate_band_input=lambda *args, **kwargs: {'validated': True})
         structure = dict(lattice=(np.eye(3) * 5.4).tolist(), pbc=[True, True, True],
                          sites=[dict(element='Si', frac=[0, 0, 0]), dict(element='Si', frac=[.25, .25, .25])])
         before = deepcopy(structure)
@@ -85,6 +87,26 @@ class BandAnalysis(unittest.TestCase):
     def test_invalid_arrays_still_fail(self):
         for pred in [np.zeros((1, 0, 12)), np.zeros((3, 4, 12)), np.zeros((1, 3, 11)), np.full((1, 1, 12), np.nan)]:
             with self.assertRaises(ValueError): analyse_bands(pred, 'vb')
+
+    def test_fixed_ranks_survive_export_and_reexport(self):
+        from result_exports import export_result
+        values = np.sort(positive(), axis=-1).tolist()
+        result = dict(eigenvalues_ev=deepcopy(values), raw_eigenvalues_ev=deepcopy(values),
+            convention='vb', band_axis_semantics='fixed_global_energy_rank',
+            spectral_contract={'selection_rule': 'fixed_global_energy_rank'},
+            requested_band_indices=[list(range(7,19))], kpoints_frac=[[0,0,0],[.5,0,0]],
+            kpath_x=[0,1], kpath_x_unit='1/Angstrom',
+            band_request_resolution={'mode':'automatic','estimated':True})
+        with tempfile.TemporaryDirectory(prefix='perfumer-fixed-export-') as workspace:
+            for export_id in ['first','second']:
+                result = export_result('predict_band_structure', result, workspace, export_id)
+                saved = json.loads((Path(workspace)/'exports'/export_id/'ml_bands.json').read_text(encoding='utf-8'))
+                self.assertEqual(saved['band_axis_semantics'], 'fixed_global_energy_rank')
+                self.assertEqual(saved['requested_band_indices'], [list(range(7,19))])
+                self.assertEqual(saved['raw_eigenvalues_ev'], values)
+                self.assertIsNone(saved['analysis']['band_gap_ev'])
+                self.assertFalse(saved['analysis']['eligible_for_gap_target'])
+                self.assertEqual(saved['band_request_resolution'], {'mode':'automatic','estimated':True})
 
 
 if __name__ == '__main__': unittest.main()

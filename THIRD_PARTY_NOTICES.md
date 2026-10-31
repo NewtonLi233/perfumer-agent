@@ -14,6 +14,7 @@ The unchanged browser bundles in `agent/perfumer/web/lib` retain their original 
 | MACE, ASE, PyTorch, NumPy, SciPy, spglib, h5py and dependencies | Bundled Python package metadata | Included in the authorized desktop installer; installed separately for source use. Upstream licenses and notices apply. |
 | Quantum ESPRESSO / MPI | https://www.quantum-espresso.org | Installed separately; not bundled |
 | SSSP pseudopotentials | https://sssp.materialscloud.org/ | Downloaded separately with corresponding provenance and licenses |
+| Assumed MP-style PAW selection metadata | pymatgen v2025.6.14 MPRelaxSet configuration; VASP public valence tables | pymatgen MIT notice in `licenses/pymatgen-MIT.txt`; factual valence counts only, no POTCAR files. Used as an unverified input-selection prior, not an actual training-pseudopotential claim. Source URLs and snapshot hashes are recorded in `band_valence_defaults.json`. |
 | User-selected LLM | User-configured provider or local runtime | Not bundled; model/provider terms apply |
 
 Scientific checkpoints are the owner's existing supplied files. They are included in the private desktop package with the user's authorization and remain outside Git. This release makes no new claim about their training-data rights or public redistribution license. No license is granted here for Perfumer's own source code beyond permissions separately given by the owner. `UNLICENSED` in package metadata applies to Perfumer's own code, not to third-party software or the rights granted by its licenses.

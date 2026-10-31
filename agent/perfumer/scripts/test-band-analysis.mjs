@@ -125,10 +125,12 @@ test('malformed samples and unknown conventions do not revive stale gap numbers'
   }
 });
 
-test('agent instructions require explicit v2 requests while saved v1 summaries retain their semantics', () => {
+test('agent delegates routine v2 selection while saved v1 summaries retain their semantics', () => {
   const prompt = fs.readFileSync(new URL('../src/agent.mjs', import.meta.url), 'utf8');
   assert(!prompt.includes('inconsistent ordering makes the gap indeterminate'));
-  assert(prompt.includes('Never derive missing ranks from a chemical formula'));
+  assert.match(prompt,/ordinary material-to-band-plot request, omit requested_band_indices and convention/);
+  assert.match(prompt,/Automatic selection is an estimate, not independent occupation evidence/);
+  assert.doesNotMatch(prompt,/Ask for the missing window\/reference|Require a window\/reference for screening|Require explicit convention and fixed ranks/);
   assert(prompt.includes('Hermitian eigenvalues are ordered by construction'));
   for (const language of ['en', 'zh']) for (const source of [result(), {analysis: {nominal_indirect_gap_ev: -.4}}])
     assert(!/inconsistent|indeterminate|unverified|冲突|无法确定|未验证/.test(bandAnalysisSummary(source, language)));

@@ -1,3 +1,15 @@
+# 1.5.1 — 2026-10-31 — Automatic band setup and upper usage panel
+
+- Restore ordinary material-to-plot requests without asking users to choose band indices or `vb`/`fermi`.
+- Resolve fixed-rank inputs inside the worker, preserving explicit/recorded choices and using matching QE evidence or documented chemistry/model estimates for missing values.
+- Add an internal read-only electronic-state metadata index from the newer authorized 114,852-record fixed-index source, with exact compatible matching, separately recorded fixed-rank evidence, restricted formula priors and automatic fallback; raw spectra and coordinates are excluded.
+- Keep estimates, actual selected ranks and selection provenance with results; automatic selection does not verify a physical band gap or metallicity.
+- Limit automatic QE-derived model inputs to supported electron-count/spin fields; retain full QE evidence in provenance and reject explicitly known untrained feature dimensions before inference.
+- Preserve fixed-rank semantics and labels through scientific export and re-export.
+- Apply automatic selection separately to generated candidates and preserve target-eligibility limits.
+- Move cumulative task usage beneath the upper-right header; reserve space on narrow windows and hide it while Results is open.
+- Keep scientific weights unchanged. See docs/RELEASE-1.5.1.md and docs/VALIDATION.md for scope and completed checks.
+
 # 1.5.0 — 2026-10-31 — Band 2.0 and setup repairs
 
 - Replace the band network with the checkpoint-matched periodic Hermitian architecture and explicit fixed global energy-rank input validation.

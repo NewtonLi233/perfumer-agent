@@ -1,0 +1,371 @@
+{
+  "version": "assumed-mp-paw-valence-v1",
+  "sources": [
+    "https://raw.githubusercontent.com/materialsproject/pymatgen/v2025.6.14/src/pymatgen/io/vasp/MPRelaxSet.yaml",
+    "https://vasp.at/wiki/Available_pseudopotentials"
+  ],
+  "retrieved_date": "2026-10-31",
+  "source_snapshot_sha256": {
+    "MPRelaxSet.yaml": "c9b0a519588fb3709509a9f9964632692584905e2961a0fe2e5f657561913083",
+    "vasp-available-pseudopotentials.html": "66889a7698712d1dbc3c598aa65fa2c59d2883be16f23bcecbb6c79f52c3f9bc"
+  },
+  "interpretation": "Assumed MP-style PBE PAW valence counts for automatic request estimation. Not verification of the actual training or calculation pseudopotentials; does not set known model physical conditions. No POTCAR data included. Unlisted elements use a recorded neutral active-shell estimate.",
+  "elements": {
+    "Ac": {
+      "potential": "Ac",
+      "valence_electrons": 11.0
+    },
+    "Ag": {
+      "potential": "Ag",
+      "valence_electrons": 11.0
+    },
+    "Al": {
+      "potential": "Al",
+      "valence_electrons": 3.0
+    },
+    "Ar": {
+      "potential": "Ar",
+      "valence_electrons": 8.0
+    },
+    "As": {
+      "potential": "As",
+      "valence_electrons": 5.0
+    },
+    "Au": {
+      "potential": "Au",
+      "valence_electrons": 11.0
+    },
+    "B": {
+      "potential": "B",
+      "valence_electrons": 3.0
+    },
+    "Ba": {
+      "potential": "Ba_sv",
+      "valence_electrons": 10.0
+    },
+    "Be": {
+      "potential": "Be_sv",
+      "valence_electrons": 4.0
+    },
+    "Bi": {
+      "potential": "Bi",
+      "valence_electrons": 5.0
+    },
+    "Br": {
+      "potential": "Br",
+      "valence_electrons": 7.0
+    },
+    "C": {
+      "potential": "C",
+      "valence_electrons": 4.0
+    },
+    "Ca": {
+      "potential": "Ca_sv",
+      "valence_electrons": 10.0
+    },
+    "Cd": {
+      "potential": "Cd",
+      "valence_electrons": 12.0
+    },
+    "Ce": {
+      "potential": "Ce",
+      "valence_electrons": 12.0
+    },
+    "Cl": {
+      "potential": "Cl",
+      "valence_electrons": 7.0
+    },
+    "Co": {
+      "potential": "Co",
+      "valence_electrons": 9.0
+    },
+    "Cr": {
+      "potential": "Cr_pv",
+      "valence_electrons": 12.0
+    },
+    "Cs": {
+      "potential": "Cs_sv",
+      "valence_electrons": 9.0
+    },
+    "Cu": {
+      "potential": "Cu_pv",
+      "valence_electrons": 17.0
+    },
+    "Dy": {
+      "potential": "Dy_3",
+      "valence_electrons": 9.0
+    },
+    "Er": {
+      "potential": "Er_3",
+      "valence_electrons": 9.0
+    },
+    "Eu": {
+      "potential": "Eu",
+      "valence_electrons": 17.0
+    },
+    "F": {
+      "potential": "F",
+      "valence_electrons": 7.0
+    },
+    "Fe": {
+      "potential": "Fe_pv",
+      "valence_electrons": 14.0
+    },
+    "Ga": {
+      "potential": "Ga_d",
+      "valence_electrons": 13.0
+    },
+    "Gd": {
+      "potential": "Gd",
+      "valence_electrons": 18.0
+    },
+    "Ge": {
+      "potential": "Ge_d",
+      "valence_electrons": 14.0
+    },
+    "H": {
+      "potential": "H",
+      "valence_electrons": 1.0
+    },
+    "He": {
+      "potential": "He",
+      "valence_electrons": 2.0
+    },
+    "Hf": {
+      "potential": "Hf_pv",
+      "valence_electrons": 10.0
+    },
+    "Hg": {
+      "potential": "Hg",
+      "valence_electrons": 12.0
+    },
+    "Ho": {
+      "potential": "Ho_3",
+      "valence_electrons": 9.0
+    },
+    "I": {
+      "potential": "I",
+      "valence_electrons": 7.0
+    },
+    "In": {
+      "potential": "In_d",
+      "valence_electrons": 13.0
+    },
+    "Ir": {
+      "potential": "Ir",
+      "valence_electrons": 9.0
+    },
+    "K": {
+      "potential": "K_sv",
+      "valence_electrons": 9.0
+    },
+    "Kr": {
+      "potential": "Kr",
+      "valence_electrons": 8.0
+    },
+    "La": {
+      "potential": "La",
+      "valence_electrons": 11.0
+    },
+    "Li": {
+      "potential": "Li_sv",
+      "valence_electrons": 3.0
+    },
+    "Lu": {
+      "potential": "Lu_3",
+      "valence_electrons": 9.0
+    },
+    "Mg": {
+      "potential": "Mg_pv",
+      "valence_electrons": 8.0
+    },
+    "Mn": {
+      "potential": "Mn_pv",
+      "valence_electrons": 13.0
+    },
+    "Mo": {
+      "potential": "Mo_pv",
+      "valence_electrons": 12.0
+    },
+    "N": {
+      "potential": "N",
+      "valence_electrons": 5.0
+    },
+    "Na": {
+      "potential": "Na_pv",
+      "valence_electrons": 7.0
+    },
+    "Nb": {
+      "potential": "Nb_pv",
+      "valence_electrons": 11.0
+    },
+    "Nd": {
+      "potential": "Nd_3",
+      "valence_electrons": 11.0
+    },
+    "Ne": {
+      "potential": "Ne",
+      "valence_electrons": 8.0
+    },
+    "Ni": {
+      "potential": "Ni_pv",
+      "valence_electrons": 16.0
+    },
+    "Np": {
+      "potential": "Np",
+      "valence_electrons": 15.0
+    },
+    "O": {
+      "potential": "O",
+      "valence_electrons": 6.0
+    },
+    "Os": {
+      "potential": "Os_pv",
+      "valence_electrons": 14.0
+    },
+    "P": {
+      "potential": "P",
+      "valence_electrons": 5.0
+    },
+    "Pa": {
+      "potential": "Pa",
+      "valence_electrons": 13.0
+    },
+    "Pb": {
+      "potential": "Pb_d",
+      "valence_electrons": 14.0
+    },
+    "Pd": {
+      "potential": "Pd",
+      "valence_electrons": 10.0
+    },
+    "Pm": {
+      "potential": "Pm_3",
+      "valence_electrons": 11.0
+    },
+    "Pr": {
+      "potential": "Pr_3",
+      "valence_electrons": 11.0
+    },
+    "Pt": {
+      "potential": "Pt",
+      "valence_electrons": 10.0
+    },
+    "Pu": {
+      "potential": "Pu",
+      "valence_electrons": 16.0
+    },
+    "Rb": {
+      "potential": "Rb_sv",
+      "valence_electrons": 9.0
+    },
+    "Re": {
+      "potential": "Re_pv",
+      "valence_electrons": 13.0
+    },
+    "Rh": {
+      "potential": "Rh_pv",
+      "valence_electrons": 15.0
+    },
+    "Ru": {
+      "potential": "Ru_pv",
+      "valence_electrons": 14.0
+    },
+    "S": {
+      "potential": "S",
+      "valence_electrons": 6.0
+    },
+    "Sb": {
+      "potential": "Sb",
+      "valence_electrons": 5.0
+    },
+    "Sc": {
+      "potential": "Sc_sv",
+      "valence_electrons": 11.0
+    },
+    "Se": {
+      "potential": "Se",
+      "valence_electrons": 6.0
+    },
+    "Si": {
+      "potential": "Si",
+      "valence_electrons": 4.0
+    },
+    "Sm": {
+      "potential": "Sm_3",
+      "valence_electrons": 11.0
+    },
+    "Sn": {
+      "potential": "Sn_d",
+      "valence_electrons": 14.0
+    },
+    "Sr": {
+      "potential": "Sr_sv",
+      "valence_electrons": 10.0
+    },
+    "Ta": {
+      "potential": "Ta_pv",
+      "valence_electrons": 11.0
+    },
+    "Tb": {
+      "potential": "Tb_3",
+      "valence_electrons": 9.0
+    },
+    "Tc": {
+      "potential": "Tc_pv",
+      "valence_electrons": 13.0
+    },
+    "Te": {
+      "potential": "Te",
+      "valence_electrons": 6.0
+    },
+    "Th": {
+      "potential": "Th",
+      "valence_electrons": 12.0
+    },
+    "Ti": {
+      "potential": "Ti_pv",
+      "valence_electrons": 10.0
+    },
+    "Tl": {
+      "potential": "Tl_d",
+      "valence_electrons": 13.0
+    },
+    "Tm": {
+      "potential": "Tm_3",
+      "valence_electrons": 9.0
+    },
+    "U": {
+      "potential": "U",
+      "valence_electrons": 14.0
+    },
+    "V": {
+      "potential": "V_pv",
+      "valence_electrons": 11.0
+    },
+    "W": {
+      "potential": "W_pv",
+      "valence_electrons": 12.0
+    },
+    "Xe": {
+      "potential": "Xe",
+      "valence_electrons": 8.0
+    },
+    "Y": {
+      "potential": "Y_sv",
+      "valence_electrons": 11.0
+    },
+    "Yb": {
+      "potential": "Yb_2",
+      "valence_electrons": 8.0
+    },
+    "Zn": {
+      "potential": "Zn",
+      "valence_electrons": 12.0
+    },
+    "Zr": {
+      "potential": "Zr_sv",
+      "valence_electrons": 12.0
+    }
+  }
+}

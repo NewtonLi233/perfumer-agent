@@ -1,4 +1,4 @@
-"""Input-only bridge to the frozen v2 contract; band ranks are never guessed."""
+"""Bridge explicit or automatically resolved requests to the frozen v2 contract."""
 from copy import deepcopy
 from pathlib import Path
 import sys
@@ -25,10 +25,7 @@ def fixed_request(ranks, convention, n_spin):
         sys.path.insert(0, v2)
     from fixed_band_contract import FIXED_BAND_CONTRACT
     if ranks is None:
-        raise ValueError('BAND_INPUT_REQUIRED: Perfumer-band model (version 2.0) requires requested_band_indices: '
-                         'one list of 12 consecutive positive one-based global energy ranks per spin channel. '
-                         'Supply the intended 6+6 window; it cannot be inferred from a formula, old per-k Fermi window, '
-                         'or an unverified electron count.')
+        raise ValueError('A resolved band request needs 12 consecutive positive global ranks per channel.')
     if convention not in REFERENCES:
         raise ValueError('BAND_INPUT_REQUIRED: explicitly choose convention="vb" (E-VBM) or "fermi" (E-EF). '
                          'The convention does not determine metallicity or occupations.')
@@ -48,6 +45,12 @@ def fixed_request(ranks, convention, n_spin):
 def build_request(structure, kpoints, breaks, labels, *, convention, requested_band_indices,
                   n_spin=None, physical_conditions=None, archived=None):
     """Unknown physical values remain unknown; only explicit inputs are encoded."""
+    if convention is None or requested_band_indices is None:
+        from band_autoselect import initial_request
+        q = archived['k_geometry']['kpoints_fractional'] if archived is not None else kpoints
+        convention, requested_band_indices, n_spin, _ = initial_request(structure, q,
+            convention=convention, requested_band_indices=requested_band_indices, n_spin=n_spin,
+            physical_conditions=physical_conditions, archived=archived)
     if archived is not None:
         if not isinstance(archived, dict) or set(archived) != INPUT_FIELDS:
             raise ValueError('Band input must contain only the six input contract fields, without targets or instructions.')

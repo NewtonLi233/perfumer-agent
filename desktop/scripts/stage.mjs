@@ -33,6 +33,17 @@ function copyTree(relative){
 }
 function copy(relative){const out=path.join(stage,relative);fs.mkdirSync(path.dirname(out),{recursive:true});fs.copyFileSync(path.join(root,relative),out);}
 for(const tree of trees)copyTree(tree);
+// This compact, user-authorized decision catalog is application data, not a
+// user workspace or the original scientific corpus. Keep its one binary path
+// explicit; the general denylist still excludes arbitrary databases/JSONL.
+const priorDirectory='band_package/electronic-prior',priorManifest=priorDirectory+'/manifest.json';
+const prior=JSON.parse(fs.readFileSync(path.join(root,priorManifest),'utf8'));
+const priorDatabase=priorDirectory+'/decisions.sqlite3';
+if(prior.schema_version!=='perfumer-electronic-prior-v2'||prior.artifact?.basename!=='decisions.sqlite3'||
+  !tracked.has(priorManifest)||!tracked.has(priorDatabase)||
+  fs.statSync(path.join(root,priorDatabase)).size!==prior.artifact.size_bytes||
+  await sha256(path.join(root,priorDatabase))!==prior.artifact.sha256)throw Error('Internal electronic decision catalog integrity check failed.');
+copy(priorDatabase);
 for(const file of ['agent/perfumer/package.json','agent/perfumer/package-lock.json','agent/perfumer/requirements.txt','agent/perfumer/config.example.json','agent/perfumer/qe-config.example.json','material-assets.example.json','MODEL_MANIFEST.json','DESKTOP-INSTALL.md','INSTALL.md','MODELS.md','OFFLINE-MODELS.txt','THIRD_PARTY_NOTICES.md'])copy(file);
 // Publishing a model channel is deliberate. Ship only its validated public
 // configuration; a missing channel leaves model updates disabled in Settings.
@@ -45,7 +56,7 @@ if(fs.existsSync(path.join(root,'RELAX-MODEL-UPDATE-SOURCE.json'))){
   requireRelaxSource(channel);copy('RELAX-MODEL-UPDATE-SOURCE.json');
 }
 if(fs.existsSync(path.join(root,'docs','MODEL-UPDATES.md')))copy('docs/MODEL-UPDATES.md');
-copy('docs/RELEASE-1.5.0.md');
+copy('docs/RELEASE-'+version+'.md');
 for(const file of settings.scienceFiles){
   const out=path.join(stage,file.path);fs.mkdirSync(path.dirname(out),{recursive:true});fs.copyFileSync(inputs[file.key],out);
 }
@@ -53,7 +64,8 @@ fs.cpSync(runtime,path.join(stage,'runtime','python'),{recursive:true,filter:sou
   if(fs.lstatSync(source).isSymbolicLink())throw Error('Portable runtime must not contain symlinks.');
   return !/(^|[\\/])__pycache__([\\/]|$)|\.pyc$/i.test(source);
 }});
-fs.writeFileSync(path.join(stage,'SCIENCE-BUNDLE.json'),JSON.stringify({version,runtime:'runtime/python/python.exe',models:['Perfumer-relax model','Perfumer-band model'],modelVersions:{relax:'1.0.0',band:'2.0.0'},files:settings.scienceFiles},null,2)+'\n');
+fs.writeFileSync(path.join(stage,'SCIENCE-BUNDLE.json'),JSON.stringify({version,runtime:'runtime/python/python.exe',models:['Perfumer-relax model','Perfumer-band model'],modelVersions:{relax:'1.0.0',band:'2.0.0'},files:settings.scienceFiles,
+  internalElectronicPrior:{manifest:priorManifest,database:priorDatabase,sha256:prior.artifact.sha256,source_records:prior.source.record_count}},null,2)+'\n');
 const npm=process.env.npm_execpath;if(!npm)throw Error('Run staging through npm run stage.');
 execFileSync(process.execPath,[npm,'ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{cwd:path.join(stage,'agent','perfumer'),stdio:'inherit',windowsHide:true});
 const dependencies=[];

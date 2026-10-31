@@ -3,12 +3,12 @@
   const el=id=>document.getElementById(id),clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
   const read=key=>{try{return JSON.parse(localStorage.getItem(key));}catch{return null;}};
   const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}};
-  const statusDock=el('taskStatusDock'),composer=el('inputrow');
+  const statusDock=el('taskStatusDock'),composer=el('inputrow'),chatColumn=el('chatcol');
   function fitStatusDock(){
-    const chat=el('chatcol').getBoundingClientRect(),input=composer.getBoundingClientRect();
-    statusDock.style.setProperty('--task-status-bottom',Math.max(12,chat.bottom-input.top+12)+'px');
+    const chat=chatColumn.getBoundingClientRect(),input=composer.getBoundingClientRect();
+    statusDock.style.setProperty('--task-status-available-height',Math.max(0,input.top-chat.top-28)+'px');
   }
-  new ResizeObserver(fitStatusDock).observe(composer);
+  const statusResize=new ResizeObserver(fitStatusDock);statusResize.observe(composer);statusResize.observe(chatColumn);
   window.addEventListener('resize',fitStatusDock);fitStatusDock();
   let chartFrame;
   const fitCharts=()=>{cancelAnimationFrame(chartFrame);chartFrame=requestAnimationFrame(()=>relayoutCharts());};

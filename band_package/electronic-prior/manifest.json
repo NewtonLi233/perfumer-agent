@@ -1,0 +1,49 @@
+{
+  "schema_version": "perfumer-electronic-prior-v2",
+  "source": {
+    "basename": "merged_training_fixed_index_v1_20261028.jsonl",
+    "sha256": "134637aad329b09caf99849aa9bcfdca255618f3bd566775e9ad60eac7017c04",
+    "size_bytes": 19200619500,
+    "record_count": 114852
+  },
+  "source_index": {
+    "basename": "provenance.jsonl",
+    "sha256": "0bbd7504e5ea8a9497a7ffc43118a708ded461309eb33fd98049c2185b68348e"
+  },
+  "statistics": {
+    "indexed": 113318,
+    "scalar": 67315,
+    "fermi": 76395,
+    "rank_evidence_2": 113318,
+    "collinear": 46003,
+    "vb": 36923
+  },
+  "skipped": {
+    "unsupported_or_unknown_physics": 1534
+  },
+  "formula_groups": 31238,
+  "formula_policy": "unanimous reference, >=3 distinct geometries, scalar no-Hubbard, same pseudo group and electron count per reduced formula; never transfers ranks",
+  "rank_evidence": {
+    "0": "unavailable",
+    "1": "first native columns + 1 estimated global ranks",
+    "2": "declared fixed global ranks with consistent aliases, boundary and source sorting provenance"
+  },
+  "geometry_matching": "full-precision canonical numeric lattice and periodic fractional sites, original atom order; no fuzzy or formula geometry matching",
+  "excluded": [
+    "raw structures",
+    "raw source instructions",
+    "eigenvalues",
+    "reference energies",
+    "band gaps",
+    "k-point paths"
+  ],
+  "builder_sha256": "d1681497fef43fb83ab0b2dc96b0fb57c9edc6d4218fa58912da074752d31112",
+  "builder_helpers_sha256": {
+    "electronic_prior.py": "dffd7b254ba814a8e90a30e8a51f8f382a3ed2f7e064185f26d5a2f8a9faba1d"
+  },
+  "artifact": {
+    "basename": "decisions.sqlite3",
+    "sha256": "8e24e48cdc69c2ab81c2dac443fbf1b05c825987b28ab0bcda378e1ad7be881f",
+    "size_bytes": 18948096
+  }
+}

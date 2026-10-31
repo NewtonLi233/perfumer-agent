@@ -686,11 +686,11 @@ async function handleChat(req,res,isDemo) {
       code:'RUN_BUDGET_CONTINUE_REQUIRED'});
   if(isDemo){
     const ranks=body.requested_band_indices;
-    const nSpin=body.n_spin??(Array.isArray(ranks)?ranks.length:0);
-    if(!['vb','fermi'].includes(body.convention)||
-      nSpin!==1||!Array.isArray(ranks)||ranks.length!==nSpin||
-      ranks.some(row=>!Array.isArray(row)||row.length!==12||row.some((rank,i)=>!Number.isSafeInteger(rank)||rank<1||(i>0&&rank!==row[i-1]+1))))
-      return json(res,400,{code:'BAND_V2_INPUT_REQUIRED',error:'The QE demo requires an explicit energy reference (convention) and requested_band_indices: one row of 12 consecutive positive one-based energy ranks. QE relaxation is scalar-spin only. Use direct band prediction for a validated collinear input. Do not infer band ranks from the formula.'});
+    const nSpin=body.n_spin??(Array.isArray(ranks)?ranks.length:1);
+    if((body.convention!==undefined&&!['vb','fermi'].includes(body.convention))||nSpin!==1||
+      (ranks!==undefined&&(!Array.isArray(ranks)||ranks.length!==nSpin||
+      ranks.some(row=>!Array.isArray(row)||row.length!==12||row.some((rank,i)=>!Number.isSafeInteger(rank)||rank<1||(i>0&&rank!==row[i-1]+1))))))
+      return json(res,400,{code:'BAND_V2_INPUT_INVALID',error:'Invalid advanced band settings. Omit the reference and band indices for automatic selection. The QE demo supports scalar spin only; explicit ranks must be one row of 12 consecutive positive integers.'});
     body.n_spin=nSpin;
   }
   if(!isDemo&&!body.message.trim()&&!attachments.length&&body.continue_run_id===undefined)return json(res,400,{error:'A message is required.'});

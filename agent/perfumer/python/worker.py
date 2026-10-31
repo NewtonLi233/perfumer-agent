@@ -110,6 +110,7 @@ def main():
             # A matched original input is the default; an explicit relaxation request always wins.
             use_relaxed = params.get('use_relaxed', explicit_input is None and match['status'] not in {'matched', 'ambiguous'})
             selected = None
+            selection_context = None
             if use_relaxed:
                 if explicit_input is not None:
                     raise ValueError('A complete fixed-rank input includes its original geometry. Use a separate verified relaxed structure and explicit rank/condition parameters for relaxed prediction.')
@@ -125,6 +126,8 @@ def main():
                 structure = load_structure(str(final_file))
                 if fingerprint(structure) != state['output_hash']:
                     raise ValueError('Saved relaxed structure changed after QE verification.')
+                from qe_band_context import load_qe_band_context
+                selection_context = load_qe_band_context(ws, state, structure)
             elif mode != 'off':
                 requested = params.get('library_record_id')
                 if requested is not None:
@@ -160,7 +163,7 @@ def main():
             result = band_infer.predict_bands(structure, convention=params.get('convention'),
                 n_kpoints=npoints, kpath_frac=params.get('kpath_frac'), library_input=library_input,
                 requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
-                physical_conditions=params.get('physical_conditions'))
+                physical_conditions=params.get('physical_conditions'), selection_context=selection_context)
             result['geometry_source'] = ('material library input (MP/VASP; not locally QE-verified)' if selected
                                          else 'QE-relaxed' if use_relaxed else 'unrelaxed input')
             result['structure_fingerprint'] = fingerprint(result['input_structure'])

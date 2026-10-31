@@ -47,7 +47,7 @@ class BandSamplePreservationTests(unittest.TestCase):
         fake = SimpleNamespace(hermitian=SimpleNamespace(), forward_spectrum=prediction)
         structure = {'lattice': (np.eye(3)*2*np.pi).tolist(), 'sites': [{'element': 'Si', 'frac': [0, 0, 0]}]}
         with patch.object(bi, 'load_model', return_value=(fake, {}, {'provenance':{}})), \
-             patch.object(bi, 'encode_fixed_input', return_value={}), \
+             patch.object(bi, 'encode_supported_input', return_value={}), \
              patch.object(bi, 'plan_band_v2', return_value={'query_chunk':32}), \
              patch.object(bi, 'auto_kpath_labelled', return_value=(k, labels, x.tolist(), list(breaks))):
             result = bi.predict_bands(structure, convention='vb', smooth=smoothing, n_spin=raw.shape[0],

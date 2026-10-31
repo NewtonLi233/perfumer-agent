@@ -1,4 +1,47 @@
-# Perfumer 1.5.0 validation
+# Perfumer 1.5.1 source validation and delivery evidence
+
+The following source checks ran in the isolated 1.5.1 Windows checkout on
+2026-10-31. They did not write to the active installation or user profile.
+
+- Final desktop unit/integration suite: 84/84 passed (`desktop-final.log`).
+- Final JavaScript application regression: all 57 groups passed
+  (`release-final.log`).
+- Final Python scientific regression: 12 groups / 153 cases passed, including
+  automatic selection, QE evidence and electronic-prior checks
+  (`science-final.log`).
+- UI presentation: 14/14, including automatic-selection provenance without
+  upgrading estimated quantities to verified physical gaps.
+- Band display: 19/19; band analysis: 11/11; material/result identity: 8/8.
+- Context-management suite passed with the updated system prompt and tool schemas.
+- Real Electron history/usage checks: 7/7. The upper-right dock was measured at
+  1440, 1100, 760 and 420 px window widths, with no message/composer overlap.
+  Results hide/show, saved counters, explicit continuation and restart passed.
+  All six English/Chinese welcome actions request a plot without a technical
+  questionnaire. Wide and narrow screenshots were visually inspected.
+- Changed JavaScript syntax and Git whitespace checks passed.
+
+These history/usage checks used an isolated local fixture. A separate production
+Electron rendering check loaded the completed real AI-relaxation/QE/band results
+for GaAs, Ge and NaCl from the earlier 68,974-record source. All three showed
+12 curves over 60 k points, with all 720 raw nodes per case preserved exactly.
+Automatic-selection evidence, two relaxation stages, recorded QE convergence,
+Results/dock visibility and unchanged source JSON hashes passed. Nine screenshots
+were visually inspected. The renderer started no model/API/scientific jobs and
+made no external requests. Corrected final band results were used; the earlier
+out-of-range feature-input diagnostics were retained separately and rejected.
+This check does not validate the decision index built from the newer 114,852-record
+source or establish predictive accuracy.
+
+Each build's delivery-directory acceptance report records checks against the
+newer index, complete scientific workflows, installer extraction and installed
+UI/runtime behavior. This source summary does not claim those build-specific
+checks passed and does not replace that report. Scientific weights are unchanged;
+source checks alone do not establish scientific accuracy or fresh-machine
+installation behavior.
+
+## Previous release: 1.5.0
+
+The following retained evidence applies to 1.5.0, not to a completed 1.5.1 package:
 
 Validation ran on Windows x64 in an isolated release checkout and temporary
 profiles on 2026-10-31. The active installation and original user data were not

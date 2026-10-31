@@ -38,12 +38,15 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
         raise ValueError('convention must be vb or fermi.')
     if screen:
         import band_infer as bi
-        from band_input_v2 import fixed_request
-        fixed_request(params.get('requested_band_indices'), convention, params.get('n_spin', 1))
+        # Validate explicit overrides before creating files. Automatic fields are
+        # resolved again for each candidate's actual composition below.
+        bi.validate_band_input(structure, convention=convention, n_kpoints=points,
+            requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
+            physical_conditions=params.get('physical_conditions'))
     gap=params.get('target_band_gap_ev'); metallic=params.get('target_metallic')
     if gap is not None and (isinstance(gap,bool) or not isinstance(gap,(int,float)) or not math.isfinite(gap) or not 0<=gap<=20):
         raise ValueError('target_band_gap_ev must be a finite value in [0, 20].')
-    if gap is not None and convention!='vb':
+    if gap is not None and convention=='fermi':
         raise ValueError('Band-gap targeting requires the vb band convention.')
     if metallic is not None and type(metallic) is not bool:
         raise ValueError('target_metallic must be boolean.')
@@ -141,7 +144,8 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
                     requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
                     physical_conditions=params.get('physical_conditions'))
                 save_json(folder/(cid+'-bands.json'),result,cid+' Band prediction')
-                item.update(screen_status='predicted',analysis=result['analysis'],model_provenance=result['model_provenance'])
+                item.update(screen_status='predicted',analysis=result['analysis'],model_provenance=result['model_provenance'],
+                    band_request_resolution=result.get('band_request_resolution'))
             except (ValueError,RuntimeError,FileNotFoundError) as error:
                 item.update(screen_status='failed',screen_error=str(error))
         analysis=item['analysis'] or {}

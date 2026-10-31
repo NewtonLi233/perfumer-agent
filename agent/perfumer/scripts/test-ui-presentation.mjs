@@ -199,6 +199,33 @@ test('v2 summaries distinguish requested rank separation from a verified physica
   }
 });
 
+test('automatic band selection renders its evidence without upgrading an estimate to a verified gap',()=>{
+  const h=harness(),row=Array.from({length:12},(_,i)=>i-4);
+  const res={convention:'fermi',energy_reference:'fermi_zero',band_axis_semantics:'fixed_global_energy_rank',
+    eigenvalues_ev:[[row,row]],kpath_x:[0,1],requested_band_indices:[Array.from({length:12},(_,i)=>i+1)],
+    model_version:'Perfumer-band model',band_request_resolution:{mode:'automatic',policy_version:'fixture-policy-v1',
+      estimated:true,reference_verified:false,electron_count:{value:8,source:'fixture assumption',verified:false},
+      assumptions:['Synthetic selection evidence'],clipped_low_rank_window:true},
+    analysis:{band_gap_ev:null,is_metallic_by_prediction:null,eligible_for_gap_target:false}};
+  const before=JSON.stringify(res);h.context.res=res;
+  for(const language of ['en','zh']){
+    h.run(`uiLanguage='${language}';drawBand(res)`);
+    const details=h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' ');
+    assert.match(details,language==='en'?/Selected automatically.*does not establish verified occupations/:/程序自动选择.*不代表已验证的电子占据/);
+    assert(details.includes('fixture-policy-v1'));assert(details.includes('Synthetic selection evidence'));
+    const summary=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:res});
+    assert.doesNotMatch(summary,/Predicted band gap|预测带隙|verified metal|已验证.*金属/i);
+    assert.equal(h.charts.at(-1).option.series[0].name,language==='en'?'Band 1':'能带 1');
+  }
+  assert.equal(JSON.stringify(res),before,'Presentation must preserve the original spectrum and selection evidence.');
+  res.band_request_resolution={mode:'automatic',estimated:false,occupation_evidence:'qe_final_xml',reference_verified:false};
+  h.run("uiLanguage='en';drawBand(res)");
+  const recorded=h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' ');
+  assert.match(recorded,/Selected automatically from recorded calculation inputs/);assert.doesNotMatch(recorded,/selection includes estimates/);
+  delete res.band_request_resolution;h.run("uiLanguage='en';drawBand(res)");
+  assert.doesNotMatch(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Selected automatically/,'Old results must not acquire fabricated automatic-selection evidence.');
+});
+
 test('spin headers recompute each raw channel instead of repeating stale historical gaps',()=>{
   const h=harness(),row=[-4,-3,-2,-1,.4,.1,.8,.3,.5,.6,.7,.9];
   const raw=[[row.slice(),row.slice()],[row.map((value,index)=>index<6?value-2:value),row.map((value,index)=>index<6?value-2:value)]];

@@ -1,6 +1,6 @@
 # Download, install, and run Perfumer
 
-For the standalone Windows application, use the authorized `Perfumer-Setup-1.5.0-win-x64.exe` installer and follow [Desktop installation](DESKTOP-INSTALL.md). It includes **Perfumer-relax model**, **Perfumer-band model**, and portable Python **3.12.10** with CPU PyTorch **2.5.1+cpu**, configured automatically. Desktop users do not need the Python/model installation steps below. Chat models remain external: select OpenAI, Claude / Anthropic, DeepSeek, 书生 / Shanghai AI Lab (Sage-A1.5), or a custom/local service in **Settings / LLM connection** and use **Test connection**.
+For the standalone Windows application, use the authorized `Perfumer-Setup-1.5.1-win-x64.exe` installer when available and follow [Desktop installation](../DESKTOP-INSTALL.md). It includes **Perfumer-relax model**, **Perfumer-band model**, and portable Python **3.12.10** with CPU PyTorch **2.5.1+cpu**, configured automatically. Desktop users do not need the Python/model installation steps below. Chat models remain external: select OpenAI, Claude / Anthropic, DeepSeek, 书生 / Shanghai AI Lab (Sage-A1.5), or a custom/local service in **Settings / LLM connection** and use **Test connection**.
 
 The remaining instructions apply **only to running from source**. The Git source archive excludes scientific weights and installed runtimes. Source installation and desktop installation use separate launchers and default data locations.
 
@@ -24,6 +24,8 @@ Copy `material-assets.example.json` to `material-assets.json` if paths differ fr
 
 The web interface starts without scientific weights. Actual scientific tools check the assets they need.
 
+For ordinary band prediction, provide a real structure or an unambiguous available material and request a plot. Version 1.5.1 automatically resolves the 12-band window and reference; no routine band-index or `vb`/`fermi` entry is needed. Advanced explicit overrides remain supported. Selection estimates and their sources appear in result details and exports, without claiming verified occupations or a physical gap.
+
 ## 4. Configure the conversational LLM
 
 Start Perfumer and open **Settings / LLM connection**. Select OpenAI, Claude / Anthropic, DeepSeek, 书生 / Shanghai AI Lab (Sage-A1.5), or a custom OpenAI-compatible service, then enter your endpoint, an available model ID, and API key. Claude uses the Anthropic Messages protocol. Use **Test connection** to send a short test request; it does not send your conversations or attachments, but the provider may count it as API usage. Save the settings you want to use. The sample has no credential. Choose a model that supports tool calls. Interface language affects the UI; replies follow the language of each question.
@@ -40,6 +42,8 @@ The workflow optimizes atomic positions at a fixed cell, using non-spin-polarize
 
 ## 6. Optional material input library
 
+The small internal electronic-state metadata index included in 1.5.1 is used automatically and needs no configuration. It is derived from the newer 114,852-record fixed-index source. The optional older library below is independent: it supplies original crystal structures and calculation inputs, not reference spectra, and is not required to use the internal decision index.
+
 Without a library, ordinary uploaded/built-in structure workflows still work. To enable lookup, install an authorized input-only library with its `library.sqlite3` and `manifest.json` under `data/material-library`, or point `PERFUMER_MATERIAL_LIBRARY_DIR` to its directory. Never commit this corpus or its source JSONL.
 
 If you hold the matching approved source corpus, rebuild it with:
@@ -48,7 +52,7 @@ If you hold the matching approved source corpus, rebuild it with:
 python scripts/build-material-library.py --source PATH_TO_SOURCE_JSONL --index PATH_TO_INDEX_JSONL --provenance PATH_TO_PROVENANCE_ZIP --output data/material-library
 ```
 
-The builder pins source/index/provenance hashes, verifies the source rows, strips instruction and output labels, and publishes only input data. It is intentionally not a generic importer for arbitrary datasets. `scripts/compress-material-library.py --library-dir PATH` creates and validates a compressed candidate while retaining the original. Review the candidate report before replacing any installed database. The original local corpus contained 68,974 entries; it is not distributed in this Git snapshot.
+The builder pins source/index/provenance hashes, verifies the source rows, strips instruction and output labels, and publishes only input data. It is intentionally not a generic importer for arbitrary datasets. `scripts/compress-material-library.py --library-dir PATH` creates and validates a compressed candidate while retaining the original. Review the candidate report before replacing any installed database. This older optional input library uses a separate 68,974-entry corpus; that count does not describe the newer built-in electronic-state decision index. The original corpus is not distributed in this Git snapshot.
 
 ## 7. Start, stop, and update
 

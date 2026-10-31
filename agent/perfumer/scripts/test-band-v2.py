@@ -36,22 +36,21 @@ class Contract(unittest.TestCase):
         self.assertNotIn('label_mask', sample)
         self.assertNotIn('is_metal', sample)
 
-    def test_missing_window_reference_and_invalid_ranks_fail_before_weights(self):
-        for kwargs in [dict(convention='vb'), dict(requested_band_indices=[list(range(7,19))]),
-                       dict(convention='vb',requested_band_indices=[list(range(7,18))]),
+    def test_invalid_ranks_fail_before_weights(self):
+        for kwargs in [dict(convention='vb',requested_band_indices=[list(range(7,18))]),
                        dict(convention='vb',requested_band_indices=[[True]+list(range(8,19))])]:
             with self.subTest(kwargs=kwargs), patch.object(bi, 'load_model', side_effect=AssertionError('weights reached')):
                 with self.assertRaises(ValueError):
                     bi.predict_bands(self.structure, kpath_frac=[[0,0,0]], **kwargs)
 
-    def test_legacy_library_input_needs_explicit_window_and_preserves_known_conditions(self):
+    def test_legacy_library_input_resolves_window_and_preserves_known_conditions(self):
         old = deepcopy(self.request)
         old['schema_version'] = 'perfumer-band-v4-model-input-v2'
         old['target_kind'] = old['band_request']['target_kind'] = 'nonmetal_band_edge'
         old['band_request']['band_axis_semantics'] = 'energy_rank_at_each_k'
         del old['band_request']['requested_band_indices']
-        with self.assertRaisesRegex(ValueError, 'BAND_INPUT_REQUIRED'):
-            build_request(self.structure, None, [], {}, convention=None, requested_band_indices=None, archived=old)
+        automatic = build_request(self.structure, None, [], {}, convention=None, requested_band_indices=None, archived=old)
+        self.assertEqual(automatic['band_request']['requested_band_indices'], [list(range(7,19))])
         migrated = build_request(self.structure, None, [], {}, convention=None,
             requested_band_indices=[list(range(7,19))], archived=old)
         self.assertEqual(migrated['physical_conditions'], old['physical_conditions'])

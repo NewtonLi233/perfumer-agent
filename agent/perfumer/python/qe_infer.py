@@ -179,6 +179,9 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
     if not converged:
         result['error'] = ('QE did not reach verified ionic + electronic convergence. See qe.out; band prediction is blocked. '
                            + (output[-1800:] if returncode else ''))
+    electronic_file = folder / 'scratch' / 'perfumer.save' / 'data-file-schema.xml'
+    if electronic_file.is_file():
+        result['artifacts']['electronic_structure'] = electronic_file.relative_to(workspace).as_posix()
     (folder / 'qe-result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
     # Full coordinates are returned privately for dedicated trajectory exports;
     # qe-result.json and the eventual tool response never contain these frames.

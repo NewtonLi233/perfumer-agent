@@ -1,12 +1,12 @@
 # Install Perfumer for Windows
 
-Perfumer Desktop 1.5.0 opens the materials-science workspace in its own Windows application window. The Windows x64 installer includes `Perfumer.exe`, the application, the Electron runtime, a portable scientific Python runtime, **Perfumer-relax model**, and **Perfumer-band model**. The scientific runtime and models are configured automatically; you do not need to install Python, download the scientific models, or select their paths.
+Perfumer Desktop 1.5.1 opens the materials-science workspace in its own Windows application window. The Windows x64 installer includes `Perfumer.exe`, the application, the Electron runtime, a portable scientific Python runtime, **Perfumer-relax model**, and **Perfumer-band model**. The scientific runtime and models are configured automatically; you do not need to install Python, download the scientific models, or select their paths.
 
 The 27B conversational model and other chat LLMs are **not bundled**. Connect an existing local or provider service in the workspace settings. Git Bash, WSL, Quantum ESPRESSO (QE), MPI, pseudopotentials, and the optional material library are also separate components. This guide covers the desktop edition; the existing [source installation guide](INSTALL.md) describes the separate source workflow.
 
 ## Install and open the app
 
-1. Obtain `Perfumer-Setup-1.5.0-win-x64.exe` from an owner-approved distribution. Access and distribution permissions still apply.
+1. Obtain `Perfumer-Setup-1.5.1-win-x64.exe` from an owner-approved distribution when available. Access and distribution permissions still apply.
 2. Run the installer as your normal Windows user. It installs for the current user, allows you to choose the application directory, and creates **Perfumer** shortcuts on the desktop and in the Start menu. The installer does not request administrator elevation.
 3. Open **Perfumer** from a shortcut or run the installed `Perfumer.exe`. The installer does not launch it automatically.
 4. On first launch, Perfumer opens a skippable setup guide above the workspace. Review the included scientific models, install optional QE, then connect an existing local LLM or an API service and choose its context budget. You can return through **File → Dependencies & models…** or **Ctrl+,**. Scientific verification runs only when requested; no model directory browsing is needed.
@@ -45,7 +45,9 @@ The prepared runtime contains CPython **3.12.10**, CPU PyTorch **2.5.1+cpu**, ma
 
 The scientific runtime includes Microsoft Visual C++ x64 runtime DLLs from redistributable **14.51.36247.0**, placed beside the embedded Python executable so native scientific packages can find them. Perfumer does not run a separate Microsoft redistributable installer. The DLL provenance manifest and official end-user license are retained in the runtime's `licenses/` directory. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the Microsoft redistribution conditions applicable to this private build.
 
-Use **Verify included models** to compare installed scientific files with the pinned SHA256 hashes, and **Check scientific runtime** to test the embedded Python packages. These checks do not download or install anything. The prepared runtime passed isolated and relocated imports, a dependency check, and direct structure inspection before packaging. See the accompanying [VALIDATION.md](VALIDATION.md) for checks against this installer. Clean Windows machine/VM validation is not included; runtime imports and file hashes do not prove a complete scientific workflow.
+Use **Verify included models** to compare installed scientific files with the pinned SHA256 hashes, and **Check scientific runtime** to test the embedded Python packages. These checks do not download or install anything. See [VALIDATION.md](VALIDATION.md) for source checks and each build's delivery-directory acceptance report for installer and complete-workflow evidence; source regression does not replace package acceptance. Clean Windows machine/VM validation is not included; runtime imports and file hashes do not prove a complete scientific workflow.
+
+For ordinary prediction, upload a structure or select an available material and ask for its band plot. The worker automatically selects missing band ranks and the reference convention, using recorded inputs or matching QE evidence before documented chemistry/model estimates. Routine setup does not ask you to fill these technical fields. Advanced explicit overrides remain available; selection evidence is retained in result details and exports. An automatic choice does not verify occupations, metallicity or a physical band gap.
 
 The source band checkpoint is `Perfumer-band-model.pt`, installed as `models/Perfumer-band-model.pt`, 291,886,487 bytes, with SHA256:
 
@@ -63,7 +65,7 @@ Band 2.0 uses its own feature schema and checkpoint normalization. It does not l
 
 These hashes identify the approved scientific files. The two scientific models have independent weights and validation contracts. The older v1.1.0 band checkpoint is incompatible and must not be substituted. See [MODELS.md](MODELS.md) for the scientific protocol and limitations; its instructions for manually obtaining assets apply to source installations, while this authorized desktop package includes them.
 
-Direct band prediction can use the bundled scientific components without QE refinement. Band 2.0 requires explicit fixed one-based energy ranks (12 consecutive ranks per spin channel) and an energy reference, or a validated full v2 input. Formula alone is insufficient to infer these inputs. The complete relaxation workflow still requires separately configured QE and its dependencies. Missing external dependencies are reported when the corresponding tools run.
+Direct band prediction can use the bundled scientific components without QE refinement. The 1.5.1 worker supplies the model's fixed 12-rank window and energy reference automatically; advanced explicit values or a validated full v2 input remain supported. A formula still needs an actual compatible crystal structure, and estimated electronic choices are recorded as estimates. The complete relaxation workflow still requires separately configured QE and its dependencies. Missing external dependencies are reported when the corresponding tools run.
 
 ## Optional Git Bash and material library
 
@@ -77,7 +79,7 @@ Optional file and folder selections must use existing absolute paths. The select
 
 QE is optional and is downloaded separately from the desktop installer. In **File → Dependencies & models…**, choose **Install QE environment** to create a dedicated Perfumer WSL 2 environment. Setup downloads SHA256-pinned Ubuntu Base 24.04.5, micromamba 2.9.0, the QE 7.5 binary environment and its dependencies, and SSSP 1.3.0 pseudopotentials. The 50 conda-forge packages total 234,733,493 bytes; the Linux image, package manager, and pseudopotentials require additional downloads and disk space. QE is installed from binaries, without compiling QE on your computer.
 
-The cumulative task budget is 256 rounds and 800,000,000 tokens; model context capacity remains a separate limit. Usage/status panels float on the right and hide while Results is open.
+The cumulative task budget is 256 rounds and 800,000,000 tokens; model context capacity remains a separate limit. Usage/status appears at the upper right beneath the header and hides while Results is open. Narrow windows reserve a separate top row so messages and the composer remain unobstructed.
 
 If WSL 2 is unavailable, **Install Windows prerequisite…** starts Windows setup, which requests administrator permission and may require a restart. After restarting, return to this window and choose **Resume QE setup**. The ordinary Perfumer application installer remains per-user and does not request elevation.
 
@@ -165,7 +167,7 @@ npm run dist
 `npm run dist` stages the application and bundled scientific components, then builds the installer without publishing it. The expected output, relative to the repository root, is:
 
 ```text
-desktop/dist/Perfumer-Setup-1.5.0-win-x64.exe
+desktop/dist/Perfumer-Setup-1.5.1-win-x64.exe
 ```
 
 The build script generates an installer from the pinned electron-builder templates, enables native Unicode NSIS extraction with zlib compression, and uses a temporary source junction to avoid compiler limits caused by a deep checkout path. It removes only that junction after building. The unused intermediate 7-Zip build archive retains the supported BCJ filter. `npm run check:installer` exercises Unicode extraction, destination-file preservation, and installer language selection. `npm run benchmark:installer` runs a diagnostic payload benchmark; measured extraction time excludes subsequent hash verification and does not replace a timed installation of the final product installer.

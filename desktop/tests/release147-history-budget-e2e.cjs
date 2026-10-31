@@ -55,21 +55,30 @@ async function probe(id){
    await probe('other');await probe('stopped');assert.equal(posts.length,0);assert.equal(await page.evaluate(()=>resultStore.records.length),1);
    return {automaticChatRequests:posts.length,stopMessage:await page.locator('#runBudget').innerText()};
  });
- await test('right task dock hides with Results, retains counters and stays above the composer',async()=>{
+ await test('upper-right task dock retains counters, avoids conversation and composer, and hides with Results',async()=>{
    await page.evaluate(()=>{closeArtifactsPanel();updateRun({...currentRun,budget:{...currentRun.budget,request_limit:256,token_limit:800000000}});});
    const dock=page.locator('#taskStatusDock');assert(await dock.isVisible());
    assert.match(await page.locator('#budgetDetails').innerText(),/256/);assert.match(await page.locator('#budgetDetails').innerText(),/800,000,000/);
    assert.match(await page.locator('#budgetContinue').innerText(),/256.*800M/);
-   const measure=()=>page.evaluate(()=>{const d=document.getElementById('taskStatusDock'),c=document.getElementById('inputrow'),r=d.getBoundingClientRect(),input=c.getBoundingClientRect(),button=getComputedStyle(document.getElementById('budgetContinue'));return {position:getComputedStyle(d).position,right:r.right,bottom:r.bottom,top:r.top,inputTop:input.top,width:innerWidth,background:button.backgroundColor,color:button.color};});
-   const layout=await measure();assert.equal(layout.position,'absolute');assert(layout.right<=layout.width);assert(layout.bottom<=layout.inputTop);assert.equal(layout.background,'rgb(34, 34, 34)');assert.equal(layout.color,'rgb(255, 255, 255)');
+   const measure=()=>page.evaluate(()=>{const d=document.getElementById('taskStatusDock'),c=document.getElementById('inputrow'),r=d.getBoundingClientRect(),input=c.getBoundingClientRect(),header=document.getElementById('hdr').getBoundingClientRect(),messages=document.getElementById('msgs').getBoundingClientRect(),button=getComputedStyle(document.getElementById('budgetContinue'));return {position:getComputedStyle(d).position,left:r.left,right:r.right,bottom:r.bottom,top:r.top,inputTop:input.top,headerBottom:header.bottom,messagesTop:messages.top,messageRight:Math.max(0,...[...document.querySelectorAll('#msgs>.msg')].map(n=>n.getBoundingClientRect().right)),width:innerWidth,background:button.backgroundColor,color:button.color};});
+   await page.waitForTimeout(100);
+   const layout=await measure();assert.equal(layout.position,'absolute');assert(layout.right<=layout.width);assert(layout.bottom<=layout.inputTop);assert(layout.top>=layout.headerBottom&&layout.top<=layout.headerBottom+20,'Dock belongs directly below the header.');assert(layout.messageRight<=layout.left,'Wide-layout messages must stop before the floating dock.');assert.equal(layout.background,'rgb(34, 34, 34)');assert.equal(layout.color,'rgb(255, 255, 255)');
    await page.waitForTimeout(500);await app.evaluate(async({BrowserWindow})=>{await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined,{stayHidden:true});});await page.waitForTimeout(200);
-   const png=await app.evaluate(async({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));fs.writeFileSync(path.join(evidence,'task-usage-floating.png'),Buffer.from(png,'base64'));
+   const png=await app.evaluate(async({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));fs.writeFileSync(path.join(evidence,'task-usage-upper-right.png'),Buffer.from(png,'base64'));
    await page.evaluate(()=>openArtifacts());assert(!await dock.isVisible());assert.equal(await page.evaluate(()=>currentRun.budget.token_limit),800000000);
    await page.evaluate(()=>closeArtifactsPanel());assert(await dock.isVisible());
-   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setBounds({width:760,height:700}));
-   await page.waitForFunction(()=>innerWidth<=760);const small=await measure();assert(small.right<=small.width);assert(small.bottom<=small.inputTop);assert(small.top>=0);
+   const responsive=[];
+   for(const width of [1100,760,420]){
+     await app.evaluate(({BrowserWindow},width)=>BrowserWindow.getAllWindows()[0].setBounds({width,height:700}),width);
+     await page.waitForFunction(width=>innerWidth<=width,width);await page.waitForTimeout(150);
+     if(width<=760)await page.evaluate(()=>setSidebarVisible(false));
+     const small=await measure();assert.equal(small.position,'relative');assert(small.right<=small.width);assert(small.bottom<=small.inputTop);assert(small.top>=small.headerBottom&&small.top<=small.headerBottom+20);assert(small.messagesTop>=small.bottom,'Narrow-layout messages must begin below the dock.');responsive.push(small);
+   }
+   await page.waitForTimeout(500);await app.evaluate(async({BrowserWindow})=>{await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined,{stayHidden:true});});await page.waitForTimeout(200);
+   const narrow=await app.evaluate(async({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));fs.writeFileSync(path.join(evidence,'task-usage-upper-right-narrow.png'),Buffer.from(narrow,'base64'));
    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setBounds({width:1440,height:1000}));
-   await page.evaluate(budget=>updateRun({...currentRun,budget}),budget);return {layout,small,resultsHide:true};
+   await page.evaluate(()=>setSidebarVisible(true));
+   await page.evaluate(budget=>updateRun({...currentRun,budget}),budget);return {layout,responsive,resultsHide:true};
  });
  await test('continuation requires a click and sends the stopped run identity exactly once',async()=>{
    await page.evaluate(()=>closeArtifactsPanel());
@@ -90,6 +99,19 @@ async function probe(id){
  });
  await test('restored budget stop survives a fresh Electron process and never calls a model',async()=>{
    await probe('stopped');await page.evaluate(()=>PerfumerSelection.flush());await app.close();app=null;await launch(origin);await page.waitForFunction(()=>curSession==='stopped'&&currentRun?.status==='budget_stopped');assert.equal(posts.length,1);await page.evaluate(()=>closeArtifactsPanel());assert(await page.locator('#budgetContinue').isVisible());assert.deepEqual(await app.evaluate(()=>global.externalRequests),[]);assert.deepEqual(errors,[]);return {restartRestored:true,automaticModelRequests:0};
+ });
+ await test('welcome actions request material-to-plot workflows without a technical questionnaire',async()=>{
+   const prompts=await page.evaluate(()=>{
+     const submitted=[],button=document.querySelector('#btnSend'),original=button.onclick;
+     button.onclick=()=>submitted.push(document.querySelector('#inp').value);
+     try{for(const language of ['en','zh']){uiLanguage=language;for(let i=0;i<3;i++){newChat();document.querySelectorAll('.echip')[i].click();}}}
+     finally{button.onclick=original;}
+     return submitted;
+   });
+   assert.equal(prompts.length,6);assert(prompts.every(text=>/plot|绘制/.test(text)));
+   assert(prompts.every(text=>!/requested_band_indices|vb\/fermi|band-rank|固定能带序号|能量参考|confirm.*window|确认.*窗口/i.test(text)));
+   assert(prompts[0].includes('relax'));assert(prompts[1].includes('without relaxation'));assert(prompts[2].includes('at most 6'));
+   assert.equal(posts.length,1,'Inspecting example actions must not send model requests.');return {examples:prompts.length,technicalQuestionnaire:false};
  });
  }catch(error){checks.push({name:'boot',passed:false,error:error.stack})}finally{save();await app?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));const failed=checks.filter(item=>!item.passed);console.log(JSON.stringify({passed:checks.length-failed.length,failed:failed.length,evidence}));if(failed.length)process.exitCode=1}
 })();

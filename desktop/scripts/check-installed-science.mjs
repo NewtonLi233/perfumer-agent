@@ -10,6 +10,8 @@ assert(suppliedRoot && path.isAbsolute(suppliedRoot), 'Pass the absolute install
 const root = path.resolve(suppliedRoot);
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.resolve(process.argv[3] || path.join(desktop, 'test-results', 'installed-science-' + Date.now()));
+const probeSamples = process.argv[4] ? path.resolve(process.argv[4]) : '';
+if (probeSamples) assert(fs.existsSync(probeSamples), 'External input-only sample manifest is missing.');
 fs.mkdirSync(output, {recursive: true});
 for (const name of ['temporary', 'isolated-user']) fs.mkdirSync(path.join(output, name), {recursive: true});
 const bundle = JSON.parse(fs.readFileSync(path.join(root, 'SCIENCE-BUNDLE.json'), 'utf8'));
@@ -26,6 +28,9 @@ const selected = Object.fromEntries(bundle.files.map(file => [file.key, inside(f
 assert.deepEqual(Object.keys(selected).sort(),['band_checkpoint','relax_model']);
 assert.deepEqual(bundle.modelVersions,{relax:'1.0.0',band:'2.0.0'});
 assert.equal(bundle.sharedFeatureModel,undefined,'Band v2 must not depend on the relaxation model');
+assert(bundle.internalElectronicPrior?.source_records >= 100000, 'The internal index must use the latest complete corpus.');
+inside(bundle.internalElectronicPrior.database);
+inside(bundle.internalElectronicPrior.manifest);
 const systemRoot = process.env.SystemRoot || 'C:/Windows';
 const env = {
   SystemRoot: systemRoot, WINDIR: systemRoot, PATH: path.join(systemRoot, 'System32'),
@@ -72,6 +77,13 @@ for key, checksum in expected.items():
     assets[key] = {'path':str(file), 'sha256':actual, 'bytes':file.stat().st_size}
 schema_sha256 = 'dac13aa751427175bf065b493eb8764b47243067e5734ee3d07db2a4a30f3d6a'
 assert digest(root / 'band_package' / 'v2' / 'feature_schema.json') == schema_sha256
+bundle = json.loads((root / 'SCIENCE-BUNDLE.json').read_text(encoding='utf-8'))
+prior_bundle = bundle['internalElectronicPrior']
+prior_manifest = json.loads((root / prior_bundle['manifest']).read_text(encoding='utf-8'))
+assert prior_manifest['source']['record_count'] == prior_bundle['source_records'] >= 100000
+assert digest(root / prior_bundle['database']) == prior_bundle['sha256'] == prior_manifest['artifact']['sha256']
+assert (root / prior_bundle['database']).stat().st_size == prior_manifest['artifact']['size_bytes']
+print('PASS Installed private electronic index matches its manifest and latest corpus size', flush=True)
 print('PASS Installed model hashes match the independently pinned scientific assets', flush=True)
 import numpy as np, torch
 torch.set_num_threads(2)
@@ -149,6 +161,46 @@ for name in ['model','fixed_band_contract','schema_v2']:
 band_seconds = time.monotonic() - band_started
 (output / 'band-v2-example-result.json').write_text(json.dumps(bands, indent=2, allow_nan=False), encoding='utf-8')
 print('PASS Real Perfumer-band model v2.0 inference: finite ordered 1 x 77 x 12 fixed-rank samples', flush=True)
+automatic_probes = []
+if len(sys.argv) > 3 and sys.argv[3]:
+    import electronic_prior, sqlite3
+    assert electronic_prior.DEFAULT_DIRECTORY.resolve() == root / 'band_package' / 'electronic-prior'
+    sample_manifest = json.loads(pathlib.Path(sys.argv[3]).read_text(encoding='utf-8-sig'))
+    for item in sample_manifest['samples']:
+        sample_file = pathlib.Path(item['structure_path']).resolve()
+        sample_hash = digest(sample_file)
+        sample_structure = load_structure(str(sample_file))
+        hit = electronic_prior.lookup(sample_structure)
+        expected_match = item.get('expected_match', 'exact')
+        if expected_match == 'ambiguous_fallback':
+            assert hit is None, item['name']
+            connection = sqlite3.connect((root / prior_bundle['database']).as_uri() + '?mode=ro&immutable=1', uri=True)
+            try:
+                records = connection.execute('SELECT record_id,ne,spin,reference,start_up,start_down,anchor,rank_kind FROM samples WHERE geometry=?',
+                    (electronic_prior.geometry_key(sample_structure),)).fetchall()
+            finally:
+                connection.close()
+            record_ids = [row[0] for row in records]
+            assert item['expected_record_id'] in record_ids and len({row[1:] for row in records}) > 1, item['name']
+        else:
+            assert expected_match == 'exact' and hit and not hit.get('formula_prior'), item['name']
+            record_ids = hit['evidence']['record_ids']
+            assert item['expected_record_id'] in record_ids, item['name']
+        prediction = band_infer.predict_bands(sample_structure, n_kpoints=10, device='cpu', smooth=False)
+        values = np.asarray(prediction['eigenvalues_ev'])
+        assert values.shape[-1] == 12 and np.isfinite(values).all()
+        assert (np.diff(values, axis=-1) >= -1e-6).all()
+        assert prediction['band_request_resolution']
+        if expected_match == 'ambiguous_fallback':
+            assert prediction['band_request_resolution']['rank_source'] != 'internal_electronic_prior'
+            assert prediction['band_request_resolution']['estimated'] is True
+        assert digest(sample_file) == sample_hash
+        automatic_probes.append({'name': item['name'], 'input_sha256': sample_hash,
+            'expected_match': expected_match, 'index_record_ids': record_ids, 'shape': list(values.shape),
+            'requested_band_indices': prediction['requested_band_indices'], 'convention': prediction['convention'],
+            'sample_min_ev': float(values.min()), 'sample_max_ev': float(values.max()),
+            'selection': prediction['band_request_resolution'], 'accuracy_claim': False})
+        print('PASS Installed automatic index lookup and real prediction: ' + item['name'], flush=True)
 from mace.calculators import MACECalculator
 from relax_infer import relax_model_provenance
 relax_model = relax_model_provenance()
@@ -171,6 +223,9 @@ result = {
  'prefix':sys.prefix, 'isolated':sys.flags.isolated, 'versions':versions, 'module_paths':modules,
  'loaded_native_modules':native_modules, 'microsoft_runtime_version':native_manifest['version'],
  'model_assets':assets, 'structure':{'formula':inspected['formula'],'n_atoms':2,'fingerprint':input_hash},
+ 'internal_electronic_prior':{'database_sha256':prior_bundle['sha256'],
+         'source_records':prior_bundle['source_records'],'source_sha256':prior_manifest['source']['sha256']},
+ 'automatic_structure_only_probes':automatic_probes,
  'band':{'shape':list(eigenvalues.shape),'n_kpoints':77,'path':'unchanged packaged WSe2 input-only example',
          'structure_fingerprint':band_input_hash,'input_geometry_unchanged':True,
          'requested_band_indices':bands['requested_band_indices'],'convention':bands['convention'],'n_spin':1,'sample_min_ev':float(eigenvalues.min()),
@@ -192,7 +247,7 @@ const probeFile = path.join(output, 'installed-science-probe.py');
 fs.writeFileSync(probeFile, probe);
 let stdout = '', stderr = '', timedOut = false;
 const code = await new Promise((resolve, reject) => {
-  const child = spawn(python, ['-B', '-X', 'utf8', '-u', probeFile, root, output], {
+  const child = spawn(python, ['-B', '-X', 'utf8', '-u', probeFile, root, output, probeSamples], {
     cwd: output, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
   const timer = setTimeout(() => { timedOut = true; child.kill(); }, 300000);

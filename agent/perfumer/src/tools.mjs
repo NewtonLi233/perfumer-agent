@@ -110,13 +110,13 @@ return [
   {
     name: "predict_band_structure",
     label: bandModelIdentity().label,
-    description: bandModelIdentity().label+": fixed-rank Hermitian v2 spectrum, 12 consecutive one-based global energy ranks per scalar or collinear spin channel. Supply explicit requested_band_indices and vb/fermi reference, or a complete fixed-rank input JSON as structure_spec. A formula/electron count does not choose the window. Old library inputs retain geometry/path/known conditions but require explicit fixed ranks; old per-k Fermi windows cannot be reused as ranks. Raw energies are never shifted or sorted after inference.",
+    description: bandModelIdentity().label+": predict and plot 12 consecutive fixed global energy ranks per scalar or collinear spin channel. For ordinary requests, omit requested_band_indices and convention: the worker selects them automatically from the actual structure and available constraints and records its assumptions. Do not ask the user for routine window/reference choices. Explicit advanced overrides or complete fixed-rank input JSON remain supported. Archived geometry/path/known conditions are preserved. Automatic selection and band-group separation do not independently establish occupations or a verified physical gap. Raw energies are never shifted or sorted after inference.",
     parameters: Type.Object({
       structure_spec: Type.String({ description: structureSpec.description }),
       convention: Type.Optional(Type.Union([Type.Literal("vb"), Type.Literal("fermi")], {
-        description: "Required for custom inputs; omit only when a complete input/library already explicitly records the reference. Never guess a reference from expected metallicity.",
+        description: "Advanced explicit reference override. Omit for automatic selection or reuse of a recorded reference. The worker chooses vb/fermi; the language model must not invent a choice or ask for this routine parameter.",
       })),
-      requested_band_indices: Type.Optional(Type.Array(Type.Array(Type.Integer({minimum:1}),{minItems:12,maxItems:12}),{minItems:1,maxItems:2,description:"Required unless the complete input records fixed ranks. Exactly 12 consecutive one-based global energy ranks per channel, defining the requested 6+6 window. Ask for missing ranks; never derive them from a formula or old Fermi window."})),
+      requested_band_indices: Type.Optional(Type.Array(Type.Array(Type.Integer({minimum:1}),{minItems:12,maxItems:12}),{minItems:1,maxItems:2,description:"Advanced explicit window override: exactly 12 consecutive one-based global ranks per channel. Omit for automatic worker selection; do not ask the user to fill these routine technical values. Recorded ranks in a complete input are preserved."})),
       n_spin: Type.Optional(Type.Integer({minimum:1,maximum:2,description:"1 scalar (custom default), 2 collinear up/down. Preserve explicit archived channels."})),
       physical_conditions: Type.Optional(Type.Object({}, {additionalProperties:true,description:"Explicit input-only physical conditions and parallel known_mask. Omit unavailable values; never substitute training-example DFT defaults."})),
       kpath_frac: Type.Optional(Type.Array(Type.Array(Type.Number(),{minItems:3,maxItems:3}),{minItems:1,maxItems:10000})),

@@ -13,8 +13,8 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 suite = unittest.TestSuite(module.Contract(name) for name in (
     'test_snapshot_is_checkpoint_pinned_and_model_input_has_no_targets',
-    'test_legacy_library_input_needs_explicit_window_and_preserves_known_conditions',
-    'test_missing_window_reference_and_invalid_ranks_fail_before_weights',
+    'test_legacy_library_input_resolves_window_and_preserves_known_conditions',
+    'test_invalid_ranks_fail_before_weights',
     'test_soc_and_stale_geometry_are_not_silently_changed'))
 result = unittest.TextTestRunner(verbosity=2).run(suite)
 raise SystemExit(not result.wasSuccessful())

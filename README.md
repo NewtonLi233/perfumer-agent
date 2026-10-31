@@ -1,6 +1,6 @@
-# Windows 1.5.0
+# Windows 1.5.1
 
-新版：接入 Perfumer-band model 2.0 的固定全局能带序号输入与独立特征架构；支持书生 Sage-A1.5；累计任务预算提高到 256 轮 / 800M 词元，右侧悬浮统计在打开 Results 时隐藏；修复首次 WSL 安装与设置页重复工作区说明。详见 [1.5.0 发布说明](docs/RELEASE-1.5.0.md)。
+新版：恢复“输入材料 → 预测并绘制能带”的默认流程，由程序自动选择 12 条能带及参考约定；高级显式参数仍可覆盖。自动选择的估计依据保留在结果详情中，不等于已验证的物理带隙。累计用量移至右上方，打开 Results 时隐藏。保留 Perfumer-band model 2.0、书生 Sage-A1.5 接入及 256 轮 / 800M 词元预算。详见 [1.5.1 发布说明](docs/RELEASE-1.5.1.md)。
 
 本次发布 Windows x64 版本，macOS 暂缓发布。
 
@@ -16,25 +16,27 @@ Google Search 使用单独配置的 Google API 密钥（默认搜索模型 `gemi
 
 A local materials-science workspace for crystal structures, relaxation, and band prediction. Describe a task in English or Chinese, upload a CIF/POSCAR/JSON structure, and inspect the geometry, predicted bands, optimization traces, and downloadable results in one workspace.
 
-Perfumer Desktop **1.5.0** packages this materials research application as a Windows app with a white interface, **Perfumer-relax model**, **Perfumer-band model**, and their scientific Python runtime included. This repository also contains the application source. Repository access and desktop distribution require the owner's authorization; existing third-party licenses and notices still apply.
+Perfumer Desktop **1.5.1** packages this materials research application as a Windows app with a white interface, **Perfumer-relax model**, **Perfumer-band model**, and their scientific Python runtime included. This repository also contains the application source. Repository access and desktop distribution require the owner's authorization; existing third-party licenses and notices still apply.
 
 ## What it does
 
 - **Structure workflows:** inspect crystal symmetry and bonded layers; prepare monolayers with vacuum; preserve uploaded geometry unless you explicitly request a transformation or relaxation.
 - **Real calculations:** Perfumer-relax model pre-relaxation (MACE/FIRE; 100 fixed steps by default), followed by actual Quantum ESPRESSO/PBE refinement, then Perfumer-band model with the pinned Perfumer-band model checkpoint. Failed or unconverged QE runs cannot be presented as successful relaxation.
-- **Input-only material library:** search formulas or MP IDs and explicitly load a candidate. Exact geometry matching can reuse the original full k path and known conditions, then run new model inference. Reference band answers are never loaded.
+- **Input-only material library:** search formulas or MP IDs and explicitly load a candidate. Exact geometry matching can reuse the original full k path and known conditions, then run new model inference. Reference energy arrays are never reused as predictions.
 - **Usable conversations:** staged attachments, short titles, archive/delete menus, persistent sidebar, per-turn response language, and one send/stop button. UI language is independent of response language.
 - **Inspect and export:** light crystal/displacement views, spin-channel selection, unchanged raw prediction values, collapsible downloads, and result ZIP archives.
-- **LLM connections:** OpenAI, Claude / Anthropic, and DeepSeek presets, plus custom OpenAI-compatible endpoints and existing local services. **Test connection** checks the entered endpoint and model before use. Chat LLM weights, including the 27B model, are not bundled.
+- **Automatic band setup:** ordinary requests need no band-index or `vb`/`fermi` questionnaire. The worker preserves recorded inputs, uses matching verified QE evidence when available, and otherwise records its chemistry/model estimates. Advanced overrides remain available.
+- **Internal electronic-state evidence:** a compact read-only metadata index retains 113,318 supported records from the newer 114,852-record fixed-index source to help choose the request automatically. It stores no reference spectra or crystal coordinates, has no separate settings/module, and falls back to estimated selection when a compatible unique decision is unavailable. Recorded fixed ranks retain their evidence type and do not become verified physical occupations.
+- **LLM connections:** OpenAI, Claude / Anthropic, DeepSeek and Shanghai AI Lab Sage-A1.5 presets, plus custom OpenAI-compatible endpoints and existing local services. **Test connection** checks the entered endpoint and model before use. Chat LLM weights, including the 27B model, are not bundled.
 - **Explicit web access:** web tools are registered only when the current user request asks for online access. Results include actual sources; authenticated structure downloads still require the appropriate credentials.
 
 ## Windows desktop installer
 
-Obtain `Perfumer-Setup-1.5.0-win-x64.exe` from the approved distributor. It installs for your Windows user, creates desktop and Start menu shortcuts, and opens as `Perfumer.exe`. Electron supplies the UI runtime; the included Python **3.12.10**, CPU PyTorch **2.5.1+cpu**, and scientific models are configured automatically. No separate Python installation or scientific model download/path selection is needed.
+Obtain `Perfumer-Setup-1.5.1-win-x64.exe` from the approved distributor when the release is available. It installs for your Windows user, creates desktop and Start menu shortcuts, and opens as `Perfumer.exe`. Electron supplies the UI runtime; the included Python **3.12.10**, CPU PyTorch **2.5.1+cpu**, and scientific models are configured automatically. No separate Python installation or scientific model download/path selection is needed.
 
 Perfumer opens the workspace directly. Open **File → Dependencies & models…** for **Verify included models**, **Check scientific runtime**, optional managed QE setup, or advanced Git Bash, material-library, and QE paths. The optional QE setup downloads its own WSL 2 environment, QE 7.5 binary packages, and verified SSSP pseudopotentials; Windows WSL prerequisites may require administrator permission and a restart. Configure your existing chat service in **Settings / LLM connection** and use **Test connection**. New context settings use 128K Auto with capacity detection and an editable manual budget.
 
-The installer shows extraction progress and initially uses Chinese on Chinese-language Windows systems, English elsewhere; a language selector allows an override. The installer is unsigned. The prepared runtime passed import, relocation, dependency, and structure-inspection checks. See the accompanying [VALIDATION.md](VALIDATION.md) for checks against this installer; clean Windows machine/VM validation is not included. See [Desktop installation](DESKTOP-INSTALL.md) for installation, retained personal data, and build instructions.
+The installer shows extraction progress and initially uses Chinese on Chinese-language Windows systems, English elsewhere; a language selector allows an override. The installer is unsigned. See [VALIDATION.md](VALIDATION.md) for source checks and each build's delivery-directory acceptance report for installer and complete-workflow evidence; source regression does not replace package acceptance. Clean Windows machine/VM validation is not included. See [Desktop installation](DESKTOP-INSTALL.md) for installation, retained personal data, and build instructions.
 
 ## Download and run the source
 
@@ -56,7 +58,7 @@ The installer shows extraction progress and initially uses Chinese on Chinese-la
 
 > Inspect the uploaded CIF and explain its structure without changing its geometry.
 
-> Predict the bands of built-in Al directly using the fermi convention. Skip relaxation.
+> Predict and plot the bands of built-in Al directly. Skip relaxation.
 
 > Relax built-in GeSi for 100 fixed AI steps, complete QE refinement, and predict its bands.
 
@@ -68,7 +70,7 @@ The installer shows extraction progress and initially uses Chinese on Chinese-la
 
 User conversations, uploads, credentials, logs, workspaces, and local deployment paths are excluded from Git and the installer. The desktop edition keeps its personal profile under `%APPDATA%\Perfumer` and retains it during updates and uninstall. Source installations use `data/` unless `PERFUMER_DATA_DIR` selects another location. Conversation export/import is documented in [Memory and migration](docs/MEMORY.md).
 
-Predicted energies remain the raw model output: selecting `vb` supplies the training reference convention and does **not** force the predicted VBM to zero. Plot interpolation does not alter samples, gaps, CSV, or JSON. QE uses fixed-cell, non-spin-polarized PBE without explicit SOC. ML bands are predictions, not QE/DFT band calculations. See [scientific scope](docs/MODELS.md) and [validation](docs/VALIDATION.md).
+Predicted energies remain the raw model output: an automatic or explicit `vb` choice supplies a reference convention and does **not** force the predicted VBM to zero. Automatic rank/reference selection is recorded as an estimate where evidence is incomplete; it does not independently verify occupations, a physical gap or metallicity. Plot interpolation does not alter samples, gaps, CSV, or JSON. QE uses fixed-cell, non-spin-polarized PBE without explicit SOC. ML bands are predictions, not QE/DFT band calculations. See [scientific scope](docs/MODELS.md) and [validation](docs/VALIDATION.md).
 
 ## Development
 

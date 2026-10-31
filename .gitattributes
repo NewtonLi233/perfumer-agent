@@ -8,3 +8,4 @@
 
 # Keep the v2 training snapshot byte-identical to checkpoint source fingerprints.
 /band_package/v2/** -text
+/band_package/electronic-prior/decisions.sqlite3 -text

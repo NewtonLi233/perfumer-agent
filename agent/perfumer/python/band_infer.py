@@ -23,6 +23,8 @@ from model_assets import verified_asset, torch_load_asset
 from band_input_v2 import build_request, ordered_structure
 from resource_budget import check_cancelled, budget_bytes, GIB, count_neighbors, geometry_plan
 from band_analysis import analyse_bands
+from band_autoselect import initial_request, update_window_metadata, pilot_step, boundary_separation, MAX_PILOT_PASSES, ZERO_TOLERANCE_EV
+from copy import deepcopy
 from structures import fingerprint
 
 CKPT = Path(os.environ.get('PERFUMER_BAND_CHECKPOINT', ROOT / 'models' / 'Perfumer-band-model.pt')).resolve()
@@ -102,7 +104,7 @@ def plan_band_v2(structure, n_kpoints):
 
 def prepare_band_input(structure, convention=None, n_kpoints=60, kpath_frac=None, n_spin=None,
                   device='cpu', smooth=False, library_input=None, requested_band_indices=None,
-                  physical_conditions=None, model_input=None):
+                  physical_conditions=None, model_input=None, selection_context=None):
     if model_input is not None and library_input is not None:
         raise ValueError('Choose one explicit model input source.')
     archived = model_input if model_input is not None else library_input
@@ -122,48 +124,145 @@ def prepare_band_input(structure, convention=None, n_kpoints=60, kpath_frac=None
         q = np.asarray(kpath_frac, dtype=float)
     if q.ndim != 2 or q.shape[1:] != (3,) or not len(q) or not np.isfinite(q).all():
         raise ValueError('kpath_frac must have finite shape [K,3].')
+    convention, requested_band_indices, n_spin, resolution = initial_request(structure, q,
+        convention=convention, requested_band_indices=requested_band_indices, n_spin=n_spin,
+        physical_conditions=physical_conditions, archived=archived, selection_context=selection_context)
+    if (archived is None and physical_conditions is None
+            and resolution['electron_count']['source'] in ('qe_final_xml', 'internal_electronic_prior')):
+        # Only these observed training features are automatically encoded. QE
+        # contains valid fields the frozen schema NEVER observed during fitting;
+        # its unknown-kind numeric branch would otherwise feed raw values into
+        # untrained dimensions (for example a 7619 eV charge-density cutoff).
+        physical_conditions = {'electron_count': resolution['electron_count']['value'],
+            'spin': {'representation': 'scalar' if n_spin == 1 else 'collinear',
+                     'spin_orbit': False, 'noncollinear': False},
+            'known_mask': {'electron_count': True, 'spin': {'representation': True,
+                         'spin_orbit': True, 'noncollinear': True}}}
+        resolution['model_condition_policy'] = 'source_electron_count_and_spin_only_v1'
     request = build_request(structure, q, breaks, labels, convention=convention,
         requested_band_indices=requested_band_indices, n_spin=n_spin, physical_conditions=physical_conditions, archived=archived)
     structure = ordered_structure(request)
     plan = plan_band_v2(structure, len(q))
-    return request, structure, q, plan
+    return request, structure, q, plan, resolution
 
 
 def validate_band_input(structure, **kwargs):
-    request, structure, q, plan = prepare_band_input(structure, **kwargs)
+    request, structure, q, plan, resolution = prepare_band_input(structure, **kwargs)
     if sha256_file(V2 / 'feature_schema.json') != SCHEMA_SHA256:
         raise ValueError('Frozen feature schema integrity check failed')
     schema = json.loads((V2 / 'feature_schema.json').read_text(encoding='utf-8'))
-    sample = encode_fixed_input(request, schema, cutoff=5.)
+    sample = encode_supported_input(request, schema)
     # Same validation consumed by the actual Hermitian forward pass.
     if bool((sample['k_frac'][:, ~sample['pbc']] != 0).any()):
         raise ValueError('Hermitian spectrum requires zero query coordinates on nonperiodic axes.')
     return {'validated': True, 'model': MODEL_VERSION, 'model_release_version': MODEL_RELEASE['version'],
         'structure_fingerprint': fingerprint(structure), 'band_request': request['band_request'],
         'input_conditions': request['physical_conditions'], 'kpoint_count': len(q), 'resource_usage_plan': plan,
+        'band_request_resolution': resolution,
         'model_loaded': False, 'inference_performed': False}
+
+
+def encode_supported_input(request, schema):
+    """Reject unsupported known fields outside the immutable training encoder."""
+    sample = encode_fixed_input(request, schema, cutoff=5.)
+    unsupported = []
+    for group, tensor_name in (('global', 'physics'), ('node', 'node_physics')):
+        tensor = sample[tensor_name]
+        for field in schema[group]['fields']:
+            if field['kind'] == 'unknown' or field['count'] == 0:
+                values = tensor[..., field['offset']:field['offset'] + field['width']]
+                # Even known numeric zero has a nonzero known-mask feature.
+                if bool(torch.count_nonzero(values)):
+                    unsupported.append(group + ':' + field['name'])
+    if unsupported:
+        raise ValueError('Unsupported physical conditions: the frozen model did not observe known values for '
+                         + ', '.join(unsupported) + ' during training. Keep these source facts in provenance; do not encode them as model conditions.')
+    if bool((sample['k_frac'][:, ~sample['pbc']] != 0).any()):
+        raise ValueError('Hermitian spectrum requires zero query coordinates on nonperiodic axes.')
+    return sample
 
 
 def predict_bands(structure, convention=None, n_kpoints=60, kpath_frac=None, n_spin=None,
                   device='cpu', smooth=False, library_input=None, requested_band_indices=None,
-                  physical_conditions=None, model_input=None):
+                  physical_conditions=None, model_input=None, selection_context=None):
     archived = model_input if model_input is not None else library_input
     if archived is None:
         archived = structure.get('band_model_input')
-    request, structure, q, plan = prepare_band_input(structure, convention=convention,
+    request, structure, q, plan, resolution = prepare_band_input(structure, convention=convention,
         n_kpoints=n_kpoints, kpath_frac=kpath_frac, n_spin=n_spin, device=device, smooth=smooth,
         library_input=library_input, requested_band_indices=requested_band_indices,
-        physical_conditions=physical_conditions, model_input=model_input)
+        physical_conditions=physical_conditions, model_input=model_input, selection_context=selection_context)
     check_cancelled()
+    # Same guard as input preflight, before loading a potentially large model.
+    if sha256_file(V2 / 'feature_schema.json') != SCHEMA_SHA256:
+        raise ValueError('Frozen feature schema integrity check failed')
+    encode_supported_input(request, json.loads((V2 / 'feature_schema.json').read_text(encoding='utf-8')))
     model, schema, state = load_model(device)
-    sample = encode_fixed_input(request, schema, cutoff=5.)
-    sample = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in sample.items()}
     model.k_chunk_size = plan['query_chunk']
     model.hermitian.k_chunk_size = plan['query_chunk']
-    check_cancelled()
-    with torch.inference_mode():
-        pred = model.forward_spectrum(sample).cpu().numpy()
-    check_cancelled()
+    def forward(current):
+        check_cancelled()
+        sample = encode_supported_input(current, schema)
+        sample = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in sample.items()}
+        with torch.inference_mode():
+            value = model.forward_spectrum(sample).cpu().numpy()
+        check_cancelled()
+        expected = (len(current['band_request']['requested_channels']), len(q), 12)
+        if value.shape != expected or not np.isfinite(value).all() or (np.diff(value, axis=-1) < -1e-6).any():
+            raise ValueError('Hermitian model returned invalid, non-finite or unordered spectra.')
+        resolution['inference_pass_count'] += 1
+        return value
+    if resolution['pilot']['required']:
+        if request['band_request']['energy_reference'] == 'shared_vbm_zero':
+            pred = forward(request)
+            gap = boundary_separation(pred, request['band_request']['requested_band_indices'], resolution)
+            resolution['pilot']['estimated_boundary_separation_ev'] = gap
+            if resolution['clipped_low_rank_window']:
+                resolution['resolution_status'] = 'estimated_uncertain'
+                resolution['pilot']['reference_reason'] = 'Clipped edge window differs from the trained six-plus-six boundary; retain the filling-based reference estimate.'
+                resolution['assumptions'].append('Fewer than six estimated occupied bands: lowest twelve ranks are shown, and their predicted separation does not override the reference prior.')
+            elif gap is None or gap <= ZERO_TOLERANCE_EV:
+                request['band_request']['energy_reference'] = 'fermi_zero'
+                resolution['reference_source'] = 'constraint_and_model_overlap_estimate'
+                resolution['pilot']['reference_reason'] = 'Estimated occupied-boundary separation is closed, overlapping, or unavailable.'
+            else:
+                resolution['resolution_status'] = 'estimated'
+                resolution['pilot']['reference_reason'] = 'Positive predicted separation at the electron-derived boundary; the vb prior is retained.'
+        if request['band_request']['energy_reference'] == 'fermi_zero':
+            seen, candidates = set(), []
+            for _ in range(MAX_PILOT_PASSES):
+                ranks = request['band_request']['requested_band_indices']
+                key = tuple(tuple(row) for row in ranks)
+                seen.add(key)
+                pred = forward(request)
+                anchors, next_ranks, bracketed = pilot_step(pred, ranks, resolution)
+                score = (int(not bracketed), sum(abs(n - row[5]) for n, row in zip(anchors, ranks)))
+                candidates.append((score, deepcopy(request), pred, anchors))
+                if (not resolution['pilot']['can_change_ranks'] or next_ranks == ranks
+                        or tuple(tuple(row) for row in next_ranks) in seen):
+                    break
+                request['band_request']['requested_band_indices'] = next_ranks
+            chosen_score, request, pred, anchors = min(candidates, key=lambda item: item[0])
+            resolution['pilot']['selected_reference_bracketed'] = not bool(chosen_score[0])
+            resolution['pilot']['selected_anchor_centered'] = chosen_score[1] == 0
+            nominal = resolution['electron_count']['value']
+            agrees = nominal is not None and all(abs(n - nominal / 2) < 1e-6 for n in anchors)
+            resolution['pilot']['anchor_agrees_with_electron_boundary'] = agrees
+            resolution['pilot']['selected_model_anchor_per_channel'] = anchors
+            resolution['resolution_status'] = 'estimated' if not chosen_score[0] and agrees else 'estimated_uncertain'
+            if resolution['resolution_status'] == 'estimated_uncertain':
+                resolution['assumptions'].append('Pilot anchor was unbracketed or disagreed with the electron-derived boundary; selection remains uncertain.')
+            if resolution['pilot']['can_change_ranks']:
+                nominal_counts = resolution['electron_boundary_per_channel']
+                resolution['boundary_per_channel'] = [n if n < 6 else row[5] for n, row in
+                    zip(nominal_counts, request['band_request']['requested_band_indices'])]
+                resolution['rank_source'] = 'constrained_model_fermi_anchor_estimate'
+        resolution['estimated'] = True
+        resolution['assumptions'].append('Reference and first-point ranks were estimated with a reference-conditioned model; this is not an independent metallicity or occupation measurement.')
+    else:
+        pred = forward(request)
+    resolution['provisional'] = False
+    update_window_metadata(resolution, request['band_request']['requested_band_indices'])
     br, kg = request['band_request'], request['k_geometry']
     n_spin = len(br['requested_channels'])
     convention = 'vb' if br['energy_reference'] == 'shared_vbm_zero' else 'fermi'
@@ -184,6 +283,7 @@ def predict_bands(structure, convention=None, n_kpoints=60, kpath_frac=None, n_s
         'band_axis_semantics': 'fixed_global_energy_rank', 'intended_band_axis_semantics': 'fixed_global_energy_rank',
         'requested_band_indices': br['requested_band_indices'], 'spectral_contract': br['spectral_contract'],
         'energy_reference': br['energy_reference'], 'channel_ids': br['requested_channels'],
+        'band_request_resolution': resolution,
         'band_ids': ['rank_' + str(i) for i in br['requested_band_indices'][0]],
         'resource_usage_plan': plan, 'convention': convention, 'n_spin': n_spin,
         'kpoints_frac': q.tolist(), 'kpath_x': axis, 'kpath_x_unit': '1/Angstrom',

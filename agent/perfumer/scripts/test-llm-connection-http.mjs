@@ -36,7 +36,8 @@ try{
   fs.writeFileSync(configFile,JSON.stringify({builtin:true,base_url:endpoint+'/v1',model:'previous',api_key:'secret-http-test',context_length:49152}));
   const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.toUpperCase().startsWith('PERFUMER_')));
   child=fork(path.join(root,'src','server.mjs'),[],{cwd:root,windowsHide:true,stdio:['ignore','ignore','pipe','ipc'],
-    env:{...env,PERFUMER_DESKTOP:'1',PERFUMER_DESKTOP_TOKEN:'http-unit-token',PERFUMER_DATA_DIR:data,PERFUMER_HOST:'127.0.0.1',PERFUMER_PORT:'0'}});
+    env:{...env,PERFUMER_DESKTOP:'1',PERFUMER_DESKTOP_TOKEN:'http-unit-token',PERFUMER_DATA_DIR:data,PERFUMER_HOST:'127.0.0.1',PERFUMER_PORT:'0',
+      PERFUMER_PYTHON:path.join(data,'intentionally-unavailable-python.exe')}});
   let errors='';child.stderr.on('data',chunk=>{errors=(errors+chunk).slice(-2000);});
   const ready=await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('Isolated test server did not become ready.')),15000);
@@ -86,16 +87,25 @@ try{
   console.log('PASS metadata preview does not save, Auto applies detected capacities on save/model switch, legacy/manual budgets survive and presentation changes stay offline');
   const priorCalls=calls;
   const ranks=[Array.from({length:12},(_,i)=>i+1)];
-  for(const fields of [{},{convention:'vb'},{requested_band_indices:ranks},
+  for(const fields of [{convention:'invalid'},
     {convention:'vb',requested_band_indices:[[1,2,3]]},
     {convention:'vb',requested_band_indices:[ranks[0],ranks[0]],n_spin:2},
     {convention:'vb',requested_band_indices:[[1,2,3,4,5,6,7,8,9,10,11,13]]}]){
     const rejected=await request('/api/demo',{session:'invalid-v2-demo',example:'Si',...fields});
-    assert.equal(rejected.status,400);assert.equal(rejected.data.code,'BAND_V2_INPUT_REQUIRED');
+    assert.equal(rejected.status,400);assert.equal(rejected.data.code,'BAND_V2_INPUT_INVALID');
   }
   assert.equal(calls,priorCalls);
   assert.equal(fs.existsSync(path.join(data,'workspaces','invalid-v2-demo')),false);
-  console.log('PASS incomplete v2 demo inputs are rejected before relaxation, model requests or workspace creation');
+  console.log('PASS malformed explicit v2 demo settings are rejected before relaxation, model requests or workspace creation');
+  for(const [i,fields] of [{},{convention:'vb'},{requested_band_indices:ranks}].entries()){
+    const response=await fetch(base+'/api/demo',{method:'POST',headers:{'x-perfumer-desktop-token':'http-unit-token','content-type':'application/json'},
+      body:JSON.stringify({session:'auto-v2-demo-'+i,example:'Si',...fields})});
+    assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/application\/x-ndjson/);
+    const events=await response.text();assert.ok(events.includes('"type":"error"'));
+    assert.ok(!events.includes('BAND_V2_INPUT_REQUIRED'));
+  }
+  assert.equal(calls,priorCalls);
+  console.log('PASS omitted or partial advanced band selectors reach scientific preflight; isolated unavailable Python prevents any QE job');
   r=await request('/api/config',{provider:'intern',base_url:endpoint+'/v1',model:'Sage-A1.5',api_key:'secret-http-test',max_tokens_field:'max_tokens',context_mode:'auto'});
   assert.equal(r.status,200);r=await request('/api/config');assert.equal(r.data.provider,'intern');assert.equal(r.data.api_key,'');
   r=await request('/api/connection/test',{provider:'intern',base_url:endpoint+'/v1',model:'Sage-A1.5',api_key:''});

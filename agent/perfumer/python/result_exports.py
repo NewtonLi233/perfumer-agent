@@ -101,12 +101,17 @@ def export_result(tool, result, workspace, export_id):
         from band_analysis import analyse_bands
         source = result.get('raw_eigenvalues_ev') or result.get('eigenvalues_ev')
         if source and not (result.get('smoothed') and not result.get('raw_eigenvalues_ev')):
-            fixed_ranks = result.get('requested_band_indices') if result.get('band_axis_semantics') == 'fixed_global_energy_rank' else None
+            fixed = (result.get('band_axis_semantics') == 'fixed_global_energy_rank'
+                or result.get('spectral_contract', {}).get('selection_rule') == 'fixed_global_energy_rank'
+                or result.get('model_provenance', {}).get('output_semantics') == 'fixed_global_energy_rank')
+            fixed_ranks = result.get('requested_band_indices') if fixed else None
             result['analysis'] = analyse_bands(source, result.get('convention', 'vb'), fixed_ranks=fixed_ranks)
-            result['band_axis_semantics'] = 'predicted_nominal_energy_rank_columns'
-            result['intended_band_axis_semantics'] = 'energy_rank_at_each_k'
+            result['band_axis_semantics'] = 'fixed_global_energy_rank' if fixed_ranks is not None else 'predicted_nominal_energy_rank_columns'
+            result['intended_band_axis_semantics'] = 'fixed_global_energy_rank' if fixed_ranks is not None else 'energy_rank_at_each_k'
             result['analysis_source'] = 'unmodified stored model predictions at sampled k points; current consistency checks'
-            result['note'] = ('Analysis uses available raw samples and nominal model rank columns, which can violate energy order. '
+            result['note'] = (('Analysis uses unmodified raw samples at the recorded fixed global energy ranks. '
+                if fixed_ranks is not None else
+                'Analysis uses available raw samples and nominal model rank columns, which can violate energy order. ') +
                 'Stored arrays have not been sorted, shifted or clipped. Model reference zero is not an independently calculated Fermi level; '
                 'nominal band-group separation does not establish occupations or metallicity.')
             if 'spin_channels' in result['analysis']:
