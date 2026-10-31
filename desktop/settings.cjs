@@ -4,20 +4,18 @@ const {spawn} = require('node:child_process');
 const fields = {
   python: ['Python executable', 'file'], shell: ['Git Bash (bash.exe or sh.exe)', 'file'],
   band_checkpoint: ['Perfumer-band model checkpoint (.pt)', 'file'], mace_model: ['Band feature model (.model)', 'file'],
-  mace_norm: ['Band feature normalization (.npz)', 'file'], relax_model: ['Perfumer relax model v1.0 (.model)', 'file'],
+  mace_norm: ['Band feature normalization (.npz)', 'file'], relax_model: ['Perfumer-relax model (.model)', 'file'],
   material_library: ['Input-only material library folder', 'directory'], qe_config: ['QE configuration (.json)', 'file'],
 };
 const optionalFields = Object.fromEntries(['shell','material_library','qe_config'].map(key=>[key,fields[key]]));
 const scienceFiles = [
-  {key:'band_checkpoint',name:'Perfumer-band model v1.0',path:'models/Perfumer-band-model.pt',size:472277751,sha256:'46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101'},
-  {key:'relax_model',name:'Perfumer relax model v1.0',path:'models/Perfumer-relax-model.model',size:44431951,sha256:'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95'},
-  {key:'mace_norm',name:'Band feature normalization',path:'models/band-normalization.npz',size:2360,sha256:'fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc'},
+  {key:'band_checkpoint',name:'Perfumer-band model',path:'models/Perfumer-band-model.pt',size:291886487,sha256:'8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f'},
+  {key:'relax_model',name:'Perfumer-relax model',path:'models/Perfumer-relax-model.model',size:44431951,sha256:'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95'},
 ];
 function bundled(root) {
   if(!fs.existsSync(path.join(root,'SCIENCE-BUNDLE.json')))return null;
   const selected={python:path.join(root,'runtime','python','python.exe')};
   for(const file of scienceFiles)selected[file.key]=path.join(root,file.path);
-  selected.mace_model=selected.relax_model;
   return selected;
 }
 function read(file) { return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}; }
@@ -51,9 +49,8 @@ function environment(root, data, settings, managedData=data) {
   }));
   Object.assign(env, {ELECTRON_RUN_AS_NODE:'1', PERFUMER_DESKTOP:'1', PERFUMER_HOST:'127.0.0.1', PERFUMER_PORT:'0',
     PERFUMER_DATA_DIR:data, PYTHONDONTWRITEBYTECODE:'1', PERFUMER_QE_CONFIG:settings.qe_config || path.join(managedData,'qe-config.json')});
-  const keys = {python:'PYTHON', shell:'SHELL', band_checkpoint:'BAND_CHECKPOINT', mace_model:'MACE_MODEL', mace_norm:'MACE_NORM', relax_model:'RELAX_MODEL', material_library:'MATERIAL_LIBRARY_DIR'};
+  const keys = {python:'PYTHON', shell:'SHELL', band_checkpoint:'BAND_CHECKPOINT', relax_model:'RELAX_MODEL', material_library:'MATERIAL_LIBRARY_DIR'};
   for (const [key, suffix] of Object.entries(keys)) if (settings[key]) env['PERFUMER_'+suffix] = settings[key];
-  if(settings.mace_model)env.PERFUMER_BAND_FEATURE_MODEL=settings.mace_model;
   if(release.contract)env.PERFUMER_BAND_RELEASE=JSON.stringify(release.contract);
   if(relaxRelease.contract)env.PERFUMER_RELAX_RELEASE=JSON.stringify(relaxRelease.contract);
   // No automatic discovery or launch of Ollama; the LLM endpoint belongs to the user.

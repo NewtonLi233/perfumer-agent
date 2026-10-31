@@ -116,9 +116,10 @@ test('only explicitly selected dependencies are forwarded with spaces preserved'
   const root = temporary(t), data = path.join(root, 'data');
   const selected = Object.fromEntries(Object.keys(settings.fields).map(key => [key, path.join(root, key + ' with spaces')]));
   const before = structuredClone(selected), env = settings.environment(root, data, selected);
-  const mapping = {python: 'PYTHON', shell: 'SHELL', band_checkpoint: 'BAND_CHECKPOINT', mace_model: 'MACE_MODEL',
-    mace_norm: 'MACE_NORM', relax_model: 'RELAX_MODEL', material_library: 'MATERIAL_LIBRARY_DIR', qe_config: 'QE_CONFIG'};
+  const mapping = {python: 'PYTHON', shell: 'SHELL', band_checkpoint: 'BAND_CHECKPOINT',
+    relax_model: 'RELAX_MODEL', material_library: 'MATERIAL_LIBRARY_DIR', qe_config: 'QE_CONFIG'};
   for (const [key, suffix] of Object.entries(mapping)) assert.equal(env['PERFUMER_' + suffix], selected[key]);
+  for(const suffix of ['MACE_MODEL','MACE_NORM','BAND_FEATURE_MODEL'])assert.equal(env['PERFUMER_'+suffix],undefined);
   assert.deepEqual(selected, before);
 });
 
@@ -140,9 +141,10 @@ test('installed science bundle overrides stale user paths and inherited model se
   const env=settings.environment(root,data,{python:'stale python',band_checkpoint:'old checkpoint',mace_model:'old features',relax_model:'old relaxation',mace_norm:'old normalization',shell:'chosen shell'});
   assert.equal(env.PERFUMER_PYTHON,path.join(root,'runtime','python','python.exe'));
   assert.equal(env.PERFUMER_BAND_CHECKPOINT,path.join(root,'models','Perfumer-band-model.pt'));
-  assert.equal(env.PERFUMER_MACE_MODEL,env.PERFUMER_RELAX_MODEL);
+  assert.equal(env.PERFUMER_MACE_MODEL,undefined);
+  assert.equal(env.PERFUMER_BAND_FEATURE_MODEL,undefined);
   assert.equal(env.PERFUMER_RELAX_MODEL,path.join(root,'models','Perfumer-relax-model.model'));
-  assert.equal(env.PERFUMER_MACE_NORM,path.join(root,'models','band-normalization.npz'));
+  assert.equal(env.PERFUMER_MACE_NORM,undefined);
   assert.equal(env.PERFUMER_SHELL,'chosen shell');
   assert.deepEqual(Object.keys(settings.optionalFields),['shell','material_library','qe_config']);
 });

@@ -1,35 +1,28 @@
 # Models, scientific assets, and limits
 
-Scientific assets are external files. Keep them out of Git and verify them against `MODEL_MANIFEST.json`. The application never substitutes an older checkpoint if a path, hash, or architecture is wrong.
+The desktop installer includes the two verified scientific assets below. Git contains source and small examples; weights and runtimes remain external. Public names are **Perfumer-band model** and **Perfumer-relax model**; versions are recorded separately in provenance.
 
-| Asset | Default location | SHA256 |
-| --- | --- | --- |
-| Perfumer-band model v1.0 band checkpoint | `models/Perfumer-band-model.pt` | `46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101` |
-| MACE feature model | `band_package/models/mace_model.model` | `b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95` |
-| MACE normalization | `band_package/models/mace_norm.npz` | `fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc` |
-| Relaxation MACE model | `relax_package/models/relax_model.model` | `b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95` |
+| Asset | Source default path | Bytes | SHA256 |
+| --- | --- | ---: | --- |
+| Perfumer-band model (2.0.0) | `models/Perfumer-band-model.pt` | 291886487 | `8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f` |
+| Perfumer-relax model (1.0.0) | `models/Perfumer-relax-model.model` | 44431951 | `b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95` |
 
-## Obtain and configure the assets
+Obtain these assets through the repository owner's approved distribution or reuse copies that match these hashes. The desktop and source share these canonical weight paths. Other source paths can be configured in an ignored `material-assets.json` copied from the example. Old band weights must never be substituted.
 
-1. Obtain the pinned Perfumer-band model v1.0 checkpoint from the repository owner's approved scientific-asset distribution. Its size is 472,277,751 bytes. There is no newly published checkpoint download in this source update.
-2. Authorized users can obtain the matching MACE files from the existing `perfumer-agent-v1.1.0.zip` asset on the [historical v1.1.0 release](https://github.com/NewtonLi233/perfumer-agent/releases/tag/v1.1.0), or reuse verified copies already installed locally. Extract only the three MACE asset paths listed above into the new source checkout. The historical application's band checkpoint has a different hash and must not be reused for this version.
-3. Verify downloaded files, for example `Get-FileHash models/Perfumer-band-model.pt -Algorithm SHA256` in PowerShell.
-4. For other locations, copy `material-assets.example.json` to the ignored `material-assets.json` and edit paths. Relative paths resolve beside that configuration file. Environment overrides are documented in [INSTALL.md](INSTALL.md).
+## Band 2.0 input and inference
 
-LLM weights, Ollama, Python/Node runtimes, QE binaries, and SSSP pseudopotentials are separately installed dependencies. The optional input-only material SQLite database and original JSONL are private local assets, not repository downloads.
+The checkpoint uses a periodic Hermitian joint head with width 448, eight layers, a 5 Å cutoff, 92 global features and 115 node features. The included model implementation, feature schema and fixed-band contract match the source SHA256 fingerprints embedded in the checkpoint. It does not use MACE descriptors, material-ID lookup weights or the former MACE normalization NPZ.
 
-## Band protocol
+Each spin channel requests 12 consecutive, positive, one-based **global energy ranks**, fixed across the full k path. A scalar channel or a collinear up/down pair is supported. These are energy ranks, not tracked eigenstate identities or a moving Fermi window. Supply `requested_band_indices`, the energy reference and any known physical conditions, or use a validated full v2 JSON input. The application must not derive electron counts, occupations or these ranks from the chemical formula. Missing or conflicting information is reported before inference.
 
-The loader uses the checkpoint's `model` branch, strictly matches `split_point`, width 1024, eight layers, cutoff 6 Å, MACE dimension 256, and symmetry features, and takes normalization from that checkpoint. Material-ID lookup weights are forbidden. Provenance records the checkpoint hash, source fingerprints, device, calculation conditions, and geometry fingerprint.
+The two reference conventions are shared VBM zero and Fermi zero. Raw predicted energies are retained in scientific JSON/CSV; display interpolation does not change those samples. A gap between requested ranks does not independently establish a physical band gap, a metallic classification or a known occupancy. Geometry, requested ranks, reference, conditions, checkpoint identity and architecture provenance are retained with results.
 
-Raw predicted energies are preserved in analysis and CSV/JSON. `vb` is a training reference convention; it does not guarantee that the predicted VBM is exactly zero and does not cause post-processing to shift it. `fermi` is the alternative convention. Twelve slots represent energy rank at each k point, not persistent eigenstate identities. Smoothing connects original samples separately within path segments and does not change scientific values.
+Uploaded geometry takes priority. Library search by formula or material ID is not proof of identical geometry. Older library inputs lacking the new fixed-rank contract require explicit compatible inputs; reference output labels must never be used to infer missing input values. The bundled v2 examples illustrate the input contract without a private material corpus.
 
-Ordinary structure prediction uses a scalar spin channel and unknown values for unspecified conditions. An exact library match may reuse its full original MP/VASP input, known-mask conditions, k path, and supported scalar or collinear channels. It never reads reference outputs. Formula/MP-ID search is not proof of identical geometry. Uploaded geometry takes priority, and QE-verified final geometry cannot be replaced by a different library structure.
+## Relaxation and limits
 
-## Relaxation protocol
+Perfumer-relax model uses MACE/FIRE on CPU float64. The fixed-step default performs 100 optimizer steps. The band model uses CPU float32. Their energy references and version histories remain independent.
 
-MACE/FIRE uses CPU float64; band inference defaults to CPU float32. Pre-relaxation supports fixed steps or a step budget. The default fixed run performs 100 actual optimizer steps, including when the initial structure already meets the force threshold. AI and QE energy changes are reported separately.
+QE remains a separately installed dependency. The existing workflow performs fixed-cell, non-spin-polarized PBE relaxation without explicit SOC. It verifies process status, convergence, finite final force and geometry before accepting a relaxed result. It does not perform QE band calculations or search magnetic ground states. Direct band prediction labels unrelaxed geometry.
 
-QE performs fixed-cell, non-spin-polarized PBE atomic-position relaxation with scalar-relativistic pseudopotentials. Actual subprocess status, ionic convergence, finite final force, the requested force threshold, cancellation/timeout status, and matching input/output geometry are checked before accepting a relaxed result. Direct predictions explicitly identify unrelaxed input geometry.
-
-This version does not implement magnetic-ground-state search, explicit SOC, variable-cell optimization, or QE band calculations. Predictions do not establish physical accuracy for unseen geometries. Previously observed training-corpus examples are not a held-out generalization benchmark. GPU production inference, full monolayer end-to-end scientific validation, and simultaneous independent QE jobs were not newly validated in this publication.
+Successful model loading or a finite inference result does not establish predictive accuracy on unseen materials. This release is not a held-out scientific accuracy benchmark. Keep original structures and provenance when comparing or sharing results.

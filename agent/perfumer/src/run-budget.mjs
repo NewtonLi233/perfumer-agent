@@ -5,8 +5,8 @@
 import {randomUUID} from 'node:crypto';
 import {conservativeTextTokens} from './token-counting.mjs';
 
-export const DEFAULT_RUN_REQUEST_LIMIT = 64;
-export const DEFAULT_RUN_TOKEN_LIMIT = 2_000_000;
+export const DEFAULT_RUN_REQUEST_LIMIT = 256;
+export const DEFAULT_RUN_TOKEN_LIMIT = 800_000_000;
 const resumable = new Set(['failed', 'cancelled', 'interrupted', 'budget_stopped']);
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 const fail = (message, code, status = 409) => Object.assign(new Error(message), {code, status});

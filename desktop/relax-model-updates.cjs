@@ -8,7 +8,7 @@ const {spawn}=require('node:child_process');
 const {Transform}=require('node:stream');
 const {pipeline}=require('node:stream/promises');
 const COMPATIBILITY='perfumer-relax-potential-v1';
-const BUILTIN={version:'bundled',releaseVersion:'1.0.0',label:'Perfumer relax model v1.0'};
+const BUILTIN={version:'bundled',releaseVersion:'1.0.0',label:'Perfumer-relax model'};
 const FILES={relax_model:'Perfumer-relax-model.model'};
 const jobs=new Set();
 function error(code,message=code){return Object.assign(new Error(message),{code});}
@@ -16,7 +16,7 @@ function read(file,fallback=null){try{if(fs.statSync(file).size>65536)throw erro
 function atomic(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+'.'+crypto.randomUUID()+'.tmp';fs.writeFileSync(temp,JSON.stringify(value,null,2)+'\n',{flag:'wx'});fs.renameSync(temp,file);}
 function version(value){if(typeof value!=='string'||! /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/.test(value))throw error('INVALID_MANIFEST','Invalid release version');return value;}
 function compare(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]-y[i];return 0;}
-function label(v){return 'Perfumer relax model v'+(v.endsWith('.0')?v.slice(0,-2):v);}
+function label(){return 'Perfumer-relax model';}
 function publicURL(value){let url;try{url=new URL(value);}catch{throw error('INVALID_SOURCE','Invalid update URL');}
   if(url.protocol!=='https:'||url.username||url.password||url.hash||url.hostname==='localhost'||url.hostname.endsWith('.localhost')||/^\[|^[0-9.]+$/.test(url.hostname))throw error('INVALID_SOURCE','Updates require a public HTTPS URL without credentials');return url.href;}
 function source(root,override){const value=override===undefined?read(path.join(root,'RELAX-MODEL-UPDATE-SOURCE.json')):override;if(!value)return null;

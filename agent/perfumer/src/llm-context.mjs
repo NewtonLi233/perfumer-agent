@@ -16,10 +16,11 @@ const documented=[
   ['anthropic','https://api.anthropic.com',['claude-fable-5-1','claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5'],1000000,128000,'https://platform.claude.com/docs/en/models/overview'],
   ['deepseek','https://api.deepseek.com',['deepseek-flash','deepseek-v4-pro'],1000000,384000,'https://api-docs.deepseek.com/quick_start/pricing/'],
   ['deepseek','https://api.deepseek.com/v1',['deepseek-flash','deepseek-v4-pro'],1000000,384000,'https://api-docs.deepseek.com/quick_start/pricing/'],
+  ['intern','https://discovery-api.intern-ai.org.cn/v1',['Sage-A1.5'],262144,null,'https://cdn-static.openxlab.org.cn/magic-maker/action-static/tokenplan-doc/quick-start/04-model-limits-and-pricing.md','2026-10-31'],
 ];
 export function documentedContext(cfg){
   const match=documented.find(([provider,base,models])=>provider===cfg.provider&&base===String(cfg.base_url).replace(/\/+$/,'')&&models.includes(cfg.model));
-  return match?{model_context_limit:match[3],model_output_limit:match[4],source:'provider_docs',source_url:match[5],checked_at:'2026-10-16',identity:contextIdentity(cfg)}:null;
+  return match?{model_context_limit:match[3],model_output_limit:match[4],source:'provider_docs',source_url:match[5],checked_at:match[6]||'2026-10-16',identity:contextIdentity(cfg)}:null;
 }
 
 export function contextSettings(cfg){

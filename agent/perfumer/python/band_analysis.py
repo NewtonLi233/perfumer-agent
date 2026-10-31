@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 
-def analyse_bands(pred, convention):
+def analyse_bands(pred, convention, fixed_ranks=None):
     p = np.asarray(pred, dtype=np.float64)
     if convention not in {'vb', 'fermi'} or p.ndim != 3 or p.shape[0] not in {1, 2} or p.shape[1] < 1 or p.shape[2] != 12 or not np.isfinite(p).all():
         raise ValueError('Analysis requires finite (1 or 2, K, 12) predictions and a known convention.')
@@ -56,6 +56,16 @@ def analyse_bands(pred, convention):
             bands_crossing_model_zero=sorted({item['rank'] for item in crossing}),
             n_channels_crossing_model_zero=len(crossing),
             interpretation='Counts of predicted spin/column channels spanning the model reference zero along the sampled path.')
+    if fixed_ranks is not None:
+        out['rank_order'].update(intended='fixed_global_energy_rank', architecturally_enforced=True,
+                                 role='Hermitian eigenvalue order')
+        out.update(requested_band_indices=fixed_ranks, band_gap_ev=None, band_overlap_ev=None,
+                   eligible_for_gap_target=False, occupation_evidence='caller_requested_window_only',
+                   energy_reference='shared_vbm_zero' if convention == 'vb' else 'fermi_zero')
+        if convention == 'vb':
+            out.update(classification='requested_group_separation',
+                interpretation='Separation of the requested lower-six and upper-six global-rank groups; occupations are not independently established.')
     if len(p) > 1:
-        out['spin_channels'] = [analyse_bands(channel[None, ...], convention) for channel in p]
+        out['spin_channels'] = [analyse_bands(channel[None, ...], convention,
+            [fixed_ranks[i]] if fixed_ranks is not None else None) for i, channel in enumerate(p)]
     return out

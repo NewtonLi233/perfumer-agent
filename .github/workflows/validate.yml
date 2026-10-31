@@ -20,6 +20,8 @@ jobs:
           python-version: '3.12'
       - name: Install dependencies for mocked scientific workers
         run: python -m pip install numpy scipy ase spglib
+      - name: Install CPU Torch for fixed-rank schema and synthetic band regressions
+        run: python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
       - name: Install locked application dependencies
         working-directory: agent/perfumer
         run: npm ci --ignore-scripts --no-audit --no-fund

@@ -38,14 +38,15 @@ const parameters={
   inspect_structure:['structure_spec','require_monolayer','vacuum_A'],
   prepare_structure:['structure_spec','vacuum_A','layer_index','normal_axis','require_monolayer'],
   relax_structure:['structure_spec','fmax','ai_steps','ai_step_mode','continue_relax','monolayer','vacuum_A','require_monolayer'],
-  predict_band_structure:['structure_spec','convention','n_kpoints','use_relaxed','library_mode','library_record_id','monolayer','vacuum_A','require_monolayer','kpath_frac'],
-  generate_material_candidates:['structure_spec','substitutions','isotropic_strains','max_candidates','target_band_gap_ev','target_metallic','convention','n_kpoints','screen_bands'],
+  predict_band_structure:['structure_spec','convention','n_kpoints','use_relaxed','library_mode','library_record_id','monolayer','vacuum_A','require_monolayer','kpath_frac','requested_band_indices','n_spin','physical_conditions'],
+  validate_band_input:['structure_spec','convention','n_kpoints','kpath_frac','requested_band_indices','n_spin','physical_conditions'],
+  generate_material_candidates:['structure_spec','substitutions','isotropic_strains','max_candidates','target_band_gap_ev','target_metallic','convention','n_kpoints','screen_bands','requested_band_indices','n_spin','physical_conditions'],
 };
 
 /** Only trusted scientific code runs out of process. Model file access is checked in process. */
 export async function runTool(session,tool,params={},onProgress,signal) {
-  const heavy=['relax_structure','predict_band_structure','generate_material_candidates'].includes(tool);
-  const lease=await scientificBudget.acquire({signal,onProgress,minBytes:(heavy?3*1024:128)*1024**2});
+  const minMB=tool==='relax_structure'?3072:['predict_band_structure','generate_material_candidates','validate_band_input'].includes(tool)?2048:128;
+  const lease=await scientificBudget.acquire({signal,onProgress,minBytes:minMB*1024**2});
   try {return await runAdmittedTool(session,tool,params,onProgress,signal,lease.bytes);}
   finally {lease.release();}
 }

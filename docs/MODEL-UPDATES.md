@@ -1,6 +1,6 @@
 # Scientific model updates
 
-The bundled default is **Perfumer-band model v1.0**. Its checkpoint SHA256 remains `46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101`. Model release versions are independent of desktop application versions. Internal checkpoint keys and network identifiers are not renamed.
+The bundled default is **Perfumer-band model**, release **2.0.0**. Its checkpoint is 291886487 bytes with SHA256 `8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f`. Model release versions are independent of desktop application versions and appear separately from the model name. Internal checkpoint keys and network identifiers are not renamed.
 
 No public update service is configured in this release. The application therefore disables checking for updates and continues using its bundled model. The developer integration test uses a locally signed fixture; it is not a published scientific model release.
 
@@ -29,39 +29,41 @@ Example decoded payload; replace all placeholders with actual released assets:
 {
   "schema": 1,
   "model": "perfumer-band",
-  "version": "1.1.0",
-  "compatibility": "perfumer-band-split-point-v1",
+  "version": "2.1.0",
+  "compatibility": "perfumer-band-hermitian-fixed-rank-v2",
   "assets": [
-    {"key":"band_checkpoint","size":472277751,"sha256":"<actual new checkpoint SHA256>","url":"https://publisher.example/releases/1.1.0/band.pt"},
-    {"key":"mace_model","size":44431951,"sha256":"b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95","url":"https://publisher.example/releases/1.1.0/features.model"},
-    {"key":"mace_norm","size":2360,"sha256":"fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc","url":"https://publisher.example/releases/1.1.0/normalization.npz"}
+    {"key":"band_checkpoint","size":291886487,"sha256":"<actual new checkpoint SHA256>","url":"https://publisher.example/releases/2.1.0/band.pt"}
   ]
 }
 ```
 
-Signing with Node.js uses `crypto.sign(null, payloadBytes, publisherPrivateKey)`; publish `{payload: payloadBytes.toString('base64'), signature: signatureBytes.toString('base64')}`. Never reuse a release version for different bytes. Numeric three-part versions such as `1.1.0` are supported; prerelease tags are not. The application displays this example as **Perfumer-band model v1.1**.
+Signing with Node.js uses `crypto.sign(null, payloadBytes, publisherPrivateKey)`; publish `{payload: payloadBytes.toString('base64'), signature: signatureBytes.toString('base64')}`. Never reuse a release version for different bytes. Numeric three-part versions newer than the bundled `2.0.0`, such as `2.1.0`, are supported; prerelease tags are not. The application displays the name **Perfumer-band model** and the release version **2.1.0** separately.
 
 ## Compatibility and installation
 
-There are exactly three asset roles with fixed local filenames. Manifests cannot supply destination paths, scripts, commands, extra assets, or install hooks. No release archive is extracted. Each asset has a positive exact byte count, a lowercase SHA256, and an HTTPS URL; a single asset cannot exceed 1 GiB.
+There is exactly one asset role, `band_checkpoint`, installed as `Perfumer-band-model.pt`. Manifests cannot supply destination paths, scripts, commands, extra assets, or install hooks. No release archive is extracted. Each asset has a positive exact byte count, a lowercase SHA256, and an HTTPS URL; a single asset cannot exceed 1 GiB.
 
-This application supports the existing `split_point` architecture: width 1024, eight layers, cutoff 6 Å, 256 MACE features, symmetry enabled, no material-ID lookup weights, and the `model` weight branch. Loading uses PyTorch `weights_only=True`, strict state-dictionary matching, finite model weights, and finite energy normalization with positive sigma. It does not execute model-supplied Python modules. The feature MACE model and normalization must match the exact hashes and sizes shown above. Changes to those assets or the feature protocol require a compatible application release; merely changing the compatibility string cannot bypass validation.
+The v2 checkpoint uses `PeriodicNQSBandModel` with a periodic `hermitian_joint` head, width 448, eight message layers, cutoff 5 Å, 92 global features and 115 node features. The weight branch is `model_state`; the task is `fixed_global_rank_6plus6_v1`. Band inference no longer depends on a MACE descriptor model or a separate MACE normalization NPZ.
+
+The application pins the feature schema SHA256 `dac13aa751427175bf065b493eb8764b47243067e5734ee3d07db2a4a30f3d6a` and the training source fingerprints in `band_package/v2/SOURCE-MANIFEST.json`. The checkpoint must identify the same schema and source snapshots. Loading uses PyTorch `weights_only=True` with a narrow allowlist for NumPy RNG records, strict state-dictionary matching and finite model tensors. Optimizer/RNG state is discarded; model-supplied Python modules are not executed. Changes to the architecture implementation or feature protocol require a compatible application release; changing the manifest compatibility string cannot bypass these checks.
+
+Each supported scalar or collinear spin channel requires 12 explicit consecutive, positive, one-based global energy ranks and an explicit shared-VBM-zero or Fermi-zero reference. The selected ranks stay fixed across the k path. A supplied energy reference and a six-plus-six window do not independently establish occupations, a physical band gap or metallicity. The learned Hermitian matrix is a latent representation; its eigenvalues do not supply Kohn–Sham wavefunctions, orbital identities or Berry quantities. See [MODELS.md](../MODELS.md) for the input and inference limits.
 
 The profile stores downloads under `data/model-updates/pending`, verified releases under `data/model-updates/versions/<version>`, and the restart selection in `data/model-updates/selection.json`. Partial downloads can resume. Files are size/hash checked, then loaded with the bundled scientific runtime before the directory is atomically installed. Installed release directories are immutable through this interface. A download or validation failure leaves the selection unchanged.
 
 ## User workflow
 
-In Dependencies & models, check for updates, download an available signed release, and select the installed version. Download progress reports actual received bytes. Restart Perfumer to activate the selection. The running backend retains its original environment, so changing the selection never interrupts an existing calculation. Newly started scientific workers use the selected paths and checksum contract after restart; provenance records the display name, numeric release version, actual asset hashes, and architecture.
+In Files & dependencies, open Model updates, check for updates, download an available signed release, and select the installed version. Download progress reports actual received bytes. Restart Perfumer to activate the selection. The running backend retains its original environment, so changing the selection never interrupts an existing calculation. Newly started scientific workers use the selected paths and checksum contract after restart; provenance records the display name, numeric release version, actual asset hashes, and architecture.
 
-Select the bundled model and restart to roll back. The original bundled checkpoint is never overwritten or deleted. Invalid selections fall back to the bundled selection at startup with a visible selection error; corrupted selected assets fail scientific checksum validation rather than being silently accepted. Cancelling a check/download stops its owned work and retains partial data for retry. Publisher configuration and model updates do not change the external LLM service or QE environment.
+Select the bundled model and restart to roll back. The original bundled checkpoint is never overwritten or deleted. Invalid selections, including incompatible v1 model selections, fall back to the bundled v2 selection at startup with a visible selection error; corrupted selected assets fail scientific checksum validation rather than being silently accepted. Cancelling a check/download stops its owned work and retains partial data for retry. Publisher configuration and model updates do not change the external LLM service or QE environment.
 
 The optional updater API is `createUpdater({root, dataDir, onProgress})`, with `status()`, `check()`, `download()`, `select(versionOrBundled)`, and `cancel()`. `status()` is a cheap snapshot; the UI uses structured state/error codes for localization. Download and selection are separate actions, and all successful selection changes report whether a restart is required.
 
 
-## 1.4.0: independent relaxation model updates
+## Independent relaxation model updates
 
 The relaxation potential has its own signed update channel, `RELAX-MODEL-UPDATE-SOURCE.json`, independent of the Band channel. No public channel is fabricated or enabled in this candidate. Settings supports importing a publisher-signed local package containing `manifest.json`, `publisher.pem` and `Perfumer-relax-model.model`. Review the publisher fingerprint before trusting a new publisher. Size/SHA256/signature checks and a real finite energy/force probe must pass before a version becomes selectable. Selection takes effect after restart; bundled rollback remains available. Active jobs retain their startup selection.
 
-`desktop/scripts/create-relax-package.mjs` prepares a signed package from authorized weights and a publisher private key. Private keys are never included. Compatibility is `perfumer-relax-potential-v1`. Selecting a new relaxation model changes only `PERFUMER_RELAX_MODEL` and its recorded release; the Band feature model and normalization remain pinned. Compatibility probes do not establish physical accuracy.
+`desktop/scripts/create-relax-package.mjs` prepares a signed package from authorized weights and a publisher private key. Private keys are never included. Compatibility is `perfumer-relax-potential-v1`. Selecting a new **Perfumer-relax model** changes only `PERFUMER_RELAX_MODEL` and its recorded release. It does not change the independent v2 band checkpoint, feature schema or input encoder. Compatibility probes do not establish physical accuracy.
 
-弛豫模型现在独立签名更新、导入、重启选择及回退；能带特征权重保持固定。公开更新地址尚未配置时，可以导入本地签名更新包。本地发布包需核对发布者指纹；导入会验证签名、文件大小与哈希，并实际加载模型进行有限能量/受力检查。兼容性检查不能替代物理精度验证。
+Perfumer-relax model 独立签名更新、导入、重启选择及回退；Perfumer-band model v2 的权重、特征 schema 和输入编码器独立管理，不再使用 MACE 能带描述符或归一化文件。公开更新地址尚未配置时，可以导入本地签名更新包。本地发布包需核对发布者指纹；导入会验证签名、文件大小与哈希，并实际加载模型进行有限能量/受力检查。兼容性检查不能替代物理精度验证。

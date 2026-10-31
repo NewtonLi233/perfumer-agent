@@ -23,7 +23,9 @@ const inside = relative => {
 const python = inside(bundle.runtime);
 assert.equal(python, path.join(root, 'runtime', 'python', 'python.exe'));
 const selected = Object.fromEntries(bundle.files.map(file => [file.key, inside(file.path)]));
-selected.mace_model = inside(bundle.sharedFeatureModel);
+assert.deepEqual(Object.keys(selected).sort(),['band_checkpoint','relax_model']);
+assert.deepEqual(bundle.modelVersions,{relax:'1.0.0',band:'2.0.0'});
+assert.equal(bundle.sharedFeatureModel,undefined,'Band v2 must not depend on the relaxation model');
 const systemRoot = process.env.SystemRoot || 'C:/Windows';
 const env = {
   SystemRoot: systemRoot, WINDIR: systemRoot, PATH: path.join(systemRoot, 'System32'),
@@ -31,9 +33,7 @@ const env = {
   PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1',
   OMP_NUM_THREADS: '2', MKL_NUM_THREADS: '2', OPENBLAS_NUM_THREADS: '2',
   MPLCONFIGDIR: path.join(output, 'matplotlib'), TORCH_HOME: path.join(output, 'torch'),
-  PERFUMER_BAND_CHECKPOINT: selected.band_checkpoint, PERFUMER_MACE_MODEL: selected.mace_model,
-  PERFUMER_MACE_NORM: selected.mace_norm, PERFUMER_RELAX_MODEL: selected.relax_model,
-  PERFUMER_BAND8_ROOT: inside('band8-prediction'), PERFUMER_BAND_PACKAGE_ROOT: inside('band_package'),
+  PERFUMER_BAND_CHECKPOINT: selected.band_checkpoint, PERFUMER_RELAX_MODEL: selected.relax_model,
   PERFUMER_MATERIAL_LIBRARY_DIR: path.join(output, 'no-material-library'),
   PERFUMER_QE_CONFIG: path.join(output, 'no-qe-config.json'),
 };
@@ -60,10 +60,8 @@ def digest(file):
             value.update(chunk)
     return value.hexdigest()
 expected = {
- 'PERFUMER_BAND_CHECKPOINT': '46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101',
- 'PERFUMER_MACE_MODEL': 'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95',
+ 'PERFUMER_BAND_CHECKPOINT': '8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f',
  'PERFUMER_RELAX_MODEL': 'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95',
- 'PERFUMER_MACE_NORM': 'fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc',
 }
 assets = {}
 for key, checksum in expected.items():
@@ -72,6 +70,8 @@ for key, checksum in expected.items():
     actual = digest(file)
     assert actual == checksum, (key, actual)
     assets[key] = {'path':str(file), 'sha256':actual, 'bytes':file.stat().st_size}
+schema_sha256 = 'dac13aa751427175bf065b493eb8764b47243067e5734ee3d07db2a4a30f3d6a'
+assert digest(root / 'band_package' / 'v2' / 'feature_schema.json') == schema_sha256
 print('PASS Installed model hashes match the independently pinned scientific assets', flush=True)
 import numpy as np, torch
 torch.set_num_threads(2)
@@ -111,33 +111,44 @@ assert inspected['formula'] == 'Si2' and inspected['n_atoms'] == 2
 print('PASS Installed Si example and scientific packages load through isolated embedded Python', flush=True)
 import band_infer
 assert pathlib.Path(band_infer.__file__).resolve().is_relative_to(root)
-# A short explicit Gamma-X segment in the primitive fcc reciprocal basis; this
-# smoke test does not claim a full-path band gap or validate predictive accuracy.
-kpoints = np.linspace([0.,0.,0.], [.5,0.,.5], 10).tolist()
+# Use the bundled input-only WSe2 example's explicit ranks and physical conditions.
+# This validates execution/provenance, not predictive accuracy or a physical gap.
+from band_input_v2 import ordered_structure
+request_file = root / 'agent' / 'perfumer' / 'examples' / 'band-v2' / 'WSe2-request.json'
+band_request = json.loads(request_file.read_text(encoding='utf-8'))
+original_request = json.dumps(band_request, sort_keys=True)
+band_structure = ordered_structure(band_request)
+band_input_hash = fingerprint(band_structure)
+assert band_request['band_request']['requested_band_indices'] == [list(range(7,19))]
 band_started = time.monotonic()
-bands = band_infer.predict_bands(structure, convention='vb', n_kpoints=10,
-                                kpath_frac=kpoints, n_spin=1, device='cpu', smooth=False)
+bands = band_infer.predict_bands(band_structure, model_input=band_request, device='cpu', smooth=False)
 eigenvalues = np.asarray(bands['eigenvalues_ev'])
-assert eigenvalues.shape == (1,10,12), eigenvalues.shape
+assert eigenvalues.shape == (1,77,12), eigenvalues.shape
 assert np.isfinite(eigenvalues).all()
-assert bands['structure_fingerprint'] == input_hash == fingerprint(structure)
-assert bands['model_version'] == 'Perfumer-band model v1.0'
-assert bands['model_provenance']['model_release_version'] == '1.0.0'
-assert bands['model_provenance']['model_compatibility'] == 'perfumer-band-split-point-v1'
+assert (np.diff(eigenvalues, axis=-1) >= -1e-6).all()
+assert bands['structure_fingerprint'] == band_input_hash == fingerprint(band_structure)
+assert json.dumps(band_request, sort_keys=True) == original_request
+assert bands['model_version'] == 'Perfumer-band model'
+assert bands['model_provenance']['model_release_version'] == '2.0.0'
+assert bands['model_provenance']['model_compatibility'] == 'perfumer-band-hermitian-fixed-rank-v2'
 assert bands['model_provenance']['strict_load'] is True
-assert bands['model_provenance']['weight_branch'] == 'model'
+assert bands['model_provenance']['weight_branch'] == 'model_state'
 assert bands['model_provenance']['inference_device'] == 'cpu'
 assert bands['model_provenance']['checkpoint']['sha256'] == expected['PERFUMER_BAND_CHECKPOINT']
-assert bands['calculation_parameters']['kpath_source'] == 'explicit fractional k-points'
+assert bands['model_provenance']['feature_schema_sha256'] == schema_sha256
+assert bands['model_provenance']['descriptor_model'] is None
+assert bands['model_provenance']['posthoc_energy_shift_ev'] == 0.0
+assert bands['calculation_parameters']['kpath_source'] == 'archived input path'
+assert bands['calculation_parameters']['physical_conditions'] == band_request['physical_conditions']
 assert bands['calculation_parameters']['explicit_SOC'] is False
-assert bands['smoothed'] is False and bands['band_axis_semantics'] == 'energy_rank_at_each_k'
-for name, module in list(sys.modules.items()):
-    if name == 'exp' or name.startswith('exp.'):
-        origins = [pathlib.Path(module.__file__)] if getattr(module, '__file__', None) else list(getattr(module, '__path__', []))
-        assert origins and all(pathlib.Path(item).resolve().is_relative_to(root / 'band8-prediction') for item in origins), name
+assert bands['smoothed'] is False and bands['band_axis_semantics'] == 'fixed_global_energy_rank'
+assert bands['requested_band_indices'] == band_request['band_request']['requested_band_indices']
+assert bands['model_input'] == band_request
+for name in ['model','fixed_band_contract','schema_v2']:
+    assert pathlib.Path(sys.modules[name].__file__).resolve().is_relative_to(root / 'band_package' / 'v2'), name
 band_seconds = time.monotonic() - band_started
-(output / 'tiny-unrelaxed-band-result.json').write_text(json.dumps(bands, indent=2, allow_nan=False), encoding='utf-8')
-print('PASS Real unrelaxed Perfumer-band model v1.0 inference: finite 1 x 10 x 12 energy-rank samples', flush=True)
+(output / 'band-v2-example-result.json').write_text(json.dumps(bands, indent=2, allow_nan=False), encoding='utf-8')
+print('PASS Real Perfumer-band model v2.0 inference: finite ordered 1 x 77 x 12 fixed-rank samples', flush=True)
 from mace.calculators import MACECalculator
 from relax_infer import relax_model_provenance
 relax_model = relax_model_provenance()
@@ -160,8 +171,9 @@ result = {
  'prefix':sys.prefix, 'isolated':sys.flags.isolated, 'versions':versions, 'module_paths':modules,
  'loaded_native_modules':native_modules, 'microsoft_runtime_version':native_manifest['version'],
  'model_assets':assets, 'structure':{'formula':inspected['formula'],'n_atoms':2,'fingerprint':input_hash},
- 'band':{'shape':list(eigenvalues.shape),'n_kpoints':10,'path':'explicit primitive-fcc Gamma-X segment',
-         'unrelaxed':True,'convention':'vb','n_spin':1,'sample_min_ev':float(eigenvalues.min()),
+ 'band':{'shape':list(eigenvalues.shape),'n_kpoints':77,'path':'unchanged packaged WSe2 input-only example',
+         'structure_fingerprint':band_input_hash,'input_geometry_unchanged':True,
+         'requested_band_indices':bands['requested_band_indices'],'convention':bands['convention'],'n_spin':1,'sample_min_ev':float(eigenvalues.min()),
          'sample_max_ev':float(eigenvalues.max()),'elapsed_seconds':band_seconds,
          'provenance':bands['model_provenance'], 'accuracy_claim':False, 'full_path_gap_claim':False},
  'relax_model_single_evaluation':{'energy_ev':energy,'forces_ev_per_A':forces.tolist(),

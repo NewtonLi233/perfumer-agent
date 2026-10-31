@@ -1,5 +1,4 @@
 /** Interface language only. Never use this preference to select model replies. */
-import {bandModelIdentity} from './material-config.mjs';
 import {bandAnalysisSummary} from './band-summary.mjs';
 export function selectedLanguage(config = {}) {
   return config.ui_language === 'zh' ? 'zh' : 'en';
@@ -90,18 +89,20 @@ export function languageInstruction(language) {
 }
 
 export function localizeProgress(text, language) {
-  const branded=String(text).replace(/Perfumer relax model(?! v[0-9])/g,RELAX_MODEL_LABEL).replace(/\bMACE\/FIRE\b/g,RELAX_MODEL_LABEL)
-    .replace(/^AI converged\./,'Perfumer relax model v1.0 converged.');
+  // Saved events can carry the old space-separated name and a release suffix.
+  // Normalize display names only; the original event/provenance stays unchanged.
+  const branded=String(text).replace(/Perfumer[ -]relax model(?: v[0-9]+(?:\.[0-9]+)*)?/g,RELAX_MODEL_LABEL).replace(/\bMACE\/FIRE\b/g,RELAX_MODEL_LABEL)
+    .replace(/^AI converged\./,'Perfumer-relax model converged.');
   if (language !== 'zh') return /\p{Script=Han}/u.test(branded) ? 'The calculation is running.' : branded;
   const known = {
-    'Perfumer relax model v1.0 pre-relaxation started.': 'Perfumer relax model v1.0 预弛豫已开始。',
-    'Perfumer relax model v1.0 converged. Preparing real QE DFT relaxation.': 'Perfumer relax model v1.0 已收敛，正在准备真实 QE 弛豫计算。',
+    'Perfumer-relax model pre-relaxation started.': 'Perfumer-relax model 预弛豫已开始。',
+    'Perfumer-relax model converged. Preparing real QE DFT relaxation.': 'Perfumer-relax model 已收敛，正在准备真实 QE 弛豫计算。',
     'Waiting for local QE calculation slot…': '正在等待本地 QE 计算资源。',
     'Quantum ESPRESSO pw.x started: actual DFT relax calculation.': 'Quantum ESPRESSO pw.x 已启动，正在执行真实 DFT 弛豫。',
   };
   if (known[branded]) return known[branded];
-  let m = branded.match(/^Perfumer relax model v1.0: (\d+)\/(\d+) steps \((fixed|budget)\), max force ([\d.eE+-]+) eV\/A\.$/);
-  if (m) return `Perfumer relax model v1.0：已完成 ${m[1]}/${m[2]} 步（${m[3] === 'fixed' ? '固定步数' : '最多步数'}），最大力 ${m[4]} eV/Å。`;
+  let m = branded.match(/^Perfumer-relax model: (\d+)\/(\d+) steps \((fixed|budget)\), max force ([\d.eE+-]+) eV\/A\.$/);
+  if (m) return `Perfumer-relax model：已完成 ${m[1]}/${m[2]} 步（${m[3] === 'fixed' ? '固定步数' : '最多步数'}），最大力 ${m[4]} eV/Å。`;
   m = text.match(/^QE ionic evaluation (\d+):.*total energy\s*=\s*([\d.eE+-]+) Ry/);
   if (m) return `QE 第 ${m[1]} 次能量评估：总能量 ${m[2]} Ry。`;
   m = text.match(/^Monolayer prepared: (\d+) -> (\d+) atoms, ([\d.]+) A vacuum gap\.$/);
@@ -133,8 +134,8 @@ export function localizedToolSummary(name, result, language, fallback, isError =
     const displacement=result.atomic_motion?.stages?.find(stage=>stage.id==='total')?.summary;
     const movement=displacement?(zh?` 最大原子净位移 ${n(displacement.max_displacement_A)} Å，均方根 ${n(displacement.rms_displacement_A)} Å。`:
       ` Maximum atomic net displacement ${n(displacement.max_displacement_A)} Å; RMS ${n(displacement.rms_displacement_A)} Å.`):'';
-    return (zh ? `Perfumer relax model v1.0 已运行 ${steps} 步；QE ${result.converged ? '已收敛' : '尚未通过收敛验证'}；最终最大力 ${n(result.fmax_final_ev_per_A)} eV/Å。`
-      : `Perfumer relax model v1.0 completed ${steps} steps; QE ${result.converged ? 'converged' : 'convergence not verified'}; final maximum force ${n(result.fmax_final_ev_per_A)} eV/Å.`)+movement;
+    return (zh ? `Perfumer-relax model 已运行 ${steps} 步；QE ${result.converged ? '已收敛' : '尚未通过收敛验证'}；最终最大力 ${n(result.fmax_final_ev_per_A)} eV/Å。`
+      : `Perfumer-relax model completed ${steps} steps; QE ${result.converged ? 'converged' : 'convergence not verified'}; final maximum force ${n(result.fmax_final_ev_per_A)} eV/Å.`)+movement;
   }
   if (name === 'predict_band_structure') {
     return recordedBandLabel(result.model_version)+(zh?'：':': ')+bandAnalysisSummary(result,language);
@@ -191,7 +192,7 @@ const fileText = {
   'unverified_candidate_structure.cif': ['Candidate structure CIF (QE convergence unverified)', 'Candidate geometry; not a verified QE-relaxed result'],
   'unverified_candidate_structure.vasp': ['Candidate structure POSCAR (QE convergence unverified)', 'VASP 5 POSCAR format; not a verified QE-relaxed result'],
   'unverified_candidate_structure.json': ['Candidate structure JSON (QE convergence unverified)', 'Cell, coordinates and periodicity flags; convergence not verified'],
-  'relaxation_trajectory.csv': ['Relaxation trajectory CSV', 'Recorded energies and maximum atomic forces; Perfumer relax model v1.0 and QE use different energy references'],
+  'relaxation_trajectory.csv': ['Relaxation trajectory CSV', 'Recorded energies and maximum atomic forces; Perfumer-relax model and QE use different energy references'],
   'relaxation_result.json': ['Complete relaxation result JSON', 'Convergence, settings, trajectories and structures'],
   'atomic_displacements.csv': ['Atomic displacement vectors CSV', 'Per-atom endpoint positions, minimum-image Cartesian displacement, distance and unit direction for each recorded phase'],
   'atomic_displacements.json': ['Atomic displacement analysis JSON', 'Endpoint vectors, phase summaries and recorded optimization trends; not a dynamics trajectory'],
@@ -215,7 +216,7 @@ const fileTextZh = {
   'unverified_candidate_structure.cif': ['候选结构 CIF（QE 收敛未验证）', '候选几何结构，不能视为已验证的 QE 弛豫结果'],
   'unverified_candidate_structure.vasp': ['候选结构 POSCAR（QE 收敛未验证）', 'VASP 5 格式，不能视为已验证的 QE 弛豫结果'],
   'unverified_candidate_structure.json': ['候选结构 JSON（QE 收敛未验证）', '晶胞、坐标和周期性设置，收敛尚未验证'],
-  'relaxation_trajectory.csv': ['弛豫轨迹 CSV', '逐步能量与最大原子力；Perfumer relax model v1.0 和 QE 能量基准不同'],
+  'relaxation_trajectory.csv': ['弛豫轨迹 CSV', '逐步能量与最大原子力；Perfumer-relax model 和 QE 能量基准不同'],
   'relaxation_result.json': ['完整弛豫结果 JSON', '收敛状态、计算设置、轨迹和结构'],
   'atomic_displacements.csv': ['原子位移向量 CSV', '各阶段每个原子的端点位置、最小镜像笛卡尔位移、距离和单位方向'],
   'atomic_displacements.json': ['原子位移分析 JSON', '端点向量、阶段摘要及实际优化趋势，不是分子动力学轨迹'],
@@ -229,10 +230,7 @@ const fileTextZh = {
   'reused_model_input.json': ['复用的材料库输入 JSON', 'MP/VASP 原始结构、完整 k 路径和已知物理条件；不含参考答案，不是 QE 输入文件'],
 };
 
-function recordedBandLabel(value) {
-  if(value==='pooled_point_lr1e4_final')return 'Perfumer-band model v1.0';
-  return /^Perfumer-band model v[0-9.]+$/.test(value||'') ? value : value ? 'Perfumer-band model' : BAND_MODEL_LABEL;
-}
+function recordedBandLabel() {return BAND_MODEL_LABEL;}
 export function localizeDownload(file, language) {
   if(file.filename==='ml_bands.csv'&&(file.data_source==='legacy_smoothed_unrecoverable'
     ||/历史平滑|原始预测不可恢复|legacy smoothed|raw predictions? (?:cannot|unavailable)/i.test((file.label||'')+' '+(file.description||''))))
@@ -250,5 +248,5 @@ export function localizeDownload(file, language) {
   const [label, description] = fileText[file.filename] || [file.filename, 'Recorded calculation file'];
   return {...file, label:label.replace('Perfumer-band model',recordedBandLabel(file.model_version||'unknown')), description};
 }
-export const RELAX_MODEL_LABEL = 'Perfumer relax model v1.0';
-export const BAND_MODEL_LABEL = bandModelIdentity().label;
+export const RELAX_MODEL_LABEL = 'Perfumer-relax model';
+export const BAND_MODEL_LABEL = 'Perfumer-band model';

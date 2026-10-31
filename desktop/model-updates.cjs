@@ -7,18 +7,17 @@ const crypto=require('node:crypto');
 const {spawn}=require('node:child_process');
 const {Transform}=require('node:stream');
 const {pipeline}=require('node:stream/promises');
-const COMPATIBILITY='perfumer-band-split-point-v1';
-const BUILTIN={version:'bundled',releaseVersion:'1.0.0',label:'Perfumer-band model v1.0'};
-const FILES={band_checkpoint:'Perfumer-band-model.pt',mace_model:'Perfumer-band-features.model',mace_norm:'band-normalization.npz'};
-const MACE='b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95';
-const NORM='fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc';
+const COMPATIBILITY='perfumer-band-hermitian-fixed-rank-v2';
+const BUILTIN={version:'bundled',releaseVersion:'2.0.0',label:'Perfumer-band model'};
+const FILES={band_checkpoint:'Perfumer-band-model.pt'};
+const SCHEMA='dac13aa751427175bf065b493eb8764b47243067e5734ee3d07db2a4a30f3d6a';
 const jobs=new Set();
 function error(code,message=code){return Object.assign(new Error(message),{code});}
 function read(file,fallback=null){try{if(fs.statSync(file).size>65536)throw error('INVALID_MANIFEST','Model metadata is too large');return JSON.parse(fs.readFileSync(file,'utf8'));}catch(e){if(e.code==='ENOENT')return fallback;throw e;}}
 function atomic(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+'.'+crypto.randomUUID()+'.tmp';fs.writeFileSync(temp,JSON.stringify(value,null,2)+'\n',{flag:'wx'});fs.renameSync(temp,file);}
 function version(value){if(typeof value!=='string'||! /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/.test(value))throw error('INVALID_MANIFEST','Invalid release version');return value;}
 function compare(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]-y[i];return 0;}
-function label(v){return 'Perfumer-band model v'+(v.endsWith('.0')?v.slice(0,-2):v);}
+function label(v){return 'Perfumer-band model';}
 function publicURL(value){let url;try{url=new URL(value);}catch{throw error('INVALID_SOURCE','Invalid update URL');}
   if(url.protocol!=='https:'||url.username||url.password||url.hash||url.hostname==='localhost'||url.hostname.endsWith('.localhost')||/^\[|^[0-9.]+$/.test(url.hostname))throw error('INVALID_SOURCE','Updates require a public HTTPS URL without credentials');return url.href;}
 function source(root,override){const value=override===undefined?read(path.join(root,'MODEL-UPDATE-SOURCE.json')):override;if(!value)return null;
@@ -37,17 +36,16 @@ function parseEnvelope(envelope,trusted){
   let release;try{release=JSON.parse(bytes.toString('utf8'));}catch{throw error('INVALID_MANIFEST');}
   if(!release||typeof release!=='object'||Object.keys(release).sort().join(',')!=='assets,compatibility,model,schema,version')throw error('INVALID_MANIFEST');
   if(release.schema!==1||release.model!=='perfumer-band'||release.compatibility!==COMPATIBILITY)throw error('INCOMPATIBLE_MODEL');
-  version(release.version);if(compare(release.version,'1.0.0')<=0)throw error('INVALID_MANIFEST','Update must be newer than the bundled model');
-  if(!Array.isArray(release.assets)||release.assets.length!==3)throw error('INVALID_MANIFEST');
+  version(release.version);if(compare(release.version,'2.0.0')<=0)throw error('INVALID_MANIFEST','Update must be newer than the bundled model');
+  if(!Array.isArray(release.assets)||release.assets.length!==1)throw error('INVALID_MANIFEST');
   const seen=new Set();for(const asset of release.assets){
     if(!asset||!Object.hasOwn(FILES,asset.key)||seen.has(asset.key)||Object.keys(asset).sort().join(',')!=='key,sha256,size,url')throw error('INVALID_MANIFEST');seen.add(asset.key);
     if(!Number.isSafeInteger(asset.size)||asset.size<1||asset.size>1024*1024*1024||! /^[0-9a-f]{64}$/.test(asset.sha256))throw error('INVALID_MANIFEST');
     publicURL(asset.url);
-    if(asset.key==='mace_model'&&(asset.sha256!==MACE||asset.size!==44431951)||asset.key==='mace_norm'&&(asset.sha256!==NORM||asset.size!==2360))throw error('INCOMPATIBLE_MODEL','Feature model changes require a compatible application update');
   }
   return {...release,label:label(release.version),sizeBytes:release.assets.reduce((total,a)=>total+a.size,0)};
 }
-function contract(release){return {version:release.version,compatibility:COMPATIBILITY,checkpoint_sha256:release.assets.find(a=>a.key==='band_checkpoint').sha256,mace_sha256:MACE,mace_norm_sha256:NORM};}
+function contract(release){return {version:release.version,compatibility:COMPATIBILITY,checkpoint_sha256:release.assets.find(a=>a.key==='band_checkpoint').sha256,feature_schema_sha256:SCHEMA};}
 function installed(root,data,v,trusted){const base=safePath(storage(data),'versions',version(v)),envelope=read(safePath(base,'manifest.json'));
   const release=parseEnvelope(envelope,trusted||source(root));if(release.version!==v)throw error('INVALID_MANIFEST');
   const receipt=read(safePath(base,'verified.json'));if(receipt?.manifestSHA256!==crypto.createHash('sha256').update(envelope.payload).digest('hex')||receipt.compatibility!==COMPATIBILITY)throw error('NOT_VERIFIED');
@@ -81,11 +79,11 @@ async function downloadAsset(asset,file,{signal,onProgress,requestImpl=request})
 }
 function validateScience({root,directory,release,signal}){return new Promise((resolve,reject)=>{
   const python=path.join(root,'runtime','python','python.exe');if(!fs.existsSync(python))return reject(error('RUNTIME_MISSING'));
-  const script="import sys,json,torch;sys.path.insert(0,sys.argv[1]);torch.set_num_threads(2);from band_infer import load_model;model,norm,state=load_model('cpu');print('PERFUMER_MODEL_VALID='+json.dumps(state['provenance']))";
+  const script="import sys,json,torch;sys.path.insert(0,sys.argv[1]);torch.set_num_threads(2);from band_infer import load_model;model,schema,state=load_model('cpu');print('PERFUMER_MODEL_VALID='+json.dumps(state['provenance']))";
   const system=process.env.SystemRoot||'C:\\Windows';const env={SystemRoot:system,WINDIR:system,PATH:path.join(system,'System32'),TEMP:process.env.TEMP,TMP:process.env.TMP,
     PYTHONDONTWRITEBYTECODE:'1',PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8',OMP_NUM_THREADS:'2',MKL_NUM_THREADS:'2',OPENBLAS_NUM_THREADS:'2',
-    PERFUMER_BAND8_ROOT:path.join(root,'band8-prediction'),PERFUMER_BAND_PACKAGE_ROOT:path.join(root,'band_package'),
-    PERFUMER_BAND_CHECKPOINT:path.join(directory,FILES.band_checkpoint),PERFUMER_MACE_MODEL:path.join(directory,FILES.mace_model),PERFUMER_MACE_NORM:path.join(directory,FILES.mace_norm),PERFUMER_BAND_RELEASE:JSON.stringify(contract(release))};
+    PERFUMER_BAND_PACKAGE_ROOT:path.join(root,'band_package'),
+    PERFUMER_BAND_CHECKPOINT:path.join(directory,FILES.band_checkpoint),PERFUMER_BAND_RELEASE:JSON.stringify(contract(release))};
   const child=spawn(python,['-B','-X','utf8','-c',script,path.join(root,'agent','perfumer','python')],{env,windowsHide:true,stdio:['ignore','pipe','pipe']});let output='',timeout=false;
   const capture=chunk=>{output=(output+chunk).slice(-20000);};child.stdout.on('data',capture);child.stderr.on('data',capture);
   const stop=()=>child.kill();signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();

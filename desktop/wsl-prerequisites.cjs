@@ -9,11 +9,12 @@ function readJSON(file) {try{return JSON.parse(fs.readFileSync(file,'utf8').repl
 function alive(pid) {if(!Number.isSafeInteger(pid)||pid<1)return false;try{process.kill(pid,0);return true;}catch(error){return error.code==='EPERM';}}
 function sameBoot(time) {return Number.isFinite(time)&&Math.abs(time-bootTime())<120000;}
 function noDistributions(text) {return /WSL_E_DEFAULT_DISTRO_NOT_FOUND|WSL_E_NO_DISTRIBUTIONS|no (?:installed )?distributions|has no installed distributions|没有已安装的分发|没有安装的分发|未安装.*分发|インストール.*ディストリビューション.*ありません/i.test(text);}
+function prerequisiteOutput(text) {return /0x8007019e|0x80370102|0x800701bc|HCS_E_HYPERV_NOT_INSTALLED|WSL_E_(?:WSL_OPTIONAL_COMPONENT_REQUIRED|WSL_NOT_INSTALLED|VIRTUAL_MACHINE_PLATFORM_REQUIRED)|WSL ?2.*not supported|press any key to install|按任意键.*安装|任意のキー.*インストール/i.test(text);}
 function classify(error) {
   const details=String(error?.message||error||'WSL did not report readiness.').replace(/\0/g,'').slice(-6000);
   const code=error?.code,exitCode=error?.exitCode;
   const base={available:false,state:'prerequisite',phase:'wsl-check',retryable:true,details,guideURL:GUIDE_URL,administratorCommand:ADMINISTRATOR_COMMAND};
-  if(code==='ENOENT'||/0x8007019e|WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED|WSL_E_WSL_NOT_INSTALLED/i.test(details))
+  if(code==='ENOENT'||/0x8007019e|WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED|WSL_E_WSL_NOT_INSTALLED|press any key to install.*(?:WSL|Windows Subsystem for Linux)|按任意键.*安装.*(?:WSL|Linux)|任意のキー.*インストール/i.test(details))
     return {...base,code:'WSL_REQUIRED',message:'Windows WSL is not installed or enabled.',nextAction:'Install WSL with the button below and approve the Windows administrator prompt.'};
   if(/0x80370102|HCS_E_HYPERV_NOT_INSTALLED|WSL_E_VIRTUAL_MACHINE_PLATFORM_REQUIRED|virtuali[sz]ation.*(?:disabled|not enabled)|WSL ?2.*not supported/i.test(details))
     return {...base,code:'WSL_VIRTUALIZATION_REQUIRED',message:'WSL 2 cannot start with the current Windows virtualization settings.',nextAction:'Enable Virtual Machine Platform and CPU virtualization in BIOS/UEFI, restart Windows, then check again. See the Microsoft guide.'};
@@ -39,10 +40,11 @@ async function probe({platform,wsl,run,signal}) {
   try{output=await run(wsl,['--status'],{signal,timeout:20000});}
   catch(error){if(signal?.aborted)throw error;statusError=error;if(!noDistributions(error.message))return classify(error);}
   // --status may succeed while reporting WSL 2 configuration errors.
-  if(/0x8007019e|0x80370102|0x800701bc|HCS_E_HYPERV_NOT_INSTALLED|WSL_E_(?:WSL_OPTIONAL_COMPONENT_REQUIRED|VIRTUAL_MACHINE_PLATFORM_REQUIRED)|WSL ?2.*not supported/i.test(output))return classify(output);
+  if(prerequisiteOutput(output))return classify(output);
   let listed='';
   try{listed=await run(wsl,['--list','--quiet'],{signal,timeout:20000});}
   catch(error){if(signal?.aborted)throw error;if(!noDistributions(error.message))return classify(error);}
+  if(prerequisiteOutput(listed))return classify(listed);
   const distributions=noDistributions(listed)?[]:listed.split(/\r?\n/).map(x=>x.replace(/\0/g,'').trim()).filter(Boolean);
   return {available:true,state:'wsl-ready',phase:'wsl-ready',code:null,retryable:true,wslAvailable:true,restartRequired:false,
     message:distributions.length?'WSL is detected. Perfumer can prepare its private Linux environment.':'WSL is detected; no Linux distribution is installed yet. Perfumer will create its own WSL 2 environment.',
@@ -74,9 +76,18 @@ function Save-State($state,$phase,$exitCode,$message) {
   $value=@{state=$state;phase=$phase;pid=$PID;exitCode=$exitCode;message=$message;restartRequired=[bool]$script:restart;updatedAt=[DateTime]::UtcNow.ToString('o')}
   [IO.File]::WriteAllText($receipt,($value|ConvertTo-Json -Compress),$encoding)
 }
-function Run-Fixed($exe,$arguments,$phase) {
+function Run-Fixed($exe,$arguments,$phase,$console=$false) {
   Save-State 'running' $phase $null ''
-  $p=Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardInput $stdin -RedirectStandardOutput $out -RedirectStandardError $err -Wait -PassThru
+  if ($console) {
+    # The inbox WSL bootstrap requires console handles. Redirecting even an empty
+    # stdin makes fresh installations refuse to start. Keep the real console hidden.
+    [IO.File]::WriteAllText($out,('Starting wsl.exe '+($arguments -join ' ')), $encoding)
+    [IO.File]::WriteAllText($err,'',$encoding)
+    $p=Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+    [IO.File]::AppendAllText($out,([Environment]::NewLine+'WSL process exited '+$p.ExitCode),$encoding)
+  } else {
+    $p=Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardInput $stdin -RedirectStandardOutput $out -RedirectStandardError $err -Wait -PassThru
+  }
   return $p.ExitCode
 }
 try {
@@ -94,7 +105,7 @@ try {
     if (!(Test-Path -LiteralPath $wsl)) {throw 'WSL is still missing. Restart Windows and retry, or update Windows using the Microsoft guide.'}
   }
   $arguments=${update?"@('--update','--web-download')":"@('--install','--no-distribution','--web-download')"}
-  $code=Run-Fixed $wsl $arguments 'wsl-install'
+  $code=Run-Fixed $wsl $arguments 'wsl-install' $true
   if ($code -eq 0) {
     try {
       foreach ($feature in @('Microsoft-Windows-Subsystem-Linux','VirtualMachinePlatform')) {

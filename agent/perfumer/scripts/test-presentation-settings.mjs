@@ -106,11 +106,11 @@ try{
 
   for(const language of ['zh','en']){
     for(const source of ['MACE/FIRE','Perfumer relax model']){
-      assert.match(localizeProgress(`${source}: 100/100 steps (fixed), max force 0.00100 eV/A.`,language),/Perfumer relax model/);
-      assert.match(localizeProgress(`${source} pre-relaxation started.`,language),/Perfumer relax model/);
+      assert.match(localizeProgress(`${source}: 100/100 steps (fixed), max force 0.00100 eV/A.`,language),/Perfumer-relax model/);
+      assert.match(localizeProgress(`${source} pre-relaxation started.`,language),/Perfumer-relax model/);
     }
     assert.match(localizeProgress('Quantum ESPRESSO pw.x started: actual DFT relax calculation.',language),/Quantum ESPRESSO pw\.x/);
-    assert.match(localizedToolSummary('relax_structure',{phases:[{steps:100}],converged:true},language,''),/Perfumer relax model/);
+    assert.match(localizedToolSummary('relax_structure',{phases:[{steps:100}],converged:true},language,''),/Perfumer-relax model/);
     assert.match(localizedToolSummary('predict_band_structure',{analysis:{},convention:'vb'},language,''),/Perfumer-band model/);
     for(const filename of ['ml_bands.csv','ml_bands.json'])assert.match(localizeDownload({filename},language).label,/Perfumer-band model/);
     const legacyFile=localizeDownload({filename:'ml_bands.csv',description:'历史平滑数据（原始预测不可恢复）'},language);

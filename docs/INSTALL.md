@@ -1,10 +1,14 @@
 # Download, install, and run Perfumer
 
+For the standalone Windows application, use the authorized `Perfumer-Setup-1.5.0-win-x64.exe` installer and follow [Desktop installation](DESKTOP-INSTALL.md). It includes **Perfumer-relax model**, **Perfumer-band model**, and portable Python **3.12.10** with CPU PyTorch **2.5.1+cpu**, configured automatically. Desktop users do not need the Python/model installation steps below. Chat models remain external: select OpenAI, Claude / Anthropic, DeepSeek, 书生 / Shanghai AI Lab (Sage-A1.5), or a custom/local service in **Settings / LLM connection** and use **Test connection**.
+
+The remaining instructions apply **only to running from source**. The Git source archive excludes scientific weights and installed runtimes. Source installation and desktop installation use separate launchers and default data locations.
+
 ## 1. Get the current source
 
 Log in to an authorized GitHub account. On [main](https://github.com/NewtonLi233/perfumer-agent/tree/main), choose **Code → Download ZIP**, then extract all files into a normal local folder such as `C:/Perfumer`. Alternatively, clone `https://github.com/NewtonLi233/perfumer-agent.git` with branch `main`. Keep the directory structure intact.
 
-The latest source includes `agent/perfumer`, the band feature/model architecture code, library construction tools, small built-in structures, and tests. It contains no private conversations or installed runtimes. Historical release ZIPs do not contain the latest application or the required Perfumer-band model v1.0 checkpoint.
+The latest source includes `agent/perfumer`, the band feature/model architecture code, library construction tools, small built-in structures, and tests. It contains no private conversations or installed runtimes. Historical release ZIPs do not contain the latest application or the required Perfumer-band model checkpoint.
 
 ## 2. Install dependencies (Windows)
 
@@ -14,19 +18,19 @@ For an existing compatible environment, set `PERFUMER_PYTHON` to its Python exec
 
 ## 3. Supply scientific assets
 
-Follow [MODELS.md](MODELS.md) for locations and exact hashes. Obtain `Perfumer-band-model.pt` through the repository owner's approved distribution; this checkpoint is not included in Git or the historical v1.1.0 release. Obtain the matching MACE model and normalization assets as described there. Missing or mismatched assets fail explicitly, with no fallback to old weights.
+Follow [MODELS.md](MODELS.md) for locations and exact hashes. Obtain `Perfumer-band-model.pt` through the repository owner's approved distribution; this checkpoint is not included in Git or the historical v1.1.0 release. Obtain the independent Perfumer-relax model as described there. Band 2.0 no longer uses MACE descriptors or a separate MACE normalization file. Missing or mismatched assets fail explicitly, with no fallback to old weights.
 
-Copy `material-assets.example.json` to `material-assets.json` if paths differ from the defaults. Paths may be absolute, or relative to this configuration file. `PERFUMER_MATERIAL_CONFIG` selects an alternative configuration file. Individual `PERFUMER_BAND_CHECKPOINT`, `PERFUMER_BAND8_ROOT`, `PERFUMER_BAND_PACKAGE_ROOT`, `PERFUMER_MACE_MODEL`, `PERFUMER_MACE_NORM`, and `PERFUMER_RELAX_MODEL` variables override the corresponding paths. The Python band and relax loaders also support these variables for direct calls. Hashes are pinned in the loaders; editing a JSON hash does not relax validation.
+Copy `material-assets.example.json` to `material-assets.json` if paths differ from the defaults. Paths may be absolute, or relative to this configuration file. `PERFUMER_MATERIAL_CONFIG` selects an alternative configuration file. Individual `PERFUMER_BAND_CHECKPOINT`, `PERFUMER_BAND_PACKAGE_ROOT`, `PERFUMER_RELAX_MODEL` variables override the corresponding paths. The Python band and relax loaders also support these variables for direct calls. Hashes are pinned in the loaders; editing a JSON hash does not relax validation.
 
 The web interface starts without scientific weights. Actual scientific tools check the assets they need.
 
 ## 4. Configure the conversational LLM
 
-Start Perfumer and open **Settings / LLM connection**. Configure your OpenAI-compatible base URL, installed model name, and API key. The sample uses a placeholder and has no credential. Choose a model that supports tool calls. Interface language affects the UI; replies follow the language of each question.
+Start Perfumer and open **Settings / LLM connection**. Select OpenAI, Claude / Anthropic, DeepSeek, 书生 / Shanghai AI Lab (Sage-A1.5), or a custom OpenAI-compatible service, then enter your endpoint, an available model ID, and API key. Claude uses the Anthropic Messages protocol. Use **Test connection** to send a short test request; it does not send your conversations or attachments, but the provider may count it as API usage. Save the settings you want to use. The sample has no credential. Choose a model that supports tool calls. Interface language affects the UI; replies follow the language of each question.
 
-The built-in option expects an already installed `perfumer-qwen3.8:27b-q4` at `http://127.0.0.1:8262`. No LLM weights are downloaded by this repository. The launcher can start the installed Ollama service when built-in mode is selected; it also checks/reconnects it when the web app is already running. Set the Ollama executable/model-library paths in the optional deployment file if discovery does not find them. `-NoLocalLLM` skips this recovery for externally managed endpoints. The built-in endpoint is fixed to loopback port 8262; keep `ollama_host` consistent.
+For the source launcher, the built-in option expects an already installed `perfumer-qwen3.8:27b-q4` at `http://127.0.0.1:8262`. No LLM weights are downloaded by this repository or included in the desktop installer. The source launcher can start the installed Ollama service when built-in mode is selected; it also checks/reconnects it when the web app is already running. Set the Ollama executable/model-library paths in the optional deployment file if discovery does not find them. `-NoLocalLLM` skips this recovery for externally managed endpoints. The built-in endpoint is fixed to loopback port 8262; keep `ollama_host` consistent. The desktop edition connects to existing services and does not start or manage Ollama.
 
-Context options include 16K through 256K and the tested 252K (258,048) setting. Larger settings create application-specific aliases that reference existing local weights. Actual resident capacity is verified before inference. Input and output share this budget; full-capacity long-prompt stress testing has not been performed.
+New configurations default to a 128K context budget in **Auto** mode. Auto uses detected model capacity when available and falls back to 128K when the service does not report it; a manual budget can be entered for a known model limit. Existing explicitly configured manual budgets are preserved. Only the older unconfigured 16,384-token placeholder migrates to 128K Auto. Input and output share the context budget; selecting a budget does not prove a provider supports it, and full-capacity long-prompt stress testing has not been performed.
 
 ## 5. Configure QE for relaxation
 
@@ -73,7 +77,7 @@ Linux QE execution is supported by the helper but the complete scientific workfl
 | --- | --- |
 | GitHub 404 / download denied | Sign in with a repository-authorized account. |
 | No model connected | Configure your own compatible LLM endpoint or start the installed local model. |
-| Missing or mismatched checkpoint | Obtain the exact Perfumer-band model v1.0 asset; do not rename the older release checkpoint. |
+| Missing or mismatched checkpoint | Obtain the exact Perfumer-band model asset; do not rename the older release checkpoint. |
 | Missing QE or pseudopotentials | Configure the QE file and matching SSSP assets; no simulated QE fallback exists. |
 | Missing material library | Install an authorized input-only corpus, or continue with uploaded/built-in structures. |
 | Test worker cannot import numpy | Set `PERFUMER_PYTHON` to the Python environment containing the scientific dependencies. |

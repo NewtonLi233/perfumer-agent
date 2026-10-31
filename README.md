@@ -1,8 +1,10 @@
-# Windows 1.4.0
+# Windows 1.5.0
+
+新版：接入 Perfumer-band model 2.0 的固定全局能带序号输入与独立特征架构；支持书生 Sage-A1.5；累计任务预算提高到 256 轮 / 800M 词元，右侧悬浮统计在打开 Results 时隐藏；修复首次 WSL 安装与设置页重复工作区说明。详见 [1.5.0 发布说明](docs/RELEASE-1.5.0.md)。
 
 本次发布 Windows x64 版本，macOS 暂缓发布。
 
-新增：Perfumer relax model v1.0 独立签名更新/本地导入及回退；可选 Google Search 与 Web fetch；从真实母结构生成替位/应变虚拟候选，并导出 JSON/CIF/POSCAR、预测能带与 CSV 筛选表。附件名称与会话标题分离。已修复会话文件越界、API 重定向、任务取消、数值上下文预算与语言切换竞态。
+新增：Perfumer-relax model 独立签名更新/本地导入及回退；可选 Google Search 与 Web fetch；从真实母结构生成替位/应变虚拟候选，并导出 JSON/CIF/POSCAR、预测能带与 CSV 筛选表。附件名称与会话标题分离。已修复会话文件越界、API 重定向、任务取消、数值上下文预算与语言切换竞态。
 
 Google Search 使用单独配置的 Google API 密钥（默认搜索模型 `gemini-3.8-flash`）；Web fetch 不要求密钥。两者都可跳过，默认关闭。开启后可用于对话研究，当前请求要求离线时保持离线。真实上传结构优先；没有结构时通过已启用的联网功能查找、下载、解析实际结构，否则提示上传或配置联网。搜索摘要不能替代晶体坐标。虚拟候选与预测能带不能证明稳定性、可合成性或未计算的新性质。
 
@@ -14,12 +16,12 @@ Google Search 使用单独配置的 Google API 密钥（默认搜索模型 `gemi
 
 A local materials-science workspace for crystal structures, relaxation, and band prediction. Describe a task in English or Chinese, upload a CIF/POSCAR/JSON structure, and inspect the geometry, predicted bands, optimization traces, and downloadable results in one workspace.
 
-Perfumer Desktop **1.4.0** packages this materials research application as a Windows app with a white interface, **Perfumer relax model v1.0**, **Perfumer-band model v1.0**, and their scientific Python runtime included. This repository also contains the application source. Repository access and desktop distribution require the owner's authorization; existing third-party licenses and notices still apply.
+Perfumer Desktop **1.5.0** packages this materials research application as a Windows app with a white interface, **Perfumer-relax model**, **Perfumer-band model**, and their scientific Python runtime included. This repository also contains the application source. Repository access and desktop distribution require the owner's authorization; existing third-party licenses and notices still apply.
 
 ## What it does
 
 - **Structure workflows:** inspect crystal symmetry and bonded layers; prepare monolayers with vacuum; preserve uploaded geometry unless you explicitly request a transformation or relaxation.
-- **Real calculations:** Perfumer relax model v1.0 pre-relaxation (MACE/FIRE; 100 fixed steps by default), followed by actual Quantum ESPRESSO/PBE refinement, then Perfumer-band model v1.0 with the pinned Perfumer-band model v1.0 checkpoint. Failed or unconverged QE runs cannot be presented as successful relaxation.
+- **Real calculations:** Perfumer-relax model pre-relaxation (MACE/FIRE; 100 fixed steps by default), followed by actual Quantum ESPRESSO/PBE refinement, then Perfumer-band model with the pinned Perfumer-band model checkpoint. Failed or unconverged QE runs cannot be presented as successful relaxation.
 - **Input-only material library:** search formulas or MP IDs and explicitly load a candidate. Exact geometry matching can reuse the original full k path and known conditions, then run new model inference. Reference band answers are never loaded.
 - **Usable conversations:** staged attachments, short titles, archive/delete menus, persistent sidebar, per-turn response language, and one send/stop button. UI language is independent of response language.
 - **Inspect and export:** light crystal/displacement views, spin-channel selection, unchanged raw prediction values, collapsible downloads, and result ZIP archives.
@@ -28,7 +30,7 @@ Perfumer Desktop **1.4.0** packages this materials research application as a Win
 
 ## Windows desktop installer
 
-Obtain `Perfumer-Setup-1.2.2-win-x64.exe` from the approved distributor. It installs for your Windows user, creates desktop and Start menu shortcuts, and opens as `Perfumer.exe`. Electron supplies the UI runtime; the included Python **3.12.10**, CPU PyTorch **2.5.1+cpu**, and scientific models are configured automatically. No separate Python installation or scientific model download/path selection is needed.
+Obtain `Perfumer-Setup-1.5.0-win-x64.exe` from the approved distributor. It installs for your Windows user, creates desktop and Start menu shortcuts, and opens as `Perfumer.exe`. Electron supplies the UI runtime; the included Python **3.12.10**, CPU PyTorch **2.5.1+cpu**, and scientific models are configured automatically. No separate Python installation or scientific model download/path selection is needed.
 
 Perfumer opens the workspace directly. Open **File → Dependencies & models…** for **Verify included models**, **Check scientific runtime**, optional managed QE setup, or advanced Git Bash, material-library, and QE paths. The optional QE setup downloads its own WSL 2 environment, QE 7.5 binary packages, and verified SSSP pseudopotentials; Windows WSL prerequisites may require administrator permission and a restart. Configure your existing chat service in **Settings / LLM connection** and use **Test connection**. New context settings use 128K Auto with capacity detection and an editable manual budget.
 
@@ -48,7 +50,7 @@ The installer shows extraction progress and initially uses Chinese on Chinese-la
 4. Follow [Source installation and asset setup](INSTALL.md). For this source workflow, install dependencies, obtain the scientific weights, configure your LLM, and configure QE if you need relaxation.
 5. To run from source on Windows, use **Install-Perfumer.cmd**, then **Start-Perfumer.cmd**. Open **http://127.0.0.1:8261**. The desktop installer does not require these scripts.
 
-**The GitHub source ZIP contains application source, examples, tests, and setup scripts.** Unlike the authorized desktop installer, this source archive does not include scientific weights or a Python runtime. Source users install those assets separately, along with any optional dependencies. The existing [v1.1.0 release](https://github.com/NewtonLi233/perfumer-agent/releases/tag/v1.1.0) is historical; its old band checkpoint is **not** a substitute for the required Perfumer-band model v1.0 checkpoint. See the exact hashes and source acquisition steps in [Models and assets](MODELS.md).
+**The GitHub source ZIP contains application source, examples, tests, and setup scripts.** Unlike the authorized desktop installer, this source archive does not include scientific weights or a Python runtime. Source users install those assets separately, along with any optional dependencies. The existing [v1.1.0 release](https://github.com/NewtonLi233/perfumer-agent/releases/tag/v1.1.0) is historical; its old band checkpoint is **not** a substitute for the required Perfumer-band model checkpoint. See the exact hashes and source acquisition steps in [Models and assets](MODELS.md).
 
 ## Example requests
 

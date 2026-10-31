@@ -9,7 +9,8 @@ const response=data=>new Response(JSON.stringify(data),{headers:{'content-type':
 const completion={choices:[{message:{role:'assistant',content:'OK'},finish_reason:'stop'}]};
 
 await test('presets expose all requested providers',()=>{
-  assert.deepEqual(LLM_PRESETS.map(p=>p.id),['custom','openai','anthropic','deepseek']);
+  assert.deepEqual(LLM_PRESETS.map(p=>p.id),['custom','openai','anthropic','deepseek','intern']);
+  assert.equal(LLM_PRESETS.find(p=>p.id==='intern').model,'Sage-A1.5');
   assert.equal(normalizeBaseURL('https://api.anthropic.com/v1/','anthropic'),'https://api.anthropic.com');
 });
 await test('saved key is retained only for the same provider and normalized destination',()=>{
@@ -22,7 +23,7 @@ await test('saved key is retained only for the same provider and normalized dest
   assert.throws(()=>resolveConnectionInput({base_url:'file:///tmp/model'},saved),/HTTP/);
   assert.throws(()=>resolveConnectionInput({provider:'unknown'},saved),/supported/);
 });
-for(const provider of ['openai','anthropic','deepseek','custom'])await test(provider+' performs an actual harmless completion request',async()=>{
+for(const provider of ['openai','anthropic','deepseek','intern','custom'])await test(provider+' performs an actual harmless completion request',async()=>{
   let called=0;
   const config=cfg(provider),result=await testLlmConnection(config,{fetchImpl:async(url,options)=>{
     called++;const body=JSON.parse(options.body);
@@ -74,7 +75,7 @@ const openaiSse=()=>[
   {id:'test',choices:[{index:0,delta:{role:'assistant',tool_calls:[{index:0,id:'call_test',type:'function',function:{name:tool.name,arguments:'{"structure_spec":"test.cif"}'}}]},finish_reason:null}]},
   {id:'test',choices:[{index:0,delta:{},finish_reason:'tool_calls'}]},
 ].map(data=>'data: '+JSON.stringify(data)+'\n\n').join('')+'data: [DONE]\n\n';
-for(const provider of ['openai','anthropic','deepseek','custom'])await test(provider+' streams tool calls using its real SDK protocol',async()=>{
+for(const provider of ['openai','anthropic','deepseek','intern','custom'])await test(provider+' streams tool calls using its real SDK protocol',async()=>{
   const config=cfg(provider),runtime=createLlmRuntime(config);let sent;
   const fakeFetch=async(url,options)=>{
     sent=JSON.parse(options.body);const headers=new Headers(options.headers);
@@ -90,11 +91,35 @@ for(const provider of ['openai','anthropic','deepseek','custom'])await test(prov
   assert.equal(result.stopReason,'toolUse',result.errorMessage);const call=result.content.find(item=>item.type==='toolCall');
   assert.equal(call.name,tool.name);assert.deepEqual(call.arguments,{structure_spec:'test.cif'});assert.equal(sent.stream,true);
   if(provider==='openai'||provider==='anthropic')assert.equal(sent.temperature,undefined);
+  if(provider==='intern')assert.equal(sent.reasoning_effort,undefined);
   if(provider==='anthropic'){
     const next={...context,messages:[...context.messages,result,{role:'toolResult',toolCallId:call.id,toolName:call.name,content:[{type:'text',text:'Test structure inspected.'}],isError:false,timestamp:2}]};
     await runtime.api.streamSimple(runtime.model,next,{apiKey:config.api_key,fetch:fakeFetch,maxRetries:0}).result();
     assert.ok(sent.messages.some(m=>m.role==='assistant'&&Array.isArray(m.content)&&m.content.some(c=>c.type==='tool_use')));
     assert.ok(sent.messages.some(m=>m.role==='user'&&Array.isArray(m.content)&&m.content.some(c=>c.type==='tool_result'&&c.tool_use_id===call.id)));
   }
+});
+await test('Sage preserves streamed reasoning, tool results and usage across turns',async()=>{
+  const config={...cfg('intern'),model:'Sage-A1.5'},runtime=createLlmRuntime(config);let sent;
+  const sse=[
+    {id:'sage',choices:[{index:0,delta:{role:'assistant',reasoning_content:'Inspect the supplied test structure.'},finish_reason:null}]},
+    {id:'sage',choices:[{index:0,delta:{tool_calls:[{index:0,id:'call_sage',type:'function',function:{name:tool.name,arguments:'{"structure_spec":"test.cif"}'}}]},finish_reason:null}]},
+    {id:'sage',choices:[{index:0,delta:{},finish_reason:'tool_calls'}]},
+    {id:'sage',choices:[],usage:{prompt_tokens:120,completion_tokens:24,total_tokens:144}},
+  ].map(data=>'data: '+JSON.stringify(data)+'\n\n').join('')+'data: [DONE]\n\n';
+  const fakeFetch=async(_url,options)=>{sent=JSON.parse(options.body);return new Response(sse,{headers:{'content-type':'text/event-stream'}});};
+  const options={apiKey:config.api_key,fetch:fakeFetch,maxRetries:0,maxTokens:512,onPayload:body=>llmPayload(config,body)};
+  const result=await runtime.api.streamSimple(runtime.model,context,options).result();
+  assert.equal(result.stopReason,'toolUse',result.errorMessage);
+  assert.equal(result.content.find(item=>item.type==='thinking')?.thinking,'Inspect the supplied test structure.');
+  assert.equal(result.usage.input,120);assert.equal(result.usage.output,24);
+  const call=result.content.find(item=>item.type==='toolCall');
+  await runtime.api.streamSimple(runtime.model,{...context,messages:[...context.messages,result,
+    {role:'toolResult',toolCallId:call.id,toolName:call.name,content:[{type:'text',text:'Test structure inspected.'}],isError:false,timestamp:2}]},options).result();
+  const assistant=sent.messages.find(message=>message.role==='assistant');
+  assert.equal(assistant.reasoning_content,'Inspect the supplied test structure.');
+  assert.equal(assistant.tool_calls[0].id,call.id);
+  assert.ok(sent.messages.some(message=>message.role==='tool'&&message.tool_call_id===call.id));
+  assert.equal(sent.reasoning_effort,undefined);assert.equal(sent.max_tokens,512);
 });
 console.log(`${count} provider tests passed. All provider requests were mocked; no real API, model or scientific job was used.`);

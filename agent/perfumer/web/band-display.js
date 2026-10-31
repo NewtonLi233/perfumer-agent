@@ -8,6 +8,19 @@
     && rows[0].length > 0 && rows.every(row => Array.isArray(row) && row.length === rows[0].length
       && row.every(Number.isFinite));
 
+  // v2 predicts a caller-selected global rank window for each spin channel.
+  // Labels must follow that window instead of restarting at zero or borrowing
+  // the other spin's indices. Historical files can still carry explicit IDs.
+  function bandIds(res, spinIndex, width) {
+    const ranks=res?.requested_band_indices?.[spinIndex];
+    if(Array.isArray(ranks)&&ranks.length===width&&ranks.every(value=>Number.isSafeInteger(value)&&value>0))
+      return ranks.map(String);
+    const saved=res?.band_ids;
+    if(Array.isArray(saved)&&saved.length===width&&saved.every(value=>typeof value==='string'||Number.isFinite(value)))
+      return saved.map(value=>String(value).slice(0,80));
+    return Array.from({length:width},(_,index)=>String(index+1));
+  }
+
   function endpointSlope(h0, h1, d0, d1) {
     const value = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
     if (Math.sign(value) !== Math.sign(d0)) return 0;
@@ -175,21 +188,27 @@
     return {labels,rows:occupied.length,height:occupied.length*lineHeight};
   }
 
+  const fixedRanks=res=>res?.band_axis_semantics==='fixed_global_energy_rank'
+    ||res?.spectral_contract?.selection_rule==='fixed_global_energy_rank'
+    ||res?.model_provenance?.output_semantics==='fixed_global_energy_rank'
+    ||res?.analysis?.rank_order?.intended==='fixed_global_energy_rank';
+
   // Recalculate historical analyses from the same original columns as new runs.
   // Rank inversions remain diagnostic; group extrema require no sorting.
   function assess(res={}){
     const valid=channels=>Array.isArray(channels)&&[1,2].includes(channels.length)
       &&channels.every(rows=>validMatrix(rows)&&rows[0].length===12&&rows.length===channels[0].length);
     const raw=valid(res.raw_eigenvalues_ev)?res.raw_eigenvalues_ev:null;
-    const channels=raw||res.eigenvalues_ev,convention=res.convention==='vbm'?'vb':res.convention;
-    function metrics(gap){return {nominalGap:gap,bandGap:gap>1e-6?gap:null,bandOverlap:gap< -1e-6?-gap:null,
+    const channels=raw||res.eigenvalues_ev,convention=res.convention==='vbm'?'vb':res.convention,fixed=fixedRanks(res);
+    function metrics(gap){return fixed?{nominalGap:gap,bandGap:null,bandOverlap:null,requestedGroupSeparation:true,
+      classification:'requested_group_separation'}:{nominalGap:gap,bandGap:gap>1e-6?gap:null,bandOverlap:gap< -1e-6?-gap:null,
       classification:gap>1e-6?'predicted_positive_gap':gap< -1e-6?'predicted_band_overlap':'predicted_near_zero'};}
     if(convention!==undefined&&!['vb','fermi'].includes(convention))return {status:'unavailable'};
     if((res.smoothed===true&&!raw)||channels===undefined){
       const saved=res.analysis||{},out={status:'saved',source:'saved_analysis',reference:'model_reference_zero'};
       if(convention==='fermi'&&Number.isFinite(saved.n_channels_crossing_model_zero))out.crossings=saved.n_channels_crossing_model_zero;
       else if(convention!=='fermi'&&Number.isFinite(saved.nominal_indirect_gap_ev))Object.assign(out,metrics(saved.nominal_indirect_gap_ev));
-      else if(convention!=='fermi'&&Number.isFinite(saved.band_gap_ev))out.bandGap=saved.band_gap_ev;
+      else if(!fixed&&convention!=='fermi'&&Number.isFinite(saved.band_gap_ev))out.bandGap=saved.band_gap_ev;
       return out;
     }
     if(!valid(channels)||!['vb','fermi'].includes(convention))return {status:'unavailable'};
@@ -201,5 +220,5 @@
     return {status:'predicted',source:'raw_model_samples',violations,reference:'model_reference_zero',
       ...(convention==='vb'?metrics(cbm-vbm):{crossings,classification:'reference_zero_crossings'})};
   }
-  root.PerfumerBandDisplay = Object.freeze({compute,layoutLabels,assess});
+  root.PerfumerBandDisplay = Object.freeze({compute,layoutLabels,assess,bandIds,fixedRanks});
 })(typeof window === 'undefined' ? globalThis : window);

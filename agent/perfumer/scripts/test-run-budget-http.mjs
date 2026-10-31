@@ -88,9 +88,9 @@ try{
   const continued=await chat({session:'bounded',message:'Summarize the existing results without recalculating.',continue_run_id:stoppedId});
   assert.equal(continued.at(-1).status,'completed');saved=await api('/api/sessions/bounded');
   assert.equal(saved.run.budget.task_id,originalBudget.task_id);assert.equal(saved.run.budget.requests_started,3);
-  assert.equal(saved.run.budget.request_limit,66);assert.equal(saved.run.budget.grants,2);
+  assert.equal(saved.run.budget.request_limit,258);assert.equal(saved.run.budget.grants,2);
   assert(saved.run.budget.tokens_charged>originalBudget.tokens_charged);
-  assert.equal(saved.run.budget.token_limit,originalBudget.tokens_charged+2_000_000);
+  assert.equal(saved.run.budget.token_limit,originalBudget.tokens_charged+800_000_000);
   assert.equal((await api('/api/chat',{session:'bounded',continue_run_id:stoppedId},409)).code,'RUN_CHANGED');
   const newTask=await chat({session:'bounded',message:'A separate new request.'});
   assert.equal(newTask.at(-1).run.budget.requests_started,1);

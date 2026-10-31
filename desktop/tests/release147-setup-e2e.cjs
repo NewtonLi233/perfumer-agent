@@ -98,6 +98,26 @@ async function capture(name){if(process.env.PERFUMER_147_CAPTURE!=='1')return;tr
    assert(await page.locator('#qe-install').isEnabled());
    return {text:await page.locator('#qe-section').innerText()};
  });
+ await test('workspace introduction belongs only to Models and runtime across repeated category switches',async()=>{
+   for(let repeat=0;repeat<3;repeat++)for(const category of ['models','connection','updates','data','advanced']){
+     await page.locator('#setup-tab-'+category).click();
+     assert.equal(await page.locator('#workspace-section').isVisible(),category==='models');
+     assert.equal(await page.locator('#workspace-section').count(),1);
+     await page.evaluate(()=>paintLanguage());
+     assert.equal(await page.locator('#workspace-section').isVisible(),category==='models');
+   }
+   await page.locator('#setup-tab-models').click();return {categorySwitches:15,duplicateWorkspaceCards:0};
+ });
+ await test('canonical model names keep distinct versions in update status and selectors',async()=>{
+   await page.locator('#setup-tab-updates').click();
+   await page.evaluate(()=>{const release=name=>({current:{label:name,version:'bundled',releaseVersion:'2.0.0'},selected:{label:name,version:'2.1.0'},installed:[{label:name,version:'2.1.0'},{label:name,version:'2.2.0'}]});paintUpdates(release('Perfumer-band model'));paintRelaxUpdates(release('Perfumer-relax model'));});
+   for(const prefix of ['update','relax-update']){
+     const options=await page.locator('#'+prefix+'-version option').allTextContents();
+     assert(options[0].includes('2.0.0'));assert(options[1].includes('2.1.0'));assert(options[2].includes('2.2.0'));
+     assert.match(await page.locator('#'+prefix+'-current').innerText(),/2\.0\.0.*2\.1\.0/);
+   }
+   await page.locator('#setup-tab-models').click();return {distinctVersions:true};
+ });
  await test('only measured transfer bytes become determinate progress; later phases reset it',async()=>{
    await fixture({state:'installing',phase:'download',running:true,progress:{bytes:5242880,total:10485760,download:'qe-runtime'}});await repaint();
    assert.equal(Number(await page.locator('#qe-progress').getAttribute('value')),5242880);

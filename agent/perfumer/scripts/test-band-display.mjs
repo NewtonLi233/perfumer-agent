@@ -25,6 +25,28 @@ function exactKnots(result, output, source = result.eigenvalues_ev[0]) {
 let tests = 0;
 function test(name, callback) {callback(); tests++; console.log('ok', name);}
 
+test('v2 global ranks remain specific to each spin; legacy IDs remain available',()=>{
+  const ids=(res,spin,width)=>Array.from(context.window.PerfumerBandDisplay.bandIds(res,spin,width));
+  const result={requested_band_indices:[[13,14,15],[20,21,22]],band_ids:['legacy-a','legacy-b','legacy-c']};
+  assert.deepEqual(ids(result,0,3),['13','14','15']);
+  assert.deepEqual(ids(result,1,3),['20','21','22']);
+  assert.deepEqual(ids({band_ids:result.band_ids},0,3),result.band_ids);
+  assert.deepEqual(ids({requested_band_indices:[[13,14,15]]},1,3),['1','2','3']);
+  assert.deepEqual(ids({requested_band_indices:[[-1,0,1]]},0,3),['1','2','3']);
+});
+
+test('fixed-rank windows report signed group separation without asserting occupations or a gap',()=>{
+  const assess=result=>JSON.parse(JSON.stringify(context.window.PerfumerBandDisplay.assess(result)));
+  const row=Array.from({length:12},(_,i)=>i),source={convention:'vb',band_axis_semantics:'fixed_global_energy_rank',eigenvalues_ev:[[row,row]]};
+  const positive=assess(source);assert.equal(positive.nominalGap,1);assert.equal(positive.bandGap,null);
+  assert.equal(positive.bandOverlap,null);assert.equal(positive.requestedGroupSeparation,true);
+  const overlap=assess({...source,eigenvalues_ev:[[row,row.map(value=>value+3)]]});
+  assert.equal(overlap.nominalGap,-2);assert.equal(overlap.bandGap,null);assert.equal(overlap.bandOverlap,null);
+  const saved=assess({...source,eigenvalues_ev:undefined,analysis:{band_gap_ev:99}});assert.equal(saved.bandGap,undefined);
+  const known=assess({...source,eigenvalues_ev:undefined,analysis:{nominal_indirect_gap_ev:2,band_gap_ev:99}});
+  assert.equal(known.nominalGap,2);assert.equal(known.bandGap,null);
+});
+
 test('curves pass through every exact noisy sample; no sample is denoised or adjusted', () => {
   const result = fixture(), before = JSON.stringify(result), output = compute(result, true);
   exactKnots(result, output);

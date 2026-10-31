@@ -17,6 +17,9 @@ function normalizeSaved(saved = {}, convention) {
   if (convention !== undefined && !['vb', 'vbm', 'fermi'].includes(convention))
     return {validity: {status: 'unavailable', reasons: []}};
   const analysis = {...saved, is_metallic_by_prediction: null, eligible_for_metallicity_target: false};
+  if (saved.rank_order?.intended === 'fixed_global_energy_rank' || saved.classification === 'requested_group_separation')
+    return {...analysis, band_gap_ev:null, band_overlap_ev:null, eligible_for_gap_target:false,
+      occupation_evidence:'caller_requested_window_only'};
   if (saved.rank_order) analysis.rank_order = {...saved.rank_order, role: 'diagnostic', affects_band_group_analysis: false};
   if (saved.validity?.status === 'rank_inconsistent') analysis.validity = {status: 'predicted', reasons: []};
   if (convention === 'fermi') {
@@ -98,7 +101,20 @@ export function bandAnalysisForResult(result = {}) {
   else Object.assign(analysis, {classification: 'reference_zero_crossings', spin_rank_channels_crossing_model_zero: crossing,
     bands_crossing_model_zero: [...new Set(crossing.map(item => item.rank))].sort((a, b) => a - b),
     n_channels_crossing_model_zero: crossing.length});
-  if (source.length > 1) analysis.spin_channels = source.map(rows => bandAnalysisForResult({convention, eigenvalues_ev: [rows]}));
+  if (result.band_axis_semantics === 'fixed_global_energy_rank') {
+    analysis.rank_order.intended = 'fixed_global_energy_rank';
+    analysis.rank_order.architecturally_enforced = true;
+    analysis.energy_reference = result.energy_reference || analysis.energy_reference;
+    analysis.requested_band_indices = result.requested_band_indices;
+    analysis.band_gap_ev = null;
+    analysis.band_overlap_ev = null;
+    analysis.eligible_for_gap_target = false;
+    analysis.occupation_evidence = 'caller_requested_window_only';
+    if (convention === 'vb') analysis.classification = 'requested_group_separation';
+  }
+  if (source.length > 1) analysis.spin_channels = source.map((rows, spin) => bandAnalysisForResult({convention,
+    eigenvalues_ev: [rows], band_axis_semantics:result.band_axis_semantics, energy_reference:result.energy_reference,
+    requested_band_indices:result.requested_band_indices?.[spin] ? [result.requested_band_indices[spin]] : undefined}));
   return analysis;
 }
 
@@ -110,6 +126,7 @@ export function bandAnalysisSummary(value = {}, language = 'en') {
   const prefix = saved ? (zh ? '已保存结果：' : 'Saved result: ') : '';
   if (finite(analysis.nominal_indirect_gap_ev)) {
     const gap = analysis.nominal_indirect_gap_ev;
+    if (analysis.classification === 'requested_group_separation') return prefix + (zh ? `请求带组间隔 ${format(gap)} eV。` : `Requested-group separation: ${format(gap)} eV.`);
     if (gap < -tolerance) return prefix + (zh ? `预测带组重叠 ${format(-gap)} eV。` : `Predicted band-group overlap: ${format(-gap)} eV.`);
     if (gap > tolerance) return prefix + (zh ? `预测带隙 ${format(gap)} eV。` : `Predicted band gap: ${format(gap)} eV.`);
     return prefix + (zh ? `预测带组间隔 ${format(gap)} eV（近零）。` : `Predicted band-group separation: ${format(gap)} eV (near zero).`);

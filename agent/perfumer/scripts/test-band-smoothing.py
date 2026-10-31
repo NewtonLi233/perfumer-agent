@@ -16,17 +16,12 @@ import unittest
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-tree = ast.parse((ROOT / 'python/band_infer.py').read_text(encoding='utf-8'))
-names = {'analyse_bands', 'predict_bands', '_segment_breaks'}
-scope = {'np': np}
-exec(compile(ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names],
-    type_ignores=[]), str(ROOT / 'python/band_infer.py'), 'exec'), scope)
 sys.path.insert(0, str(ROOT / 'python'))
+import torch
+from unittest.mock import patch
+import band_infer as bi
 from result_exports import export_result
 from band_analysis import analyse_bands
-scope['analyse_bands'] = analyse_bands
-scope['plan_structure'] = lambda *args: {'encoder_k_chunk': 32}
-scope['check_cancelled'] = lambda: None
 
 
 def values(n=35):
@@ -48,18 +43,16 @@ class BandSamplePreservationTests(unittest.TestCase):
         calls = []
         def prediction(*args):
             calls.append(True)
-            return raw  # Deliberately share storage to detect accidental mutation.
-        scope.update(load_model=lambda device: (SimpleNamespace(encoder=SimpleNamespace()), None, {'args': {'cutoff': 6.0}}),
-            auto_kpath_labelled=lambda *args: (k, labels, x.tolist(), list(breaks)),
-            build_record=lambda *args, **kwargs: SimpleNamespace(set_tokens=[0]),
-            mace_dim_of=lambda state: 0, use_symm_of=lambda state: False,
-            CATEGORICAL_ORDER=['band_convention'], convention_token=lambda value: 1,
-            predict_material=prediction, torch=SimpleNamespace(device=lambda value: value),
-            MACE_MODEL=None, MACE_NORM=None, BAND_IDS=list(range(12)))
-        scope['bp_predict'] = SimpleNamespace(geometry_protocol=lambda: {'name': 'test-periodic-input'})
-        structure = {'lattice': np.eye(3).tolist(), 'sites': [{'element': 'Si', 'frac': [0, 0, 0]}]}
-        result = scope['predict_bands'](structure, smooth=smoothing, n_spin=raw.shape[0],
-            **({'kpath_frac': k.tolist()} if custom_path else {}))
+            return torch.from_numpy(raw)
+        fake = SimpleNamespace(hermitian=SimpleNamespace(), forward_spectrum=prediction)
+        structure = {'lattice': (np.eye(3)*2*np.pi).tolist(), 'sites': [{'element': 'Si', 'frac': [0, 0, 0]}]}
+        with patch.object(bi, 'load_model', return_value=(fake, {}, {'provenance':{}})), \
+             patch.object(bi, 'encode_fixed_input', return_value={}), \
+             patch.object(bi, 'plan_band_v2', return_value={'query_chunk':32}), \
+             patch.object(bi, 'auto_kpath_labelled', return_value=(k, labels, x.tolist(), list(breaks))):
+            result = bi.predict_bands(structure, convention='vb', smooth=smoothing, n_spin=raw.shape[0],
+                requested_band_indices=[list(range(1,13))]*raw.shape[0],
+                **({'kpath_frac': k.tolist()} if custom_path else {}))
         self.assertEqual(len(calls), 1, 'A connecting-curve request must not trigger extra predictions')
         np.testing.assert_array_equal(raw, before)
         return result, raw
@@ -79,21 +72,18 @@ class BandSamplePreservationTests(unittest.TestCase):
         self.assertEqual(requested['eigenvalues_ev'], plain['eigenvalues_ev'])
         self.assertEqual(requested['raw_eigenvalues_ev'], plain['eigenvalues_ev'])
         self.assertEqual(requested['analysis'], plain['analysis'])
-        self.assertEqual(requested['analysis'], scope['analyse_bands'](raw, 'vb'))
+        self.assertEqual(requested['analysis'], analyse_bands(raw, 'vb', fixed_ranks=[list(range(1,13))]*raw.shape[0]))
         self.assertFalse(plain['display_smoothing']['requested'])
         self.assertTrue(requested['display_smoothing']['requested'])
         self.assertNotIn('raw_eigenvalues_ev', plain)
 
-    def test_no_filtering_clipping_sorting_or_endpoint_changes(self):
+    def test_invalid_order_is_rejected_instead_of_sorted(self):
         x, raw = values()
-        raw[:, 12, 2] = 927.183710249386
-        raw[:, 17, 5] = -573.639103468238
-        raw[0, ::2, :2] = raw[0, ::2, :2][:, ::-1]
-        raw[:, 0, :] += 123.421837210948
-        raw[:, -1, :] -= 934.291736184937
-        result, _ = self.predict_fixture(True, raw=raw, x=x)
-        np.testing.assert_array_equal(result['eigenvalues_ev'], raw)
-        self.assertEqual(result['analysis'], scope['analyse_bands'](raw, 'vb'))
+        raw[0, 12, 2] = 927.183710249386
+        before = raw.copy()
+        with self.assertRaisesRegex(ValueError, 'unordered'):
+            self.predict_fixture(True, raw=raw, x=x)
+        np.testing.assert_array_equal(raw, before)
 
     def test_all_spin_channels_are_preserved(self):
         x, raw = values()
@@ -109,7 +99,7 @@ class BandSamplePreservationTests(unittest.TestCase):
         x[18] = x[17]  # Existing path discontinuity; no added connecting sample.
         labels = {'G': [0, 18], 'M': [9], 'X': [17, 34]}
         result, _ = self.predict_fixture(True, raw=raw, x=x, breaks=[18], labels=labels)
-        self.assertEqual(result['kpath_x'], x.tolist())
+        np.testing.assert_allclose(result['kpath_x'], x, rtol=0, atol=1e-14)
         self.assertEqual(result['segment_breaks'], [18])
         self.assertEqual(result['highsym_labels'], labels)
         self.assertEqual(len(result['kpoints_frac']), raw.shape[1])

@@ -684,6 +684,15 @@ async function handleChat(req,res,isDemo) {
   if(isDemo&&sess.run?.budget&&sess.run.status!=='completed')
     return json(res,409,{error:'Continue or finish the current task before starting a demo here, or start a new conversation.',
       code:'RUN_BUDGET_CONTINUE_REQUIRED'});
+  if(isDemo){
+    const ranks=body.requested_band_indices;
+    const nSpin=body.n_spin??(Array.isArray(ranks)?ranks.length:0);
+    if(!['vb','fermi'].includes(body.convention)||
+      nSpin!==1||!Array.isArray(ranks)||ranks.length!==nSpin||
+      ranks.some(row=>!Array.isArray(row)||row.length!==12||row.some((rank,i)=>!Number.isSafeInteger(rank)||rank<1||(i>0&&rank!==row[i-1]+1))))
+      return json(res,400,{code:'BAND_V2_INPUT_REQUIRED',error:'The QE demo requires an explicit energy reference (convention) and requested_band_indices: one row of 12 consecutive positive one-based energy ranks. QE relaxation is scalar-spin only. Use direct band prediction for a validated collinear input. Do not infer band ranks from the formula.'});
+    body.n_spin=nSpin;
+  }
   if(!isDemo&&!body.message.trim()&&!attachments.length&&body.continue_run_id===undefined)return json(res,400,{error:'A message is required.'});
   const budget=isDemo?undefined:prepareRunBudget(sess.run,body.continue_run_id);
   if(!isDemo&&body.continue_run_id!==undefined&&!body.message.trim())
@@ -719,7 +728,7 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
   try {
     run.signal.throwIfAborted();
     if(isDemo){
-      await yield_demo({push},session,body.example||'GeSi',language,run.signal,cfg);
+      await yield_demo({push},session,body.example||'GeSi',language,run.signal,cfg,body);
     } else {
       if(!cfg.base_url||!cfg.model) throw new Error(language==='zh'?'请先在设置中填写模型接口及名称。':'Configure the model endpoint and name first.');
       if(cfg.builtin) {
@@ -823,9 +832,16 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
 }
 
 /* ---------- demo pipeline (no LLM) ---------- */
-async function yield_demo(channel, session, example, language = 'en', signal, cfg = loadConfig()) {
+async function yield_demo(channel, session, example, language = 'en', signal, cfg = loadConfig(), bandInput = {}) {
+  const bandRequest={structure_spec:example,convention:bandInput.convention,
+    requested_band_indices:bandInput.requested_band_indices,n_spin:bandInput.n_spin,
+    ...(bandInput.physical_conditions!==undefined?{physical_conditions:bandInput.physical_conditions}:{})};
+  channel.push({type:'status',text:language==='zh'?'正在验证能带输入和物理条件…':'Validating band inputs and physical conditions…'});
+  // Use the exact frozen feature encoder before an expensive QE relaxation.
+  // Preflight loads no weights and performs no model inference.
+  await runTool(session,'validate_band_input',bandRequest,undefined,signal);
   channel.push({ type: "status",
-    text: language === 'zh' ? `${example} 内置流程：Perfumer relax model → QE 弛豫 → ${bandModelIdentity().label} → 分析` : `Built-in pipeline for ${example}: Perfumer relax model → QE relaxation → ${bandModelIdentity().label} → analysis` });
+    text: language === 'zh' ? `${example} 内置流程：Perfumer-relax model → QE 弛豫 → ${bandModelIdentity().label} → 分析` : `Built-in pipeline for ${example}: Perfumer-relax model → QE relaxation → ${bandModelIdentity().label} → analysis` });
   channel.push({ type: "tool_call", name: "relax_structure",
     arguments: JSON.stringify({ structure_spec: example, fmax: 0.05 }) });
   let relax;
@@ -842,12 +858,11 @@ async function yield_demo(channel, session, example, language = 'en', signal, cf
     throw new Error(relax.advice || "QE relaxation has not converged; band prediction stopped.");
   }
 
-  channel.push({ type: "tool_call", name: "predict_band_structure",
-    arguments: JSON.stringify({ structure_spec: example, convention: "vb", use_relaxed: true }) });
+  const relaxedBandRequest={...bandRequest,use_relaxed:true};
+  channel.push({ type: "tool_call", name: "predict_band_structure", arguments: JSON.stringify(relaxedBandRequest) });
   let band;
   try {
-    band = await runTool(session, "predict_band_structure",
-      { structure_spec: example, convention: "vb", use_relaxed: true }, undefined, signal);
+    band = await runTool(session, "predict_band_structure", relaxedBandRequest, undefined, signal);
   } catch (e) {
     throw e;
   }
@@ -857,18 +872,18 @@ async function yield_demo(channel, session, example, language = 'en', signal, cf
   const a = band.analysis;
   const english =
     `### ${example} — analysis\n\n` +
-    `**Relaxation**: Perfumer relax model ran ${relax.phases[0].steps} optimizer steps (${relax.ai_step_mode}). ` +
+    `**Relaxation**: Perfumer-relax model ran ${relax.phases[0].steps} optimizer steps (${relax.ai_step_mode}). ` +
     `Quantum ESPRESSO PBE relax converged to max atomic force ${relax.fmax_final_ev_per_A} eV/Å. ` +
-    `Perfumer relax model ΔE=${relax.ai_energy_change_ev} eV; QE ΔE=${relax.qe_energy_change_ev} eV (separate energy references).\n\n` +
+    `Perfumer-relax model ΔE=${relax.ai_energy_change_ev} eV; QE ΔE=${relax.qe_energy_change_ev} eV (separate energy references).\n\n` +
     `**Bands**: ${band.model_version||bandModelIdentity().label} predicts 12 outputs under the ${band.convention} convention. ${bandAnalysisSummary(band,'en')} ` +
-    `most dispersive band #${a.most_dispersive_band} ` +
+    `most dispersive requested rank #${band.requested_band_indices?.[0]?.[a.most_dispersive_band]??a.most_dispersive_band+1} ` +
     `(span ${a.band_dispersion_ev[a.most_dispersive_band]} eV).\n\n` +
     `The right-hand panel shows the interactive band chart and the structure. ` +
     `Energies are in eV on the model reference scale.`;
   const chinese = `### ${example} 计算结果\n\n` +
-    `**弛豫**：Perfumer relax model 已完成 ${relax.phases[0].steps} 个优化步（${relax.ai_step_mode === 'fixed' ? '固定步数' : '最多步数'}）。` +
+    `**弛豫**：Perfumer-relax model 已完成 ${relax.phases[0].steps} 个优化步（${relax.ai_step_mode === 'fixed' ? '固定步数' : '最多步数'}）。` +
     `Quantum ESPRESSO 已收敛，最终最大原子力为 ${relax.fmax_final_ev_per_A} eV/Å。` +
-    `Perfumer relax model 能量变化 ${relax.ai_energy_change_ev} eV；QE 能量变化 ${relax.qe_energy_change_ev} eV，两阶段能量基准不同。\n\n` +
+    `Perfumer-relax model 能量变化 ${relax.ai_energy_change_ev} eV；QE 能量变化 ${relax.qe_energy_change_ev} eV，两阶段能量基准不同。\n\n` +
     `**能带**：${band.model_version||bandModelIdentity().label} 预测 ${band.eigenvalues_ev[0][0].length} 条输出。${bandAnalysisSummary(band,'zh')}` +
     `使用 QE 弛豫后的结构；能量零点为模型参考。`;
   channel.push({ type: "llm_delta", text: (language === 'zh' ? chinese : english) +

@@ -50,12 +50,29 @@ async function probe(id){
    const result=await probe('stopped');assert.equal(result.renders,2);assert.deepEqual(result.answers,[8500,8500]);assert.equal(result.seq,events.length);assert.equal(result.records,1);assert.equal(result.status,'budget_stopped');assert.equal(result.locked,false);assert(result.closed);assert(result.ms<15000);return result;
  });
  await test('budget stop is visible and does not send new work during reload or session switches',async()=>{
-   assert(await page.locator('#runBudget').isVisible());assert.match(await page.locator('#budgetTitle').innerText(),/budget|limit|stopped/i);
+   await page.evaluate(()=>closeArtifactsPanel());assert(await page.locator('#runBudget').isVisible());assert.match(await page.locator('#budgetTitle').innerText(),/budget|limit|stopped/i);
    assert.equal(posts.length,0);await page.evaluate(()=>PerfumerSelection.flush());await page.reload();await page.waitForFunction(()=>curSession==='stopped'&&!document.querySelector('#msgs').classList.contains('replay'));assert.equal(posts.length,0);
    await probe('other');await probe('stopped');assert.equal(posts.length,0);assert.equal(await page.evaluate(()=>resultStore.records.length),1);
    return {automaticChatRequests:posts.length,stopMessage:await page.locator('#runBudget').innerText()};
  });
+ await test('right task dock hides with Results, retains counters and stays above the composer',async()=>{
+   await page.evaluate(()=>{closeArtifactsPanel();updateRun({...currentRun,budget:{...currentRun.budget,request_limit:256,token_limit:800000000}});});
+   const dock=page.locator('#taskStatusDock');assert(await dock.isVisible());
+   assert.match(await page.locator('#budgetDetails').innerText(),/256/);assert.match(await page.locator('#budgetDetails').innerText(),/800,000,000/);
+   assert.match(await page.locator('#budgetContinue').innerText(),/256.*800M/);
+   const measure=()=>page.evaluate(()=>{const d=document.getElementById('taskStatusDock'),c=document.getElementById('inputrow'),r=d.getBoundingClientRect(),input=c.getBoundingClientRect(),button=getComputedStyle(document.getElementById('budgetContinue'));return {position:getComputedStyle(d).position,right:r.right,bottom:r.bottom,top:r.top,inputTop:input.top,width:innerWidth,background:button.backgroundColor,color:button.color};});
+   const layout=await measure();assert.equal(layout.position,'absolute');assert(layout.right<=layout.width);assert(layout.bottom<=layout.inputTop);assert.equal(layout.background,'rgb(34, 34, 34)');assert.equal(layout.color,'rgb(255, 255, 255)');
+   await page.waitForTimeout(500);await app.evaluate(async({BrowserWindow})=>{await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined,{stayHidden:true});});await page.waitForTimeout(200);
+   const png=await app.evaluate(async({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));fs.writeFileSync(path.join(evidence,'task-usage-floating.png'),Buffer.from(png,'base64'));
+   await page.evaluate(()=>openArtifacts());assert(!await dock.isVisible());assert.equal(await page.evaluate(()=>currentRun.budget.token_limit),800000000);
+   await page.evaluate(()=>closeArtifactsPanel());assert(await dock.isVisible());
+   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setBounds({width:760,height:700}));
+   await page.waitForFunction(()=>innerWidth<=760);const small=await measure();assert(small.right<=small.width);assert(small.bottom<=small.inputTop);assert(small.top>=0);
+   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setBounds({width:1440,height:1000}));
+   await page.evaluate(budget=>updateRun({...currentRun,budget}),budget);return {layout,small,resultsHide:true};
+ });
  await test('continuation requires a click and sends the stopped run identity exactly once',async()=>{
+   await page.evaluate(()=>closeArtifactsPanel());
    await page.locator('#inp').fill('Use the saved results and inspect only the remaining material.');
    await page.locator('#btnSend').click();assert.equal(posts.length,0);assert.equal(await page.locator('#inp').inputValue(),'Use the saved results and inspect only the remaining material.');
    const button=page.locator('#budgetContinue');assert(await button.isVisible());assert(await button.isEnabled());await button.click();await page.waitForFunction(()=>currentRun?.status==='completed');
@@ -72,7 +89,7 @@ async function probe(id){
    const result=await probe('frozen');assert.equal(result.seq,maxSeq);assert(result.renders<=deltas);assert(result.ms<20000);assert.equal(posts.length,1);assert(result.closed);return {...result,events:expected.length,deltas,frozenFixture:realFixture};
  });
  await test('restored budget stop survives a fresh Electron process and never calls a model',async()=>{
-   await probe('stopped');await page.evaluate(()=>PerfumerSelection.flush());await app.close();app=null;await launch(origin);await page.waitForFunction(()=>curSession==='stopped'&&currentRun?.status==='budget_stopped');assert.equal(posts.length,1);assert(await page.locator('#budgetContinue').isVisible());assert.deepEqual(await app.evaluate(()=>global.externalRequests),[]);assert.deepEqual(errors,[]);return {restartRestored:true,automaticModelRequests:0};
+   await probe('stopped');await page.evaluate(()=>PerfumerSelection.flush());await app.close();app=null;await launch(origin);await page.waitForFunction(()=>curSession==='stopped'&&currentRun?.status==='budget_stopped');assert.equal(posts.length,1);await page.evaluate(()=>closeArtifactsPanel());assert(await page.locator('#budgetContinue').isVisible());assert.deepEqual(await app.evaluate(()=>global.externalRequests),[]);assert.deepEqual(errors,[]);return {restartRestored:true,automaticModelRequests:0};
  });
  }catch(error){checks.push({name:'boot',passed:false,error:error.stack})}finally{save();await app?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));const failed=checks.filter(item=>!item.passed);console.log(JSON.stringify({passed:checks.length-failed.length,failed:failed.length,evidence}));if(failed.length)process.exitCode=1}
 })();

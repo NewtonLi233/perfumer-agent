@@ -6,7 +6,7 @@ import {createServer} from 'node:net';
 import http from 'node:http';
 import {createHash} from 'node:crypto';
 const exe=process.argv[2];if(!exe||!path.isAbsolute(exe))throw Error('Pass an absolute installed Perfumer.exe path.');
-const output=path.resolve('test-results'),profile=path.join(output,'Automated Installed Profile With Spaces '+Date.now());
+const output=path.resolve(process.argv[3]||'test-results'),profile=path.join(output,'Automated Installed Profile With Spaces '+Date.now());
 fs.mkdirSync(output,{recursive:true});
 const downloadDirectory=path.join(profile,'downloads');fs.mkdirSync(downloadDirectory,{recursive:true});
 const env={...process.env,PERFUMER_DESKTOP_DATA_DIR:profile};delete env.ELECTRON_RUN_AS_NODE;
@@ -77,6 +77,7 @@ try{
   await page.evaluate(()=>window.perfumerDesktop.openSetup());
   for(let i=0;i<100&&!app.windows().some(p=>p.url().endsWith('/setup.html'));i++)await new Promise(r=>setTimeout(r,100));
   const setup=app.windows().find(p=>p.url().endsWith('/setup.html'));
+  await setup.locator('#setup-tab-models').click();
   await setup.getByRole('button',{name:'Open workspace',exact:true}).waitFor();
   await setup.waitForFunction(()=>Math.round(document.getElementById('desktop-chrome').getBoundingClientRect().height)===44);
   await setup.waitForFunction(()=>!document.getElementById('refresh').disabled,null,{timeout:60000});
@@ -91,22 +92,31 @@ try{
   await setup.waitForFunction(()=>!document.getElementById('refresh').disabled,null,{timeout:60000});
   assert.match(await setup.locator('#runtime-status').innerText(),/ready|verified/i);
   passed('Scientific import verification runs only on request and keeps Open workspace enabled');
-  assert.deepEqual(await setup.locator('.model-card h3').allTextContents(),['Perfumer-band model v1.0','Perfumer relax model']);
+  assert.deepEqual(await setup.locator('.model-card h3').allTextContents(),['Perfumer-band model','Perfumer-relax model']);
   assert.equal(await setup.locator('.field input').count(),3);
   assert.equal(await setup.locator('input#python,input#band_checkpoint,input#relax_model').count(),0);
   await setup.getByRole('button',{name:'Verify included models',exact:true}).click();
-  await setup.waitForFunction(()=>/Band feature normalization:.*verified/i.test(document.getElementById('output').textContent),null,{timeout:60000});
+  await setup.waitForFunction(()=>['Perfumer-band model: SHA256 verified','Perfumer-relax model: SHA256 verified'].every(text=>document.getElementById('output').textContent.includes(text)),null,{timeout:60000});
   assert.doesNotMatch(await setup.locator('#output').innerText(),/mismatch|missing/i);
+  assert.equal((await setup.locator('#output').innerText()).trim().split('\n').length,2,'Only the independent band and relax assets are verified');
   passed('Both included scientific models verify their pinned hashes; embedded Python is ready without path selection');
   await setup.evaluate(()=>window.scrollTo(0,0));
   await setup.screenshot({path:path.join(output,'installed-setup.png')});
-  assert.ok((await setup.locator('body').innerText()).includes('does not download or start chat models'));passed('Setup separates included scientific models and optional chat services');
+  await setup.locator('#setup-tab-connection').click();
+  assert.ok((await setup.locator('#connection-section').innerText()).includes('does not download or start chat models'));
+  assert.equal(await setup.locator('#workspace-section').isVisible(),false);
+  passed('Setup separates included scientific models and optional chat services without repeating Your workspace');
+  await setup.locator('#setup-tab-updates').click();
   assert.equal(await setup.locator('#update-check').isDisabled(),true);
   assert.match(await setup.locator('#update-status').innerText(),/No trusted public update source/);
+  assert.match(await setup.locator('#update-current').innerText(),/Perfumer-band model · 2\.0\.0/);
+  assert.match(await setup.locator('#relax-update-current').innerText(),/Perfumer-relax model · 1\.0\.0/);
   passed('Model update settings expose version selection and accurately show unpublished source');
+  await setup.locator('#setup-tab-advanced').click();
   await setup.locator('#advanced-section summary').click();
   await setup.getByRole('button',{name:'Save optional paths',exact:true}).click();
   await setup.locator('#output').filter({hasText:'Saved.'}).waitFor();
+  await setup.locator('#setup-tab-models').click();
   await setup.getByRole('button',{name:'Open workspace',exact:true}).click();
   await page.getByRole('button',{name:'Maximize or restore',exact:true}).click();
   assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith('http:')).isMaximized()),true);
@@ -121,10 +131,11 @@ try{
   const green=await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.getClientRects().length).filter(e=>['color','backgroundColor','borderTopColor'].some(k=>{const n=getComputedStyle(e)[k].match(/[\d.]+/g)?.map(Number);return n?.length>=3&&n[1]>n[0]+15&&n[1]>n[2]+10;})).map(e=>e.id||e.className));
   assert.deepEqual(green,[]);passed('Workspace decorative colors contain no green accents');
   await page.getByRole('button',{name:'LLM connection',exact:true}).click();
-  for(const [provider,url] of [['openai','https://api.openai.com/v1'],['anthropic','https://api.anthropic.com'],['deepseek','https://api.deepseek.com']]){
+  for(const [provider,url] of [['openai','https://api.openai.com/v1'],['anthropic','https://api.anthropic.com'],['deepseek','https://api.deepseek.com'],['intern','https://discovery-api.intern-ai.org.cn/v1']]){
     await page.locator('#cf_provider').selectOption(provider);
     assert.equal(await page.locator('#cf_base').inputValue(),url);
     assert.ok((await page.locator('#cf_model').inputValue()).length>0);
+    if(provider==='intern')assert.equal(await page.locator('#cf_model').inputValue(),'Sage-A1.5');
     await page.locator('#cfTest').click();
     await page.locator('#cf_test_status').filter({hasText:'Enter an API key'}).waitFor();
   }

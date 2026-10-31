@@ -23,14 +23,14 @@ def memory():
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--source',required=True);parser.add_argument('--out',required=True);parser.add_argument('--mode',choices=['predict','cancel','large'],default='predict')
-    args=parser.parse_args();raw=json.loads(Path(args.source).read_text());structure=raw['input_structure']
+    args=parser.parse_args();raw=json.loads(Path(args.source).read_text(encoding='utf-8'));structure=raw['input_structure']
     import band_infer as bi
     before=memory();started=time.perf_counter();rows=[];results=[]
     if args.mode=='large':
         grid=np.indices((4,4,8)).reshape(3,-1).T
         structure=dict(lattice=np.diag([12.,12.,24.]).tolist(),sites=[dict(element='Si',frac=x.tolist()) for x in grid/np.array([4,4,8])])
         path=np.column_stack([np.linspace(0,.5,10),np.zeros((10,2))]).tolist()
-        result=bi.predict_bands(structure,convention='vb',kpath_frac=path,n_kpoints=10)
+        result=bi.predict_bands(structure,convention='vb',requested_band_indices=[list(range(1,13))],kpath_frac=path,n_kpoints=10)
         assert len(result['input_structure']['sites'])==128 and len(result['eigenvalues_ev'][0])==10
         assert result['resource_usage_plan']['estimated_peak_bytes']<=4*1024**3
         evidence=dict(passed=True,pid=os.getpid(),before=before,after=memory(),elapsed_seconds=time.perf_counter()-started,
@@ -40,7 +40,7 @@ def main():
         print(json.dumps(dict(profile_complete=True,pid=os.getpid(),evidence=args.out)),flush=True)
         return
     for i in range(3 if args.mode=='predict' else 1):
-        result=bi.predict_bands(structure,convention='vb',kpath_frac=raw['kpoints_frac'],n_kpoints=60)
+        result=bi.predict_bands(structure,model_input=raw['model_input'])
         assert 'model' not in bi._MODEL_CACHE[2] and 'model_ema' not in bi._MODEL_CACHE[2]
         rows.append(dict(iteration=i+1,**memory(),elapsed_seconds=time.perf_counter()-started))
         results.append(np.asarray(result['eigenvalues_ev']))
@@ -50,17 +50,17 @@ def main():
         assert all(np.array_equal(results[0],r) for r in results[1:])
         assert rows[-1]['rss_bytes']-rows[0]['rss_bytes']<256*1024**2
         # Compare identical full-path inputs under a genuinely smaller encoder chunk.
-        original_plan=bi.plan_structure
+        original_plan=bi.plan_band_v2
         def narrow_plan(*a,**kw):
-            plan=original_plan(*a,**kw);plan['encoder_k_chunk']=3;return plan
-        bi.plan_structure=narrow_plan
-        narrow=bi.predict_bands(structure,convention='vb',kpath_frac=raw['kpoints_frac'],n_kpoints=60)
+            plan=original_plan(*a,**kw);plan['query_chunk']=3;return plan
+        bi.plan_band_v2=narrow_plan
+        narrow=bi.predict_bands(structure,model_input=raw['model_input'])
         chunk_delta=float(np.max(np.abs(results[0]-np.asarray(narrow['eigenvalues_ev']))))
         assert chunk_delta<.002,chunk_delta  # measured fixture check, not a universal accuracy bound
         from resource_budget import release_models
         release_models()
         evidence=dict(passed=True,pid=os.getpid(),source='real unmodified packaged checkpoint + new source',before=before,
-            iterations=rows,after_cache_release=memory(),repeat_exact=True,chunk32_vs3_max_delta_ev=chunk_delta,
+            iterations=rows,after_cache_release=memory(),repeat_exact=True,default_chunk_vs3_max_delta_ev=chunk_delta,
             original_export_max_delta_ev=delta,analysis=result['analysis'],resource_plan=result['resource_usage_plan'])
         evidence['model_provenance']=result['model_provenance']
         evidence['chunk_numerics_note']='Observed float32 batch-shape sensitivity on this fixture; no universal error bound or physical accuracy claim.'

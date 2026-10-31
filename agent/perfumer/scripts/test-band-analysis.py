@@ -71,13 +71,13 @@ class BandAnalysis(unittest.TestCase):
         before = deepcopy(structure)
         with tempfile.TemporaryDirectory(prefix='perfumer-band-analysis-') as workspace, patch.dict(sys.modules, band_infer=fake):
             result = generate_material_candidates(structure, workspace, dict(max_candidates=3, n_kpoints=10,
-                isotropic_strains=[0, .01, .02], target_band_gap_ev=1.))
+                convention='vb', requested_band_indices=[list(range(1,13))], isotropic_strains=[0, .01, .02], target_band_gap_ev=1.))
             self.assertEqual([item['candidate_id'] for item in result['screening']], ['candidate-02', 'candidate-03', 'candidate-01'])
             self.assertEqual(result['screening'][0]['target_gap_error_ev'], 0)
             self.assertTrue(result['screening'][0]['target_eligible'])
             self.assertFalse(result['screening'][2]['target_eligible'])
             metallic = generate_material_candidates(structure, workspace, dict(max_candidates=3, n_kpoints=10,
-                isotropic_strains=[0, .01, .02], target_metallic=True))
+                convention='vb', requested_band_indices=[list(range(1,13))], isotropic_strains=[0, .01, .02], target_metallic=True))
             self.assertTrue(all(not item['target_eligible'] and item['target_metallicity_match'] is None for item in metallic['screening']))
         self.assertEqual(structure, before)
         for value, saved in zip(arrays, original): np.testing.assert_array_equal(value, saved)

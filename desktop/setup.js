@@ -1,7 +1,7 @@
 const element=id=>document.getElementById(id),pending=new Set();
 let language='en',state={},lastQE={},lastUpdate={},lastRelaxUpdate={},lastStorage={},qeTimer,updateTimer,relaxUpdateTimer,guide=false,step=1,lastMessage=null,verification=null;
 let setupCategory='models';
-const setupCategories={models:{labels:['模型与运行','Models and runtime'],sections:['science-section','qe-section','materials-section']},connection:{labels:['模型接入与搜索','Connection and search'],sections:['connection-section','web-section']},updates:{labels:['模型更新','Model updates'],sections:['updates-section','relax-updates-section']},data:{labels:['个人数据','Personal data'],sections:['data-section']},advanced:{labels:['高级','Advanced'],sections:['advanced-section']}};
+const setupCategories={models:{labels:['模型与运行','Models and runtime'],sections:['workspace-section','science-section','qe-section','materials-section']},connection:{labels:['模型接入与搜索','Connection and search'],sections:['connection-section','web-section']},updates:{labels:['模型更新','Model updates'],sections:['updates-section','relax-updates-section']},data:{labels:['个人数据','Personal data'],sections:['data-section']},advanced:{labels:['高级','Advanced'],sections:['advanced-section']}};
 function paintSetupTabs(){
   const nav=element('setup-tabs');nav.hidden=guide;nav.setAttribute('aria-label',language==='zh'?'设置分类':'Settings categories');nav.replaceChildren();
   for(const [id,category] of Object.entries(setupCategories)){const button=document.createElement('button');button.type='button';button.id='setup-tab-'+id;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(id===setupCategory));button.tabIndex=id===setupCategory?0:-1;button.textContent=category.labels[language==='zh'?0:1];button.onclick=()=>{setupCategory=id;paintGuide();document.getElementById(button.id).focus({preventScroll:true});};nav.append(button);}
@@ -64,15 +64,24 @@ function paintQE(value){
   if(s.running)watchQE();
 }
 function watchQE(){if(qeTimer)return;qeTimer=setInterval(async()=>{try{const s=await window.setup.qeStatus();paintQE(s);if(!s.running&&!['qe-install','qe-verify','qe-prerequisites','qe-check'].some(id=>pending.has(id))){clearInterval(qeTimer);qeTimer=null;}}catch{clearInterval(qeTimer);qeTimer=null;message('qeFailed');}},750);}
+function modelReleaseLabel(item){
+  const version=item?.releaseVersion||(item?.version==='bundled'?'':item?.version);
+  const name=item?.label||(version?'':t('updateBundled'));
+  return [name,version].filter(Boolean).join(' · ')||t('updateBundled');
+}
+function installedChoices(s){
+  const bundled=[s.current,s.selected,...(s.installed||[])].find(item=>item?.version==='bundled');
+  return [{version:'bundled',releaseVersion:bundled?.releaseVersion,label:t('updateBundled')},...(s.installed||[]).filter(item=>item.version!=='bundled')];
+}
 function paintUpdates(value){
   lastUpdate=value||{};const s=lastUpdate,busy=!!s.running||['update-check','update-download','update-select'].some(id=>pending.has(id));
   element('update-status').textContent=t(!s.enabled?'updateDisabled':{idle:'updateIdle',checking:'updateChecking',available:'updateAvailable','up-to-date':'updateUpToDate',downloading:'updateDownloading',validating:'updateValidating',ready:'updateReady',cancelled:'updateCancelled',failed:'updateFailed'}[s.state]||'updateIdle');
-  element('update-current').textContent=t('updateCurrent',{version:s.current?.label||s.current?.version||t('updateBundled')})+' · '+t('updateSelected',{version:s.selected?.label||s.selected?.version||t('updateBundled')});
+  element('update-current').textContent=t('updateCurrent',{version:modelReleaseLabel(s.current)})+' · '+t('updateSelected',{version:modelReleaseLabel(s.selected)});
   element('update-check').disabled=!s.enabled||busy;element('update-download').hidden=!s.available;element('update-download').disabled=busy;
   element('update-cancel').hidden=!s.running;element('update-cancel').disabled=pending.has('update-cancel');
   const select=element('update-version'),previous=select.value;select.replaceChildren();
-  const versions=[{version:'bundled',label:t('updateBundled')},...(s.installed||[]).filter(item=>item.version!=='bundled')];
-  for(const item of versions){const option=document.createElement('option');option.value=item.version;option.textContent=item.label||item.version;select.append(option);}
+  const versions=installedChoices(s);
+  for(const item of versions){const option=document.createElement('option');option.value=item.version;option.textContent=modelReleaseLabel(item);select.append(option);}
   select.value=versions.some(item=>item.version===previous)?previous:(s.selected?.version||'bundled');select.disabled=busy;element('update-select').disabled=busy||versions.length<2;
   element('update-restart').hidden=!s.restartRequired;
   const progress=element('update-progress');progress.hidden=!s.progress?.total;progress.setAttribute('aria-label',t('updateDownloading'));
@@ -83,12 +92,12 @@ function watchUpdates(){if(updateTimer)return;updateTimer=setInterval(async()=>{
 function paintRelaxUpdates(value){
   lastRelaxUpdate=value||{};const s=lastRelaxUpdate,busy=!!s.running||['relax-update-check','relax-update-download','relax-update-select','relax-update-import'].some(id=>pending.has(id));
   element('relax-update-status').textContent=t(s.state==='disabled'?'relaxLocalOnly':{importing:'relaxImporting',idle:'updateIdle',checking:'updateChecking',available:'updateAvailable','up-to-date':'updateUpToDate',downloading:'updateDownloading',validating:'updateValidating',ready:'updateReady',cancelled:'updateCancelled',failed:'updateFailed'}[s.state]||'updateIdle');
-  element('relax-update-current').textContent=t('updateCurrent',{version:s.current?.label||s.current?.version||t('updateBundled')})+' · '+t('updateSelected',{version:s.selected?.label||s.selected?.version||t('updateBundled')});
+  element('relax-update-current').textContent=t('updateCurrent',{version:modelReleaseLabel(s.current)})+' · '+t('updateSelected',{version:modelReleaseLabel(s.selected)});
   element('relax-update-import').disabled=busy;element('relax-update-check').disabled=!s.enabled||busy;element('relax-update-download').hidden=!s.available;element('relax-update-download').disabled=busy;
   element('relax-update-cancel').hidden=!s.running;element('relax-update-cancel').disabled=pending.has('relax-update-cancel');
   const select=element('relax-update-version'),previous=select.value;select.replaceChildren();
-  const versions=[{version:'bundled',label:t('updateBundled')},...(s.installed||[]).filter(item=>item.version!=='bundled')];
-  for(const item of versions){const option=document.createElement('option');option.value=item.version;option.textContent=item.label||item.version;select.append(option);}
+  const versions=installedChoices(s);
+  for(const item of versions){const option=document.createElement('option');option.value=item.version;option.textContent=modelReleaseLabel(item);select.append(option);}
   select.value=versions.some(item=>item.version===previous)?previous:(s.selected?.version||'bundled');select.disabled=busy;element('relax-update-select').disabled=busy||versions.length<2;
   element('relax-update-restart').hidden=!s.restartRequired;
   const progress=element('relax-update-progress');progress.hidden=!s.progress?.total;progress.setAttribute('aria-label',t('updateDownloading'));

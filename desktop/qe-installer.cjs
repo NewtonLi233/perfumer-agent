@@ -114,7 +114,15 @@ class Installer {
     const state=readJSON(this.stateFile,{state:'not-installed',phase:'idle',message:'Optional Quantum ESPRESSO environment is not installed.'});
     const job=WSL.jobSnapshot(state.wslJob),externalRunning=!!job?.running;
     const interrupted=!this.running&&!externalRunning&&state.state==='installing';
+    let completedJob;
+    if(interrupted&&['completed','failed'].includes(job?.receipt?.state)){
+      const receipt=job.receipt,restart=[3010,1641].includes(receipt.exitCode)||receipt.restartRequired||state.wslJob.restartRequired;
+      if(restart&&WSL.sameBoot(state.wslJob.bootTime))completedJob={...WSL.classify({exitCode:3010,message:job.output}),progress:null,error:null};
+      else if(receipt.state==='completed'&&(receipt.exitCode===0||restart))completedJob={state:'prerequisite',phase:'wsl-verify',message:'Windows WSL setup finished. Check WSL before continuing QE setup.',nextAction:'Choose Check again, then continue QE setup when WSL is detected.',progress:null,error:null};
+      else {const issue=WSL.classify({exitCode:receipt.exitCode,message:receipt.message||job.output});completedJob={...issue,progress:null,error:{code:issue.code,message:issue.message,details:issue.details}};}
+    }
     return {...state,...(interrupted?{state:'interrupted',message:'Installation was interrupted. Resume will reuse completed work.'}:{}),
+      ...completedJob,
       ...(externalRunning?{state:'installing',phase:job.receipt?.phase||'wsl-elevation',message:job.receipt?'Windows is installing WSL. Keep this window open to follow progress.':'Waiting for the Windows administrator prompt. Approve it to install WSL.',progress:job.progress,nextAction:'Let Windows setup finish. This operation continues if Perfumer closes.'}:{}),
       distribution:this.distribution,configPath:path.join(this.root,'qe-config.json'),logPath:this.logPath,running:!!this.running||externalRunning,
       guideURL:GUIDE_URL,administratorCommand:state.administratorCommand||WSL.ADMINISTRATOR_COMMAND};

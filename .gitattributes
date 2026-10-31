@@ -5,3 +5,6 @@
 *.pt binary
 *.model binary
 *.npz binary
+
+# Keep the v2 training snapshot byte-identical to checkpoint source fingerprints.
+/band_package/v2/** -text

@@ -62,7 +62,7 @@ test('saved UI language stays independent of old Chinese conversation and model 
   assert(row.querySelector('.tsum').textContent.includes('10/100 steps'));
   h.event({type:'tool_result',name:'relax_structure',summary:'中文历史摘要',result:{phases:[{steps:100}],qe:{converged:true},converged:true,fmax_final_ev_per_A:.02}});
   assert(!/[\u4e00-\u9fff]/.test(row.querySelector('.tsum').textContent));
-  assert(row.querySelector('.tsum').textContent.includes('Perfumer relax model'));
+  assert(row.querySelector('.tsum').textContent.includes('Perfumer-relax model'));
   h.run("uiLanguage='zh';refreshUILanguage()");assert(row.querySelector('.tsum').textContent.includes('已收敛'));
   const legacy=h.context.window.PerfumerUI.toolSummary({name:'relax_structure',result:{phases:[{steps:100}],converged:true,fmax_final_ev_per_A:.02}});
   assert(legacy.includes('尚未通过收敛验证'),'A legacy model-only result must not acquire QE verification.');
@@ -92,29 +92,32 @@ test('branding changes assistant prose only, preserving code, links, filenames a
   const values=[['MACE/FIRE and ML pointwise model',false],['MACE and pointwise model',true],['/models/MACE.json',false],['MACE',true],['Quantum ESPRESSO',false]];
   const nodes=values.map(([nodeValue,protectedNode])=>({nodeValue,parentElement:{closest:()=>protectedNode?{}:null}}));
   h.document.createTreeWalker=()=>{let index=0;return {nextNode:()=>nodes[index++]||null};};
-  api.brandAssistant({});assert.equal(nodes[0].nodeValue,'Perfumer relax model v1.0 and Perfumer-band model v1.0');
+  api.brandAssistant({});assert.equal(nodes[0].nodeValue,'Perfumer-relax model and Perfumer-band model');
   assert.equal(nodes[1].nodeValue,values[1][0]);assert.equal(nodes[2].nodeValue,values[2][0]);assert.equal(nodes[3].nodeValue,'MACE');assert.equal(nodes[4].nodeValue,'Quantum ESPRESSO');
-  assert.equal(api.brandText('使用 ML 逐点模型 预测能带'),'使用 Perfumer-band model v1.0 预测能带');
-  assert.equal(api.brandText('ML pointwise-model bands'),'Perfumer-band model v1.0 bands');
+  assert.equal(api.brandText('使用 ML 逐点模型 预测能带'),'使用 Perfumer-band model 预测能带');
+  assert.equal(api.brandText('ML pointwise-model bands'),'Perfumer-band model bands');
   assert.equal(api.brandText('/models/ML 逐点模型.json'),'/models/ML 逐点模型.json');
-  assert.equal(api.brandText('pooled_point_lr1e4_final'),'Perfumer-band model v1.0');
+  assert.equal(api.brandText('pooled_point_lr1e4_final'),'Perfumer-band model');
   assert.equal(api.brandText('/models/pooled_point_lr1e4_final.pth'),'/models/pooled_point_lr1e4_final.pth');
-  assert.equal(api.brandText('Perfumer-band model v1.1'),'Perfumer-band model v1.1');
-  assert.equal(api.brandText('Perfumer relax model'),'Perfumer relax model v1.0');
-  assert.equal(api.brandText('Perfumer relax model v1.2'),'Perfumer relax model v1.2');
+  assert.equal(api.brandText('Perfumer-band model v1.1'),'Perfumer-band model');
+  assert.equal(api.brandText('Perfumer relax model'),'Perfumer-relax model');
+  assert.equal(api.brandText('Perfumer relax model v1.2'),'Perfumer-relax model');
 });
 
-test('result model versions remain accurate after model updates, while legacy IDs get a public label',()=>{
+test('public model names are uniform and raw versions remain available in provenance',()=>{
   const h=harness(),api=h.context.window.PerfumerUI;
   for(const language of ['en','zh']){
     h.run(`uiLanguage='${language}'`);
     for(const source of [{model_version:'Perfumer-band model v1.1'},{model_provenance:{model_version:'Perfumer-band model v1.1'}},{provenance:{model_version:'Perfumer-band model v1.1'}}]){
       const summary=api.toolSummary({name:'predict_band_structure',result:{...source,analysis:{band_gap_ev:1.25}}});
-      assert(summary.startsWith('Perfumer-band model v1.1'));assert(!summary.includes('v1.0'));
-      h.context.versioned=source;assert.equal(h.run('resultModelLabel(versioned)'),'Perfumer-band model v1.1');
+      assert(summary.startsWith('Perfumer-band model'));assert(!summary.includes('v1.0'));
+      h.context.versioned=source;assert.equal(h.run('resultModelLabel(versioned)'),'Perfumer-band model');
+      h.run('renderBandProvenance(versioned)');
+      assert(h.$('#bandProvenanceData').children.some(node=>node.textContent==='Perfumer-band model v1.1'));
+      assert.equal(source.model_version||source.model_provenance?.model_version||source.provenance?.model_version,'Perfumer-band model v1.1');
     }
-    assert(api.toolSummary({name:'predict_band_structure',result:{model_version:'pooled_point_lr1e4_final',analysis:{}}}).startsWith('Perfumer-band model v1.0'));
-    assert(api.toolSummary({name:'relax_structure',result:{model:{model_version:'Perfumer relax model v1.2'},phases:[{steps:2}]}}).startsWith('Perfumer relax model v1.2'));
+    assert(api.toolSummary({name:'predict_band_structure',result:{model_version:'pooled_point_lr1e4_final',analysis:{}}}).startsWith('Perfumer-band model'));
+    assert(api.toolSummary({name:'relax_structure',result:{model:{model_version:'Perfumer relax model v1.2'},phases:[{steps:2}]}}).startsWith('Perfumer-relax model'));
   }
 });
 
@@ -166,6 +169,34 @@ test('smooth connections render interpolated curves through exact raw knots and 
 test('disconnected paths retain the full axis range when a later segment resets its distance',()=>{
   const h=harness();h.run('drawBand({eigenvalues_ev:[[[1],[2],[3],[4]]],kpath_x:[0,8,1,3]})');
   const chart=h.charts.at(-1).option;assert.equal(chart.xAxis.max,8);assert(chart.series[0].data.some(p=>p[0]===1&&p[1]===null));
+});
+
+test('v2 chart labels follow each spin rank window and preserve model release provenance',()=>{
+  const h=harness();h.context.res={eigenvalues_ev:[[[0,1],[1,2]],[[2,3],[3,4]]],kpath_x:[0,1],
+    requested_band_indices:[[11,12],[21,22]],model_version:'Perfumer-band model',model_provenance:{model_release_version:'2.0.0'}};
+  h.run('drawBand(res)');assert.equal(h.charts.at(-1).option.series[0].name,'Band 11');
+  h.run('bandView.spin=1;drawBand(res)');assert.equal(h.charts.at(-1).option.series[0].name,'Band 21');
+  assert(h.$('#bandProvenanceData').children.some(node=>node.textContent==='2.0.0'));
+  const chart=h.charts.at(-1).option;
+  const tooltip=chart.tooltip.formatter([{data:[0,2,0],marker:'',seriesName:'<img src=x onerror=bad>'}]);
+  assert(!tooltip.includes('<img'));assert(tooltip.includes('&lt;img'));
+});
+
+test('v2 summaries distinguish requested rank separation from a verified physical gap',()=>{
+  const h=harness(),row=Array.from({length:12},(_,i)=>i-6);
+  h.context.res={convention:'vb',energy_reference:'shared_vbm_zero',band_axis_semantics:'fixed_global_energy_rank',
+    spectral_contract:{selection_rule:'fixed_global_energy_rank'},eigenvalues_ev:[[row,row],[row,row]],kpath_x:[0,1],
+    requested_band_indices:[Array.from({length:12},(_,i)=>i+11),Array.from({length:12},(_,i)=>i+21)],model_version:'Perfumer-band model'};
+  for(const language of ['en','zh']){
+    h.run(`uiLanguage='${language}';drawBand(res)`);
+    const note=h.$('#band-spin-note').textContent;
+    assert.match(note,language==='en'?/Requested-group separation.*occupations are not independently verified/:/请求带组间隔.*占据情况未经独立验证/);
+    const summary=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:h.context.res});
+    assert.match(summary,language==='en'?/Requested-group separation: 1 eV/:/请求带组间隔 1 eV/);
+    assert.doesNotMatch(summary,/Predicted band gap|预测带隙/);
+    const provenance=h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' ');
+    assert.match(provenance,language==='en'?/not a physical band gap/:/不等同于物理带隙/);
+  }
 });
 
 test('spin headers recompute each raw channel instead of repeating stale historical gaps',()=>{

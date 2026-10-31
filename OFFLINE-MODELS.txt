@@ -1,23 +1,17 @@
-Perfumer 1.4.6 — Included offline scientific models
+Perfumer 1.5.0 — Included offline scientific models
 
-Windows users
-The bundled Perfumer-band and Perfumer relax models are ready to use after
-installation. No model key, import, activation, or network access is required.
-File > Dependencies and models > Verify included models checks their sizes
-and SHA256 identities against the release manifest. Inference also verifies
-the selected model identity before loading it.
+The bundled Perfumer-band model (2.0.0) and Perfumer-relax model (1.0.0)
+are available after installation without a model key or activation.
+Verify included models checks sizes and SHA256 identities. Inference checks
+the selected checkpoint, architecture and input contract before execution.
 
-Existing user data is preserved. Model keys saved by older releases are no
-longer read, written, or required. Chat model/API and optional Google Search
-credentials are separate settings and remain available.
+Band 2.0 uses fixed one-based global energy ranks, not the old per-k window.
+Provide 12 consecutive ranks per spin channel and an explicit energy reference,
+or a complete validated v2 input. Do not infer ranks from formula alone.
+The band network no longer depends on MACE features or their old NPZ file.
 
-Build inputs
-Set PERFUMER_BUILD_PYTHON_DIR, PERFUMER_BUILD_BAND_CHECKPOINT,
-PERFUMER_BUILD_MACE_MODEL, and PERFUMER_BUILD_MACE_NORM before running
-npm run stage in desktop/. All source files must be tracked by Git;
-the staging allowlist uses git ls-files.
-
-The build checks the unchanged model weights and normalization asset against
-their published SHA256 identities, then copies them into standard .pt,
-.model, and .npz files. No additional key file is used or distributed.
-Publisher-signed model updates keep their existing validation requirements.
+Build inputs: PERFUMER_BUILD_PYTHON_DIR, PERFUMER_BUILD_BAND_CHECKPOINT,
+PERFUMER_BUILD_MACE_MODEL (the independent relaxation weights).
+Run npm run stage in desktop/. All distributable sources must be tracked.
+The build verifies scientific hashes before copying the two weight files.
+Personal settings, sessions, research data and API keys are not build inputs.

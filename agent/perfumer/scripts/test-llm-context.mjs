@@ -43,6 +43,21 @@ await test('known provider limits use exact documented IDs and official destinat
   assert.equal(documentedContext({...c,provider:'custom'}),null);
   assert.equal(documentedContext({...c,model:'gpt-4o-mini'}).model_context_limit,128000);
 });
+await test('Sage official capacity is bounded and live deployment metadata takes precedence',async()=>{
+  const c=cfg({provider:'intern',base_url:'https://discovery-api.intern-ai.org.cn/v1',model:'Sage-A1.5'});
+  assert.equal(documentedContext(c).model_context_limit,262144);
+  assert.equal(documentedContext(c).model_output_limit,null);
+  assert.equal(documentedContext(c).checked_at,'2026-10-31');
+  assert.equal(documentedContext({...c,base_url:'https://proxy.invalid/v1'}),null);
+  assert.equal(documentedContext({...c,model:'Sage-A1.5-unknown'}),null);
+  const unavailable=await discoverModelContext(c,{fetchImpl:async()=>json({},503)});
+  assert.equal(applyContextLimits(c,unavailable).effective_context_length,262144);
+  const live=await discoverModelContext(c,{fetchImpl:async(_url,options)=>{
+    assert.equal(options.headers.authorization,'Bearer '+c.api_key);
+    return json({id:'Sage-A1.5',context_length:65536,max_output_tokens:4096});
+  }});
+  assert.equal(applyContextLimits(c,live).effective_context_length,65536);
+});
 await test('native Claude queries authenticated model metadata without any completion',async()=>{
   const c=cfg({provider:'anthropic',base_url:'https://api.anthropic.com',model:'claude-sonnet-5-5'}),calls=[];
   const limits=await discoverModelContext(c,{fetchImpl:async(url,options)=>{

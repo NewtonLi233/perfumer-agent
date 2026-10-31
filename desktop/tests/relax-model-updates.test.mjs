@@ -40,12 +40,15 @@ test('cancelled validation and stale process lock recover; retry installs atomic
   fs.writeFileSync(path.join(f.data,'relax-model-updates','operation.lock'),JSON.stringify({pid:2147483647}));const retry=f.updater();assert.equal((await retry.importPackage(f.dir,f.approval)).state,'ready');
   assert(!fs.existsSync(path.join(f.data,'relax-model-updates','operation.lock')));
 });
-test('selection is restart-only and rollback preserves the pinned Band feature environment',async t=>{
-  const f=fixture(t),u=f.updater(),pinned=path.join(f.root,'pinned-band.model');fs.writeFileSync(pinned,'pinned');
-  const before=settings.environment(f.root,f.data,{mace_model:pinned,relax_model:pinned});await u.importPackage(f.dir,f.approval);
+test('selection is restart-only and rollback preserves the independent band checkpoint',async t=>{
+  const f=fixture(t),u=f.updater(),pinned=path.join(f.root,'pinned-relax.model'),band=path.join(f.root,'pinned-band.pt');fs.writeFileSync(pinned,'pinned relax');fs.writeFileSync(band,'pinned band');
+  const configured={band_checkpoint:band,relax_model:pinned,mace_model:pinned,mace_norm:path.join(f.root,'legacy-normalization.npz')};
+  const before=settings.environment(f.root,f.data,configured);await u.importPackage(f.dir,f.approval);
   const selected=await u.select('1.1.0');assert.equal(selected.restartRequired,true);assert.equal(selected.current.version,'bundled');
-  const after=settings.environment(f.root,f.data,{mace_model:pinned,relax_model:pinned});assert.equal(after.PERFUMER_BAND_FEATURE_MODEL,pinned);assert.equal(after.PERFUMER_MACE_MODEL,pinned);assert.notEqual(after.PERFUMER_RELAX_MODEL,pinned);assert.equal(before.PERFUMER_RELAX_MODEL,pinned);assert.equal(JSON.parse(after.PERFUMER_RELAX_RELEASE).model_sha256,sha(f.bytes));assert.equal(after.PERFUMER_BAND_RELEASE,undefined);
-  assert.equal((await u.select('bundled')).selected.version,'bundled');assert.equal(settings.environment(f.root,f.data,{mace_model:pinned,relax_model:pinned}).PERFUMER_RELAX_MODEL,pinned);
+  const after=settings.environment(f.root,f.data,configured);assert.equal(after.PERFUMER_BAND_CHECKPOINT,band);assert.equal(before.PERFUMER_BAND_CHECKPOINT,band);
+  for(const env of [before,after])for(const key of ['PERFUMER_BAND_FEATURE_MODEL','PERFUMER_MACE_MODEL','PERFUMER_MACE_NORM'])assert.equal(env[key],undefined,'v2 must not forward obsolete band feature inputs');
+  assert.notEqual(after.PERFUMER_RELAX_MODEL,pinned);assert.equal(before.PERFUMER_RELAX_MODEL,pinned);assert.equal(JSON.parse(after.PERFUMER_RELAX_RELEASE).model_sha256,sha(f.bytes));assert.equal(after.PERFUMER_BAND_RELEASE,undefined);
+  assert.equal((await u.select('bundled')).selected.version,'bundled');const reverted=settings.environment(f.root,f.data,configured);assert.equal(reverted.PERFUMER_RELAX_MODEL,pinned);assert.equal(reverted.PERFUMER_BAND_CHECKPOINT,band);
 });
 test('tampered installed model cannot be selected; conflicting release cannot replace it',async t=>{
   const f=fixture(t),u=f.updater();await u.importPackage(f.dir,f.approval);const file=path.join(f.data,'relax-model-updates/versions/1.1.0/Perfumer-relax-model.model');

@@ -56,7 +56,16 @@ def main():
     spec = params.get('structure_spec', 'GeSi')
     structure = load_structure(spec, ws)
     preparation = None
-    if tool == 'generate_material_candidates':
+    if tool == 'validate_band_input':
+        from band_infer import validate_band_input
+        result = validate_band_input(structure, convention=params.get('convention'),
+            requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
+            physical_conditions=params.get('physical_conditions'), kpath_frac=params.get('kpath_frac'),
+            n_kpoints=params.get('n_kpoints', 60))
+        check_cancelled()
+        Path(job['resultPath']).write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding='utf-8')
+        return 0
+    elif tool == 'generate_material_candidates':
         from material_candidates import generate_material_candidates
         result = generate_material_candidates(structure, ws, params, check_cancelled)
     elif tool == 'inspect_structure':
@@ -96,11 +105,14 @@ def main():
                 raise ValueError('library_mode must be auto, off, or required.')
             if mode == 'off' and params.get('library_record_id') is not None:
                 raise ValueError('library_record_id conflicts with library_mode=off.')
-            match = lookup_structure(structure) if mode != 'off' else {'status': 'none', 'reason': 'disabled'}
+            explicit_input = structure.get('band_model_input')
+            match = lookup_structure(structure) if mode != 'off' and explicit_input is None else {'status': 'none', 'reason': 'explicit_input' if explicit_input else 'disabled'}
             # A matched original input is the default; an explicit relaxation request always wins.
-            use_relaxed = params.get('use_relaxed', match['status'] not in {'matched', 'ambiguous'})
+            use_relaxed = params.get('use_relaxed', explicit_input is None and match['status'] not in {'matched', 'ambiguous'})
             selected = None
             if use_relaxed:
+                if explicit_input is not None:
+                    raise ValueError('A complete fixed-rank input includes its original geometry. Use a separate verified relaxed structure and explicit rank/condition parameters for relaxed prediction.')
                 if mode == 'required' or params.get('library_record_id') is not None:
                     raise ValueError('Original library inputs cannot replace a requested QE-relaxed geometry. Use use_relaxed=false to reuse the original input.')
                 state_file = ws / 'relaxation-state.json'; final_file = ws / 'relaxed_structure.json'
@@ -145,8 +157,10 @@ def main():
                         or params.get('n_kpoints') is not None and npoints != len(stored_path)
                         or params.get('kpath_frac') is not None and params['kpath_frac'] != stored_path):
                     raise ValueError('The requested convention or k path differs from the stored input. Set library_mode=off for an explicitly customized prediction; the original input was not silently changed.')
-            result = band_infer.predict_bands(structure, convention=params.get('convention') or 'vb',
-                n_kpoints=npoints, kpath_frac=params.get('kpath_frac'), library_input=library_input)
+            result = band_infer.predict_bands(structure, convention=params.get('convention'),
+                n_kpoints=npoints, kpath_frac=params.get('kpath_frac'), library_input=library_input,
+                requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
+                physical_conditions=params.get('physical_conditions'))
             result['geometry_source'] = ('material library input (MP/VASP; not locally QE-verified)' if selected
                                          else 'QE-relaxed' if use_relaxed else 'unrelaxed input')
             result['structure_fingerprint'] = fingerprint(result['input_structure'])

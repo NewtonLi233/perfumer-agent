@@ -9,6 +9,7 @@ export const LLM_PRESETS = Object.freeze([
   {id:'openai',label:'OpenAI',base_url:'https://api.openai.com/v1',model:'gpt-5.4-mini',max_tokens_field:'max_completion_tokens'},
   {id:'anthropic',label:'Claude / Anthropic',base_url:'https://api.anthropic.com',model:'claude-sonnet-5-5',max_tokens_field:'max_tokens'},
   {id:'deepseek',label:'DeepSeek',base_url:'https://api.deepseek.com',model:'deepseek-flash',max_tokens_field:'max_tokens'},
+  {id:'intern',label:'书生 / Shanghai AI Lab',base_url:'https://discovery-api.intern-ai.org.cn/v1',model:'Sage-A1.5',max_tokens_field:'max_tokens'},
 ]);
 const providerIds = new Set(LLM_PRESETS.map(item=>item.id));
 export const CONNECTION_TEST_TIMEOUT_MS = 20000;
@@ -69,10 +70,13 @@ export function createLlmRuntime(cfg) {
     id:'perfumer',name:kind==='anthropic'?'Perfumer (Claude Messages)':'Perfumer (OpenAI-compatible)',baseUrl,
     auth:{name:'Perfumer API key',resolve:async()=>({type:'api_key',key:cfg.api_key})},api,
     models:[{id:cfg.model,name:cfg.model,api:kind==='anthropic'?'anthropic-messages':'openai-completions',
-      provider:'perfumer',baseUrl,reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},
+      provider:'perfumer',baseUrl,reasoning:kind==='intern',input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},
       contextWindow:capacity.effective_context_length,maxTokens:capacity.max_output_tokens,
       compat:kind==='anthropic'?{supportsTemperature:false,supportsStrictTools:false}:
         {supportsDeveloperRole:false,supportsStore:false,supportsStrictMode:false,
+          // Sage returns reasoning_content but does not advertise the OpenAI
+          // reasoning_effort parameter. Preserve its native reasoning/tool flow.
+          ...(kind==='intern'?{supportsReasoningEffort:false}:{}),
           supportsUsageInStreaming:cfg.stream_usage!==false,
           maxTokensField:kind==='openai'?'max_completion_tokens':cfg.max_tokens_field||'max_tokens'},
     }],

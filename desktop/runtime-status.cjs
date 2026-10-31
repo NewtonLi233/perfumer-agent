@@ -19,7 +19,7 @@ function createRuntimeStatus({root, run, log = () => {}}) {
         log(diagnostic);
         const marker = diagnostic.lastIndexOf('Ready — Python');
         if (marker < 0) throw Error('Runtime did not report readiness.');
-        checked = {state: 'ready', message: 'Perfumer relax model v1.0 scientific runtime is ready.', checkedAt: new Date().toISOString()};
+        checked = {state: 'ready', message: 'Perfumer-relax model scientific runtime is ready.', checkedAt: new Date().toISOString()};
       } catch (error) {
         log(error.stack || error.message);
         checked = {state: 'failed', message: 'Scientific runtime check failed. See the diagnostic log.'};

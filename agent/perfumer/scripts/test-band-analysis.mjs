@@ -125,10 +125,26 @@ test('malformed samples and unknown conventions do not revive stale gap numbers'
   }
 });
 
-test('agent instructions and public summaries no longer block on rank diagnostics', () => {
+test('agent instructions require explicit v2 requests while saved v1 summaries retain their semantics', () => {
   const prompt = fs.readFileSync(new URL('../src/agent.mjs', import.meta.url), 'utf8');
   assert(!prompt.includes('inconsistent ordering makes the gap indeterminate'));
-  assert(prompt.includes('rank inversions do not block group analysis or gap screening'));
+  assert(prompt.includes('Never derive missing ranks from a chemical formula'));
+  assert(prompt.includes('Hermitian eigenvalues are ordered by construction'));
   for (const language of ['en', 'zh']) for (const source of [result(), {analysis: {nominal_indirect_gap_ev: -.4}}])
     assert(!/inconsistent|indeterminate|unverified|冲突|无法确定|未验证/.test(bandAnalysisSummary(source, language)));
+});
+
+test('fixed-rank windows never become occupied-band gaps during summaries or per-spin recomputation', () => {
+  const source={...result(),band_axis_semantics:'fixed_global_energy_rank',energy_reference:'shared_vbm_zero',
+    requested_band_indices:[Array.from({length:12},(_,i)=>i+7)]};
+  const analysis=bandAnalysisForResult(source);
+  assert.equal(analysis.band_gap_ev,null);
+  assert.equal(analysis.eligible_for_gap_target,false);
+  assert.equal(analysis.classification,'requested_group_separation');
+  assert.equal(analysis.rank_order.architecturally_enforced,true);
+  assert.match(bandAnalysisSummary(source),/Requested-group separation/);
+  assert.match(bandAnalysisSummary(analysis),/Requested-group separation/);
+  const both=bandAnalysisForResult({...source,eigenvalues_ev:[source.eigenvalues_ev[0],source.eigenvalues_ev[0]],
+    requested_band_indices:[source.requested_band_indices[0],source.requested_band_indices[0]]});
+  assert(both.spin_channels.every(channel=>channel.band_gap_ev===null&&!channel.eligible_for_gap_target));
 });

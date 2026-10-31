@@ -1,12 +1,12 @@
 # Install Perfumer for Windows
 
-Perfumer Desktop 1.4.0 opens the materials-science workspace in its own Windows application window. The Windows x64 installer includes `Perfumer.exe`, the application, the Electron runtime, a portable scientific Python runtime, **Perfumer relax model v1.0**, and **Perfumer-band model v1.0**. The scientific runtime and models are configured automatically; you do not need to install Python, download the scientific models, or select their paths.
+Perfumer Desktop 1.5.0 opens the materials-science workspace in its own Windows application window. The Windows x64 installer includes `Perfumer.exe`, the application, the Electron runtime, a portable scientific Python runtime, **Perfumer-relax model**, and **Perfumer-band model**. The scientific runtime and models are configured automatically; you do not need to install Python, download the scientific models, or select their paths.
 
 The 27B conversational model and other chat LLMs are **not bundled**. Connect an existing local or provider service in the workspace settings. Git Bash, WSL, Quantum ESPRESSO (QE), MPI, pseudopotentials, and the optional material library are also separate components. This guide covers the desktop edition; the existing [source installation guide](INSTALL.md) describes the separate source workflow.
 
 ## Install and open the app
 
-1. Obtain `Perfumer-Setup-1.4.0-win-x64.exe` from an owner-approved distribution. Access and distribution permissions still apply.
+1. Obtain `Perfumer-Setup-1.5.0-win-x64.exe` from an owner-approved distribution. Access and distribution permissions still apply.
 2. Run the installer as your normal Windows user. It installs for the current user, allows you to choose the application directory, and creates **Perfumer** shortcuts on the desktop and in the Start menu. The installer does not request administrator elevation.
 3. Open **Perfumer** from a shortcut or run the installed `Perfumer.exe`. The installer does not launch it automatically.
 4. On first launch, Perfumer opens a skippable setup guide above the workspace. Review the included scientific models, install optional QE, then connect an existing local LLM or an API service and choose its context budget. You can return through **File → Dependencies & models…** or **Ctrl+,**. Scientific verification runs only when requested; no model directory browsing is needed.
@@ -21,7 +21,7 @@ Perfumer starts its own local service on an available loopback port. Use its app
 
 ## Connect your existing LLM service
 
-Open **Settings / LLM connection** in the workspace. For an external service, select **OpenAI**, **Claude / Anthropic**, **DeepSeek**, or **Custom / OpenAI-compatible** under **Provider**. The presets fill an endpoint and suggested model; the endpoint, model ID, and API key remain editable. Enter a model available to your account that supports tool calls. Claude uses the Anthropic Messages protocol. An already-running local service, including Ollama, can also be used.
+Open **Settings / LLM connection** in the workspace. For an external service, select **OpenAI**, **Claude / Anthropic**, **DeepSeek**, **书生 / Shanghai AI Lab (Sage-A1.5)**, or **Custom / OpenAI-compatible** under **Provider**. The presets fill an endpoint and suggested model; the endpoint, model ID, and API key remain editable. Enter a model available to your account that supports tool calls. Claude uses the Anthropic Messages protocol. An already-running local service, including Ollama, can also be used.
 
 Click **Test connection** to send one short fixed test message. It sends no conversations, attachments, or tools, reports success with response latency or a connection error, and times out after 20 seconds. The provider may count it as API usage. A successful test checks the connection; it does not establish that every tool or scientific workflow will work. Testing does not save settings: use **Save** to apply them.
 
@@ -38,8 +38,8 @@ The application configures these components from its installed resources:
 | Component | Purpose |
 | --- | --- |
 | Portable scientific Python runtime | Executes the scientific tools with the included Python packages; no user Python installation is needed |
-| Perfumer relax model v1.0 | Provides the machine-learning pre-relaxation model |
-| Perfumer-band model v1.0 | Provides the pinned Perfumer-band model v1.0 band checkpoint with its matching feature model and normalization |
+| Perfumer-relax model | Provides the machine-learning pre-relaxation model |
+| Perfumer-band model | Provides the 2.0 periodic Hermitian model with checkpoint-matched schema and normalization |
 
 The prepared runtime contains CPython **3.12.10**, CPU PyTorch **2.5.1+cpu**, mace-torch **0.3.16**, e3nn **0.4.4**, ASE **3.29.0**, NumPy **2.5.4**, SciPy **1.18.1**, spglib **2.7.0**, and h5py **3.16.0**, plus their dependencies. Its complete package inventory and licenses are included under `resources/perfumer/runtime/python/`; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -47,27 +47,23 @@ The scientific runtime includes Microsoft Visual C++ x64 runtime DLLs from redis
 
 Use **Verify included models** to compare installed scientific files with the pinned SHA256 hashes, and **Check scientific runtime** to test the embedded Python packages. These checks do not download or install anything. The prepared runtime passed isolated and relocated imports, a dependency check, and direct structure inspection before packaging. See the accompanying [VALIDATION.md](VALIDATION.md) for checks against this installer. Clean Windows machine/VM validation is not included; runtime imports and file hashes do not prove a complete scientific workflow.
 
-The source band checkpoint is `Perfumer-band-model.pt`, installed as `models/Perfumer-band-model.pt`, 472,277,751 bytes, with SHA256:
+The source band checkpoint is `Perfumer-band-model.pt`, installed as `models/Perfumer-band-model.pt`, 291,886,487 bytes, with SHA256:
 
 ```text
-46547ea61b910038a5d11e87d60b7695c495542a29b796dc4d4131070afd7101
+8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f
 ```
 
-The shared model used for pre-relaxation and band features is installed as `models/Perfumer-relax-model.model` and has SHA256:
+The independent model used for pre-relaxation is installed as `models/Perfumer-relax-model.model` and has SHA256:
 
 ```text
 b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95
 ```
 
-Its band-feature normalization is installed as `models/band-normalization.npz` and has SHA256:
+Band 2.0 uses its own feature schema and checkpoint normalization. It does not load the relaxation weights or a separate band-normalization NPZ file.
 
-```text
-fcbf2e1d88b33929c48382627a420905b2bf57ee0fa084b0bd473769539a66fc
-```
+These hashes identify the approved scientific files. The two scientific models have independent weights and validation contracts. The older v1.1.0 band checkpoint is incompatible and must not be substituted. See [MODELS.md](MODELS.md) for the scientific protocol and limitations; its instructions for manually obtaining assets apply to source installations, while this authorized desktop package includes them.
 
-These hashes identify the approved scientific files. The same shared model supports both scientific roles; the application does not require two independently acquired copies. The older v1.1.0 band checkpoint is incompatible and must not be substituted. See [MODELS.md](MODELS.md) for the scientific protocol and limitations; its instructions for manually obtaining assets apply to source installations, while this authorized desktop package includes them.
-
-Direct band prediction can use the bundled scientific components without QE refinement. The complete relaxation workflow still requires separately configured QE and its dependencies. Missing external dependencies are reported when the corresponding tools run.
+Direct band prediction can use the bundled scientific components without QE refinement. Band 2.0 requires explicit fixed one-based energy ranks (12 consecutive ranks per spin channel) and an energy reference, or a validated full v2 input. Formula alone is insufficient to infer these inputs. The complete relaxation workflow still requires separately configured QE and its dependencies. Missing external dependencies are reported when the corresponding tools run.
 
 ## Optional Git Bash and material library
 
@@ -80,6 +76,8 @@ Optional file and folder selections must use existing absolute paths. The select
 ## Optional QE relaxation on Windows
 
 QE is optional and is downloaded separately from the desktop installer. In **File → Dependencies & models…**, choose **Install QE environment** to create a dedicated Perfumer WSL 2 environment. Setup downloads SHA256-pinned Ubuntu Base 24.04.5, micromamba 2.9.0, the QE 7.5 binary environment and its dependencies, and SSSP 1.3.0 pseudopotentials. The 50 conda-forge packages total 234,733,493 bytes; the Linux image, package manager, and pseudopotentials require additional downloads and disk space. QE is installed from binaries, without compiling QE on your computer.
+
+The cumulative task budget is 256 rounds and 800,000,000 tokens; model context capacity remains a separate limit. Usage/status panels float on the right and hide while Results is open.
 
 If WSL 2 is unavailable, **Install Windows prerequisite…** starts Windows setup, which requests administrator permission and may require a restart. After restarting, return to this window and choose **Resume QE setup**. The ordinary Perfumer application installer remains per-user and does not request elevation.
 
@@ -96,9 +94,9 @@ The application checks pseudopotential hashes and actual QE execution, convergen
 
 ## Personal files, updates, and removal
 
-Scientific model updates are available under **Dependencies & models → Scientific model updates**. The included model is **Perfumer-band model v1.0**. When the publisher configures a trusted public channel, use **Check for updates**, download the offered compatible version, then choose **Use selected version** and restart. Download progress reflects actual bytes; signature, SHA256, exact size and a scientific load check must pass before a version is installed. You can select the included version again to roll back. Running calculations retain their original model paths until restart.
+Scientific model updates are available under **Dependencies & models → Scientific model updates**. The included model is **Perfumer-band model**. When the publisher configures a trusted public channel, use **Check for updates**, download the offered compatible version, then choose **Use selected version** and restart. Download progress reflects actual bytes; signature, SHA256, exact size and a scientific load check must pass before a version is installed. You can select the included version again to roll back. Running calculations retain their original model paths until restart.
 
-No public model channel is configured in this release, so checking is disabled with an explicit explanation. No local model folder needs to be selected. The update format and publisher configuration are documented in [MODEL-UPDATES.md](docs/MODEL-UPDATES.md). Only a compatible Band Model checkpoint can change through this protocol; a different feature architecture or feature MACE model requires an application update.
+No public model channel is configured in this release, so checking is disabled with an explicit explanation. No local model folder needs to be selected. The update format and publisher configuration are documented in [MODEL-UPDATES.md](docs/MODEL-UPDATES.md). Only a compatible Band Model checkpoint can change through this protocol; a different feature architecture or schema requires an application update.
 
 The application's English/Chinese setting synchronizes the workspace, setup guide, desktop menus and About page. Subpages use top-right close controls and support Escape where appropriate. **Help → About Perfumer** gives a concise workflow introduction and the development-unit names in the selected language. Secondary desktop windows show the Perfumer brand and window controls; the File, Edit, View and Help menus stay in the main workspace.
 
@@ -149,9 +147,8 @@ The ordinary Git source archive does not supply the private scientific bundle in
 | Variable | Build input |
 | --- | --- |
 | `PERFUMER_BUILD_PYTHON_DIR` | Prepared portable scientific Python runtime directory |
-| `PERFUMER_BUILD_BAND_CHECKPOINT` | Band checkpoint file matching the pinned Perfumer-band model v1.0 hash above |
-| `PERFUMER_BUILD_MACE_MODEL` | Shared scientific model file matching the pinned hash above |
-| `PERFUMER_BUILD_MACE_NORM` | Matching normalization file |
+| `PERFUMER_BUILD_BAND_CHECKPOINT` | Band checkpoint file matching the pinned Perfumer-band model hash above |
+| `PERFUMER_BUILD_MACE_MODEL` | Independent relaxation model file matching the pinned hash above |
 
 Use your own absolute paths for these build inputs. Do not substitute a developer virtual environment or a directory containing personal data. The staged runtime is installed under `resources/perfumer/runtime/python`; model assets are installed under `resources/perfumer/models`. The desktop application selects those locations automatically.
 
@@ -168,7 +165,7 @@ npm run dist
 `npm run dist` stages the application and bundled scientific components, then builds the installer without publishing it. The expected output, relative to the repository root, is:
 
 ```text
-desktop/dist/Perfumer-Setup-1.4.0-win-x64.exe
+desktop/dist/Perfumer-Setup-1.5.0-win-x64.exe
 ```
 
 The build script generates an installer from the pinned electron-builder templates, enables native Unicode NSIS extraction with zlib compression, and uses a temporary source junction to avoid compiler limits caused by a deep checkout path. It removes only that junction after building. The unused intermediate 7-Zip build archive retains the supported BCJ filter. `npm run check:installer` exercises Unicode extraction, destination-file preservation, and installer language selection. `npm run benchmark:installer` runs a diagnostic payload benchmark; measured extraction time excludes subsequent hash verification and does not replace a timed installation of the final product installer.

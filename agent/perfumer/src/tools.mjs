@@ -68,10 +68,10 @@ return [
   },
   {
     name: "relax_structure",
-    label: "Perfumer relax model v1.0 → Quantum ESPRESSO",
+    label: "Perfumer-relax model → Quantum ESPRESSO",
     description:
       "Two-phase relaxation of a crystal (fixed lattice, positions only). Phase 1: " +
-      "Perfumer relax model v1.0 under the configured step count/mode (ai_steps). Phase 2: " +
+      "Perfumer-relax model under the configured step count/mode (ai_steps). Phase 2: " +
       "REAL Quantum ESPRESSO pw.x DFT relax to the tight target -- runs automatically once the AI " +
       "phase converges. If ai_converged=false, report the unfinished convergence; do not silently repeat or extend a fixed-step run. " +
       "With user authorization, continue_relax=true resumes the same structure. Returns the " +
@@ -94,11 +94,11 @@ return [
       const ph = result.phases || [];
       const ai = ph[0] || {}, rf = ph[1] || {};
       let text =
-        `Perfumer relax model v1.0: ${ai.steps ?? "?"}/${result.ai_steps_requested} steps (${result.ai_step_mode}), ${ai.converged ? "converged" : "NOT converged"}. `;
+        `Perfumer-relax model: ${ai.steps ?? "?"}/${result.ai_steps_requested} steps (${result.ai_step_mode}), ${ai.converged ? "converged" : "NOT converged"}. `;
       text += result.refinement_run
         ? `QE DFT relax: ${rf.steps ?? 0} ionic steps, converged=${result.converged}, final QE fmax=${result.fmax_final_ev_per_A} eV/A. `
         : "QE has not run yet. ";
-      text += `Perfumer relax model v1.0 dE=${result.ai_energy_change_ev} eV; QE dE=${result.qe_energy_change_ev ?? "unavailable"} eV (different references). `;
+      text += `Perfumer-relax model dE=${result.ai_energy_change_ev} eV; QE dE=${result.qe_energy_change_ev ?? "unavailable"} eV (different references). `;
       if (result.converged) text += "Verified QE geometry saved; use_relaxed=true is now permitted. ";
       if (result.structure_preparation) text += "Structure preparation: " + JSON.stringify(result.structure_preparation) + " ";
       if (result.artifacts) text += "QE artifacts: " + JSON.stringify(result.artifacts) + " ";
@@ -110,18 +110,16 @@ return [
   {
     name: "predict_band_structure",
     label: bandModelIdentity().label,
-    description:
-      bandModelIdentity().label+": given a crystal structure, predict 12 bands along the stored or " +
-      "automatically generated k path (eV). convention: vb = semiconductor training reference, " +
-      "fermi = metal E_F training reference. Predicted energies remain on the model scale; " +
-      "the nominal band edge is not forced to zero. Returns predicted band-group gap or overlap, " +
-      "rank-order diagnostics, per-slot dispersion, and the raw energy table. Slots are nominal rank targets at each k. " +
-      "A matched material-library input reuses its original structure, full k path, reference convention and known physical conditions. Omit convention and n_kpoints to retain that input. Explicit relaxation requests take precedence. No reference energies are read.",
+    description: bandModelIdentity().label+": fixed-rank Hermitian v2 spectrum, 12 consecutive one-based global energy ranks per scalar or collinear spin channel. Supply explicit requested_band_indices and vb/fermi reference, or a complete fixed-rank input JSON as structure_spec. A formula/electron count does not choose the window. Old library inputs retain geometry/path/known conditions but require explicit fixed ranks; old per-k Fermi windows cannot be reused as ranks. Raw energies are never shifted or sorted after inference.",
     parameters: Type.Object({
       structure_spec: Type.String({ description: structureSpec.description }),
       convention: Type.Optional(Type.Union([Type.Literal("vb"), Type.Literal("fermi")], {
-        description: "Omit for matched library input's own convention; otherwise vb default. Explicit custom convention requires library_mode=off.",
+        description: "Required for custom inputs; omit only when a complete input/library already explicitly records the reference. Never guess a reference from expected metallicity.",
       })),
+      requested_band_indices: Type.Optional(Type.Array(Type.Array(Type.Integer({minimum:1}),{minItems:12,maxItems:12}),{minItems:1,maxItems:2,description:"Required unless the complete input records fixed ranks. Exactly 12 consecutive one-based global energy ranks per channel, defining the requested 6+6 window. Ask for missing ranks; never derive them from a formula or old Fermi window."})),
+      n_spin: Type.Optional(Type.Integer({minimum:1,maximum:2,description:"1 scalar (custom default), 2 collinear up/down. Preserve explicit archived channels."})),
+      physical_conditions: Type.Optional(Type.Object({}, {additionalProperties:true,description:"Explicit input-only physical conditions and parallel known_mask. Omit unavailable values; never substitute training-example DFT defaults."})),
+      kpath_frac: Type.Optional(Type.Array(Type.Array(Type.Number(),{minItems:3,maxItems:3}),{minItems:1,maxItems:10000})),
       n_kpoints: Type.Optional(Type.Number({
         description: "Omit to reuse the complete matched library path. Otherwise automatic path defaults to 60; custom counts require library_mode=off." })),
       use_relaxed: Type.Optional(Type.Boolean({
@@ -137,10 +135,10 @@ return [
       const a = result.analysis;
       const text = (result.model_version||bandModelIdentity().label)+': ' +
         bandAnalysisSummary(result,'en') +
-        ` Most dispersive energy-rank slot: zero-based index ${a.most_dispersive_band} (position ${a.most_dispersive_band + 1} of 12) ` +
+        ` Most dispersive requested global rank: ${result.requested_band_indices?.[a.most_dispersive_spin||0]?.[a.most_dispersive_band] ?? 'unavailable'}; channel ${result.channel_ids?.[a.most_dispersive_spin||0] ?? 'scalar'} ` +
         `(span ${a.band_dispersion_ev[a.most_dispersive_band]} eV). ` +
         (result.n_spin>1?` Most-dispersive spin channel: ${a.most_dispersive_spin}; complete per-spin analysis: ${JSON.stringify(a.spin_channels)}. `:'') +
-        `Geometry: ${result.material_library?.reused ? 'input geometry' : result.geometry_source}; ${result.band_engine}. Model version: ${result.model_version}. ` +
+        `Geometry: ${result.material_library?.reused ? 'input geometry' : result.geometry_source}; ${result.band_engine}. Model release: ${result.model_provenance?.model_release_version ?? 'unavailable'}. ` +
         `Analysis: ${JSON.stringify(a)}. ` +
         `The full eigenvalue table is returned and rendered by the frontend.`;
       return { content: [{ type: "text", text }], details: result };

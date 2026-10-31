@@ -15,7 +15,7 @@ def export_result(tool, result, workspace, export_id):
     files = []
     model_label = result.get('model_version') or 'Perfumer-band model'
     if model_label == 'pooled_point_lr1e4_final':
-        model_label = 'Perfumer-band model v1.0'
+        model_label = 'Perfumer-band model'
 
     def add(file, label, description, **metadata):
         file = Path(file).resolve()
@@ -60,7 +60,7 @@ def export_result(tool, result, workspace, export_id):
             writer.writerow(['step', 'phase', 'energy_eV', 'max_atomic_force_eV_per_A'])
             for row in result.get('trajectory', []):
                 writer.writerow([row.get(k) for k in ['step', 'phase', 'energy_ev', 'fmax_ev_per_A']])
-        add(p, '弛豫轨迹 CSV', '逐步能量与最大原子力；' + result.get('model', {}).get('model_version', 'Perfumer relax model v1.0') + ' 和 QE 能量基准不同')
+        add(p, '弛豫轨迹 CSV', '逐步能量与最大原子力；' + result.get('model', {}).get('model_version', 'Perfumer-relax model') + ' 和 QE 能量基准不同')
         save_json('atomic_displacements.json', motion, '原子位移 JSON',
                   '按原始原子顺序匹配的总过程及各阶段净位移、方向和真实记录的位移统计；含可用性与验证状态')
         p = folder / 'atomic_displacements.csv'
@@ -101,7 +101,8 @@ def export_result(tool, result, workspace, export_id):
         from band_analysis import analyse_bands
         source = result.get('raw_eigenvalues_ev') or result.get('eigenvalues_ev')
         if source and not (result.get('smoothed') and not result.get('raw_eigenvalues_ev')):
-            result['analysis'] = analyse_bands(source, result.get('convention', 'vb'))
+            fixed_ranks = result.get('requested_band_indices') if result.get('band_axis_semantics') == 'fixed_global_energy_rank' else None
+            result['analysis'] = analyse_bands(source, result.get('convention', 'vb'), fixed_ranks=fixed_ranks)
             result['band_axis_semantics'] = 'predicted_nominal_energy_rank_columns'
             result['intended_band_axis_semantics'] = 'energy_rank_at_each_k'
             result['analysis_source'] = 'unmodified stored model predictions at sampled k points; current consistency checks'

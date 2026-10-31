@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tests=[
+  "test-band-v2-worker.mjs",
   "test-band-display.mjs",
   "test-band-analysis.mjs",
   "test-band-memory.mjs",
@@ -65,7 +66,7 @@ const tests=[
 const dataRoot=fs.mkdtempSync(path.join(os.tmpdir(),'perfumer-release-tests-'));
 // This integration suite launches four real Python workers. Cold starts on
 // hosted Windows runners can exceed the usual two-minute suite allowance.
-const suiteTimeouts=new Map([['test-library-discovery-tools.mjs',300000]]);
+const suiteTimeouts=new Map([['test-band-v2-worker.mjs',300000],['test-library-discovery-tools.mjs',300000]]);
 const failures=[];
 try { for (const test of tests) {
   const timeout=suiteTimeouts.get(test)||120000,started=performance.now();

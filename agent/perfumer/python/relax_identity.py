@@ -19,6 +19,5 @@ def release_identity():
         raise ValueError('Invalid relax model checksum')
     if value and value.get('compatibility') != COMPATIBILITY:
         raise ValueError('Relax release needs a newer application model protocol')
-    display = '.'.join(version.split('.')[:2]) if version.endswith('.0') else version
-    return dict(version=version, label='Perfumer relax model v' + display,
+    return dict(version=version, label='Perfumer-relax model',
         model_sha256=checksum, compatibility=COMPATIBILITY)

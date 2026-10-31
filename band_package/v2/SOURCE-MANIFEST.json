@@ -1,0 +1,16 @@
+{
+  "source_files": {
+    "curated_cache.py": "748070c751f2e54b71d900feb5999744495c24f7d46d1820460e1cd9c47ae37c",
+    "data.py": "0d4b6dbf48d9262c321b265108c7b3044580d34187fa1a0342b5d26c550c0495",
+    "fixed_band_contract.py": "96c91ecf643328ccc0cf73e42b1fcff41fcf0e56f132e4183c0036ec76225d8d",
+    "hermitian_contract.py": "05eb193ff75658a04cf5ec19eaf8215d7ce707c6e4c8a291f2a4d5b92227c1bc",
+    "model.py": "dd2bc5eae1e59ad6f259df1d46e0db75acc20b770357b4b595635efcd2c2bee7",
+    "schema_v2.py": "1ee05f414bc5ac52e34ed8a0eb25a447079312b457b74913269c6e9dcfb3bca5",
+    "vendor/bandgnn/cache.py": "eec14e65bfc255d9c8c176e51e86e1394dee217432c11bd9684bf285e451946d",
+    "vendor/bandgnn/data.py": "6cb2f346233b3e82b614d7102c216e86606ee504b0af35781febd1f4b3eae28e",
+    "vendor/bandgnn/__init__.py": "ccbc82156e954a8e63dea60a70df4822d376e0d20c5604e9661499cbbb846c1e"
+  },
+  "feature_schema_sha256": "dac13aa751427175bf065b493eb8764b47243067e5734ee3d07db2a4a30f3d6a",
+  "checkpoint_sha256": "8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f",
+  "task": "fixed_global_rank_6plus6_v1"
+}

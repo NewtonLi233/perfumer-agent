@@ -21,12 +21,21 @@ const reserve=(budget)=>budget.reserve(context,512);
 const limited=limits=>createRunBudget({state:newRunBudget(limits)});
 
 await test('task defaults are independent of context size',()=>{
-  assert.equal(DEFAULT_RUN_REQUEST_LIMIT,64);assert.equal(DEFAULT_RUN_TOKEN_LIMIT,2_000_000);
+  assert.equal(DEFAULT_RUN_REQUEST_LIMIT,256);assert.equal(DEFAULT_RUN_TOKEN_LIMIT,800_000_000);
   const b=limited({requestLimit:2,tokenLimit:10000});
   b.settle(reserve(b),message());b.settle(reserve(b),message());
   assert.throws(()=>reserve(b),error=>error.code==='RUN_BUDGET_EXHAUSTED');
   assert.equal(b.state.requests_started,2);assert.equal(b.state.stopped_reason,'requests');
   assert.equal(b.state.tokens_charged,270);
+});
+await test('the 800M allowance is enforced before another request is dispatched',()=>{
+  const b=createRunBudget(),input=estimateRequestTokens(context);
+  const ticket=b.reserve(context,800_000_000-input);
+  assert.equal(b.state.tokens_charged,800_000_000);
+  b.settle(ticket,message(799_999_899,76));
+  assert.equal(b.state.tokens_charged,800_000_000);
+  assert.throws(()=>reserve(b),error=>error.code==='RUN_BUDGET_EXHAUSTED');
+  assert.equal(b.state.requests_started,1);assert.equal(b.state.stopped_reason,'tokens');
 });
 await test('all prompt/cache/output tokens count once; streaming fragments do not',()=>{
   const b=limited({requestLimit:2,tokenLimit:10000}),ticket=reserve(b);
@@ -89,7 +98,7 @@ await test('only explicit matching continuation adds a bounded allowance, preser
   assert.throws(()=>prepareRunBudget(previous),e=>e.code==='RUN_BUDGET_CONTINUE_REQUIRED');
   assert.throws(()=>prepareRunBudget(previous,'stale'),e=>e.code==='RUN_CHANGED');
   const next=prepareRunBudget(previous,'old');
-  assert.equal(next.requests_started,1);assert.equal(next.request_limit,65);
+  assert.equal(next.requests_started,1);assert.equal(next.request_limit,257);
   assert.equal(next.token_limit,b.state.tokens_charged+DEFAULT_RUN_TOKEN_LIMIT);
   assert.equal(next.task_id,b.state.task_id);assert.equal(next.grants,2);
   assert.equal(next.pending.length,1);assert.equal(next.stopped_reason,null);
@@ -145,11 +154,11 @@ async function agentLoop({requestLimit=5,tokenLimit=100000,usage=true,tools=1,fi
   return {b,agent,dispatched,executed};
 }
 await test('real SDK streamed tool loop stops at the hard request cap with results intact',async()=>{
-  const result=await agentLoop({requestLimit:64,tokenLimit:2_000_000});
-  assert.equal(result.dispatched,64);assert.equal(result.executed,64);
-  assert.equal(result.b.state.requests_started,64);assert.equal(result.b.state.actual_requests,64);
-  assert.equal(result.b.state.tokens_charged,7040);
-  assert.equal(result.agent.state.messages.filter(m=>m.role==='toolResult').length,64);
+  const result=await agentLoop({requestLimit:256,tokenLimit:800_000_000});
+  assert.equal(result.dispatched,256);assert.equal(result.executed,256);
+  assert.equal(result.b.state.requests_started,256);assert.equal(result.b.state.actual_requests,256);
+  assert.equal(result.b.state.tokens_charged,28160);
+  assert.equal(result.agent.state.messages.filter(m=>m.role==='toolResult').length,256);
   assert.equal(result.b.failure.code,'RUN_BUDGET_EXHAUSTED');
 });
 await test('parallel tool batches do not multiply or reset model-request counts',async()=>{

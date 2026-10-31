@@ -22,7 +22,8 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
     magnetic search, synthesis prediction or crystal-structure optimization.
     """
     allowed = {'structure_spec', 'substitutions', 'isotropic_strains', 'max_candidates',
-        'target_band_gap_ev', 'target_metallic', 'convention', 'n_kpoints', 'screen_bands'}
+        'target_band_gap_ev', 'target_metallic', 'convention', 'n_kpoints', 'screen_bands',
+        'requested_band_indices', 'n_spin', 'physical_conditions'}
     if not isinstance(params, dict) or set(params) - allowed:
         raise ValueError('Unsupported candidate generation parameters.')
     count=params.get('max_candidates',6)
@@ -32,9 +33,13 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
     screen=params.get('screen_bands',True)
     if type(screen) is not bool:
         raise ValueError('screen_bands must be boolean.')
-    convention=params.get('convention','vb')
-    if convention not in {'vb','fermi'}:
+    convention=params.get('convention')
+    if convention is not None and convention not in {'vb','fermi'}:
         raise ValueError('convention must be vb or fermi.')
+    if screen:
+        import band_infer as bi
+        from band_input_v2 import fixed_request
+        fixed_request(params.get('requested_band_indices'), convention, params.get('n_spin', 1))
     gap=params.get('target_band_gap_ev'); metallic=params.get('target_metallic')
     if gap is not None and (isinstance(gap,bool) or not isinstance(gap,(int,float)) or not math.isfinite(gap) or not 0<=gap<=20):
         raise ValueError('target_band_gap_ev must be a finite value in [0, 20].')
@@ -132,7 +137,9 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
             # Failure is recorded per candidate; do not invent a score or silently
             # replace unsupported elements, physics or model assets.
             try:
-                result=bi.predict_bands(candidate,convention=convention,kpath_frac=kpath,n_kpoints=points)
+                result=bi.predict_bands(candidate,convention=convention,kpath_frac=kpath,n_kpoints=points,
+                    requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
+                    physical_conditions=params.get('physical_conditions'))
                 save_json(folder/(cid+'-bands.json'),result,cid+' Band prediction')
                 item.update(screen_status='predicted',analysis=result['analysis'],model_provenance=result['model_provenance'])
             except (ValueError,RuntimeError,FileNotFoundError) as error:

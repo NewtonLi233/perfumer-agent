@@ -11,7 +11,7 @@ const desktop=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),ro
 const {version}=JSON.parse(fs.readFileSync(path.join(desktop,'package.json'),'utf8'));
 const runtime=process.env.PERFUMER_BUILD_PYTHON_DIR;
 if(!runtime||!path.isAbsolute(runtime)||!fs.existsSync(path.join(runtime,'python.exe'))||!fs.existsSync(path.join(runtime,'runtime.json')))throw Error('Set PERFUMER_BUILD_PYTHON_DIR to the prepared portable scientific runtime.');
-const inputs={band_checkpoint:process.env.PERFUMER_BUILD_BAND_CHECKPOINT,relax_model:process.env.PERFUMER_BUILD_MACE_MODEL,mace_norm:process.env.PERFUMER_BUILD_MACE_NORM};
+const inputs={band_checkpoint:process.env.PERFUMER_BUILD_BAND_CHECKPOINT,relax_model:process.env.PERFUMER_BUILD_MACE_MODEL};
 async function sha256(file){const hash=createHash('sha256');for await(const chunk of fs.createReadStream(file))hash.update(chunk);return hash.digest('hex');}
 for(const file of settings.scienceFiles){
   const input=inputs[file.key];
@@ -45,6 +45,7 @@ if(fs.existsSync(path.join(root,'RELAX-MODEL-UPDATE-SOURCE.json'))){
   requireRelaxSource(channel);copy('RELAX-MODEL-UPDATE-SOURCE.json');
 }
 if(fs.existsSync(path.join(root,'docs','MODEL-UPDATES.md')))copy('docs/MODEL-UPDATES.md');
+copy('docs/RELEASE-1.5.0.md');
 for(const file of settings.scienceFiles){
   const out=path.join(stage,file.path);fs.mkdirSync(path.dirname(out),{recursive:true});fs.copyFileSync(inputs[file.key],out);
 }
@@ -52,7 +53,7 @@ fs.cpSync(runtime,path.join(stage,'runtime','python'),{recursive:true,filter:sou
   if(fs.lstatSync(source).isSymbolicLink())throw Error('Portable runtime must not contain symlinks.');
   return !/(^|[\\/])__pycache__([\\/]|$)|\.pyc$/i.test(source);
 }});
-fs.writeFileSync(path.join(stage,'SCIENCE-BUNDLE.json'),JSON.stringify({version,runtime:'runtime/python/python.exe',models:['Perfumer relax model v1.0','Perfumer-band model v1.0'],files:settings.scienceFiles,sharedFeatureModel:settings.scienceFiles.find(item=>item.key==='relax_model').path},null,2)+'\n');
+fs.writeFileSync(path.join(stage,'SCIENCE-BUNDLE.json'),JSON.stringify({version,runtime:'runtime/python/python.exe',models:['Perfumer-relax model','Perfumer-band model'],modelVersions:{relax:'1.0.0',band:'2.0.0'},files:settings.scienceFiles},null,2)+'\n');
 const npm=process.env.npm_execpath;if(!npm)throw Error('Run staging through npm run stage.');
 execFileSync(process.execPath,[npm,'ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{cwd:path.join(stage,'agent','perfumer'),stdio:'inherit',windowsHide:true});
 const dependencies=[];

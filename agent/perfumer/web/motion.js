@@ -34,7 +34,7 @@
   }
   function current(){return stages().find(stage=>stage.id===stageId)||stages()[0];}
   function stageName(stage){
-    if(stage.id==='ai')return text('Perfumer relax model v1.0：本次起点 → 模型末态','Perfumer relax model v1.0: run start → model endpoint');
+    if(stage.id==='ai')return text('Perfumer-relax model：本次起点 → 模型末态','Perfumer-relax model: run start → model endpoint');
     if(stage.id==='qe')return text('Quantum ESPRESSO：模型末态 → QE 末态','Quantum ESPRESSO: model endpoint → QE endpoint');
     return stage.target==='qe_final'?text('全程：本次弛豫起点 → QE 末态','Total: current run start → QE endpoint'):
       text('全程：本次弛豫起点 → 模型末态','Total: current run start → model endpoint');
@@ -186,7 +186,7 @@
     chart=window.echarts.init(el('motion-chart'),null,{useDirtyRect:false});
     const grids=[],axes=[],yAxes=[],series=[],titles=[],legends=[],seriesLabels=new Map();
     phases.forEach(({phase,points},index)=>{
-      const phaseName=phase==='ai'?text('Perfumer relax model v1.0','Perfumer relax model v1.0'):'Quantum ESPRESSO',baseColor=phase==='ai'?'#2F6FEB':'#2E7D46';
+      const phaseName=phase==='ai'?text('Perfumer-relax model','Perfumer-relax model'):'Quantum ESPRESSO',baseColor=phase==='ai'?'#2F6FEB':'#2E7D46';
       const top=index*phaseHeight,legendData=[];
       titles.push({text:phaseName,left:'center',top,textStyle:{fontSize:16,fontWeight:600,color:'#39424c'}});
       // Give each phase its own short legend; long series names must never wrap into the plot.

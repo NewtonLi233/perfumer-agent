@@ -13,7 +13,12 @@ from relax_identity import release_identity
 from model_assets import verified_asset, mace_calculator
 from resource_budget import plan_structure
 
-RELAX_MODEL = Path(os.environ.get('PERFUMER_RELAX_MODEL', Path(__file__).resolve().parents[3] / 'relax_package/models/relax_model.model')).resolve()
+_root = Path(__file__).resolve().parents[3]
+_default_model = _root / 'models/Perfumer-relax-model.model'
+_legacy_model = _root / 'relax_package/models/relax_model.model'
+if not _default_model.exists() and _legacy_model.is_file():
+    _default_model = _legacy_model
+RELAX_MODEL = Path(os.environ.get('PERFUMER_RELAX_MODEL', _default_model)).resolve()
 RELAX_RELEASE = release_identity()
 RELAX_SHA256 = RELAX_RELEASE['model_sha256']
 RELAX_LABEL = RELAX_RELEASE['label']

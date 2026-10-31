@@ -1,3 +1,13 @@
+# 1.5.0 — 2026-10-31 — Band 2.0 and setup repairs
+
+- Replace the band network with the checkpoint-matched periodic Hermitian architecture and explicit fixed global energy-rank input validation.
+- Add Shanghai AI Lab Sage-A1.5 API support with streaming tools and capacity discovery.
+- Raise new-task cumulative limits to 256 requests / 800M tokens and move usage/status into a right floating dock that hides with Results.
+- Fix repeated setup workspace descriptions, mute initial colors, and use a monochrome continuation button.
+- Repair fresh WSL bootstrap using a hidden real console; retain durable installation/restart receipts.
+- Unify model names while retaining separate versions and scientific provenance.
+- See docs/RELEASE-1.5.0.md for behavior and validation boundaries.
+
 # 1.4.7 — 2026-10-20 — Windows setup and bounded tasks
 
 - Track WSL administrator approval, installation, reboot and actual availability; show real progress when reported and clear stages otherwise.

@@ -69,7 +69,9 @@ test('bundled model selection uses standard assets and does not inherit legacy m
   try{
     const bundled=settings.bundled(dir),env=settings.environment(dir,data,{});
     for(const file of settings.scienceFiles)assert.equal(bundled[file.key],path.join(dir,file.path));
-    assert.equal(bundled.mace_model,bundled.relax_model);
+    assert.deepEqual(settings.scienceFiles.map(file=>file.key),['band_checkpoint','relax_model']);
+    assert.equal(bundled.mace_model,undefined);assert.equal(bundled.mace_norm,undefined);
+    assert.equal(env.PERFUMER_BAND_FEATURE_MODEL,undefined);
     assert.equal(Object.hasOwn(env,'PERFUMER_MODEL_KEYRING'),false);
   }finally{if(old===undefined)delete process.env.PERFUMER_MODEL_KEYRING;else process.env.PERFUMER_MODEL_KEYRING=old;}
 });

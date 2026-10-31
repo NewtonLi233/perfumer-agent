@@ -30,6 +30,12 @@ def load_structure(spec, workspace=None):
             atoms = read(str(p))
             data = to_structure(atoms, name=p.stem)
             data['source_file'] = str(p)
+    if isinstance(data, dict) and data.get('schema_version') == 'perfumer-fixedbands-input-v1':
+        from band_input_v2 import INPUT_FIELDS, ordered_structure
+        if set(data) != INPUT_FIELDS:
+            raise ValueError('A fixed-rank model request must be input-only; targets and instructions are not accepted.')
+        request = data
+        data = {**ordered_structure(request), 'band_model_input': request}
     to_atoms(data)  # validate before any computation
     return data
 

@@ -43,6 +43,7 @@ test('no-distribution exit is valid WSL readiness and does not require an unrela
 test('missing executable, kernel, virtualization, restart and network failures give distinct next steps',()=>{
   for(const [error,code,action] of [
     [{code:'ENOENT',message:'missing'},'WSL_REQUIRED',/Install WSL/],
+    ['Press any key to install Windows Subsystem for Linux.','WSL_REQUIRED',/Install WSL/],
     ['Error 0x800701bc','WSL_UPDATE_REQUIRED',/wsl --update/],
     ['Error 0x80370102','WSL_VIRTUALIZATION_REQUIRED',/BIOS/],
     [{exitCode:3010},'WSL_RESTART_REQUIRED',/restart Windows/],
@@ -50,6 +51,17 @@ test('missing executable, kernel, virtualization, restart and network failures g
     [{exitCode:1223},'WSL_ELEVATION_CANCELLED',/approve/],
     ['Invalid command line option: --web-download','WSL_UPDATE_REQUIRED',/current WSL MSI/]
   ]){const result=WSL.classify(error);assert.equal(result.code,code);assert.match(result.nextAction,action);assert.equal(result.available,false);}
+});
+
+test('a bootstrap installation prompt is not WSL readiness even when the stub exits zero',async()=>{
+  for(const stage of ['--status','--list']){
+    const calls=[];
+    const result=await WSL.probe({platform:'win32',wsl:'fake',run:async(_exe,args)=>{
+      calls.push(args);return args[0]===stage?'Press any key to install Windows Subsystem for Linux.':'Default Version: 2';
+    }});
+    assert.equal(result.available,false);assert.equal(result.code,'WSL_REQUIRED');
+    assert.equal(calls.length,stage==='--status'?1:2);
+  }
 });
 test('successful process exit is not enough: follow-up probe must detect WSL before continuing QE',async t=>{
   const f=fixture(t,{afterReady:false});await f.installer.installPrerequisites();
@@ -130,6 +142,21 @@ test('progress is indeterminate without a Windows percentage and never reuses a 
   assert.equal(WSL.jobSnapshot(job).progress.percent,100);
   fs.writeFileSync(job.receipt,JSON.stringify({state:'completed',exitCode:0}));
   assert.equal(WSL.jobSnapshot(job).progress,null);
+});
+
+test('a reopened app reports the completed Windows operation instead of a stale interrupted installer',t=>{
+  const f=fixture(t),root=f.installer.root;fs.mkdirSync(root,{recursive:true});
+  const job={receipt:path.join(root,'worker.json'),stdout:path.join(root,'out'),stderr:path.join(root,'err'),bootTime:WSL.bootTime()};
+  fs.writeFileSync(f.installer.stateFile,JSON.stringify({state:'installing',phase:'wsl-install',wslJob:job}));
+  fs.writeFileSync(job.receipt,JSON.stringify({state:'completed',exitCode:0}));
+  let status=qe.createInstaller(f.options).status();
+  assert.equal(status.state,'prerequisite');assert.equal(status.phase,'wsl-verify');assert.equal(status.running,false);
+  assert.match(status.nextAction,/Check again/);assert.notEqual(status.wslAvailable,true);
+  fs.writeFileSync(job.receipt,JSON.stringify({state:'completed',exitCode:3010}));
+  status=qe.createInstaller(f.options).status();assert.equal(status.state,'restart-required');assert.equal(status.restartRequired,true);
+  fs.writeFileSync(job.receipt,JSON.stringify({state:'failed',exitCode:5,message:'Access denied'}));
+  status=qe.createInstaller(f.options).status();assert.equal(status.error.code,'WSL_PERMISSION_DENIED');assert.equal(status.running,false);
+  assert.equal(f.calls.length,0,'status only reads receipts; it cannot restart Windows setup');
 });
 test('a pending readiness check cannot overwrite a newly started installation',async t=>{
   const f=fixture(t);let releaseProbe;

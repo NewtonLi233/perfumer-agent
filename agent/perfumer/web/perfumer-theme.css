@@ -468,3 +468,20 @@ body.results-stacked #resultsDivider::after{left:calc(50% - 22px);top:3px;width:
 #struct3d .structure-empty{position:absolute;inset:55px 16px 16px;z-index:2;pointer-events:none;background:#fff;min-height:0;padding:14px}
 .search-suggestions{display:block;border:1px solid var(--line,#ddd);border-radius:8px;width:100%;height:180px;margin:12px 0;background:white}
 .research-source{display:block;margin:6px 0;overflow-wrap:anywhere}
+
+/* Task status floats beside the conversation; Results own this space when open. */
+#chatcol{position:relative}
+#taskStatusDock{position:absolute;right:18px;bottom:var(--task-status-bottom,158px);z-index:4;width:280px;max-width:calc(100% - 36px);max-height:calc(100% - var(--task-status-bottom,158px) - 18px);overflow:auto;border:1px solid #ddd;border-radius:12px;background:#fff;box-shadow:0 4px 18px #0000000d;overscroll-behavior:contain}
+#taskStatusDock:not(:has(> :not([hidden]))),body.artifacts-on #taskStatusDock{display:none}
+#taskStatusDock #contextNote,#taskStatusDock #runBar,#taskStatusDock #runBudget{margin:0;padding:12px 14px;border:0;border-radius:0;background:transparent;color:#606060;font-size:12px;line-height:1.6}
+#taskStatusDock>:not([hidden])~:not([hidden]){border-top:1px solid #eee}
+#taskStatusDock #runBar{flex-wrap:wrap}
+#taskStatusDock #runBudget[data-stopped=true]{color:#333;background:#fafafa}
+#budgetTitle{color:#333;font-size:13px}
+#budgetDetails{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#budgetExplanation{color:#737373}
+#budgetContinue{width:100%;background:#222;border-color:#222;color:#fff;white-space:normal;line-height:1.5}
+#budgetContinue:hover{background:#444;border-color:#444}
+#budgetContinue:focus-visible{outline:2px solid #222;outline-offset:3px}
+@container(min-width:980px){body:not(.artifacts-on) #chatcol:has(#taskStatusDock>:not([hidden])) #msgs{padding-right:326px}}
+@container(max-width:979px){#taskStatusDock{right:14px;width:250px;max-height:min(38%,calc(100% - var(--task-status-bottom,158px) - 18px))}#taskStatusDock #budgetExplanation{display:none}}

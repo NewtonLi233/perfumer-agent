@@ -345,9 +345,11 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <div id="stage">
     <div id="chatcol">
       <div id="msgs"></div>
+      <aside id="taskStatusDock" aria-label="Task status">
       <div id="contextNote" role="status" hidden></div>
       <div id="runBar" hidden><span id="runText" role="status"></span><button id="btnReconnect" class="ghost" hidden>Reconnect</button></div>
       <div id="runBudget" hidden><div id="budgetTitle" role="status" aria-live="polite"></div><div id="budgetDetails"></div><p id="budgetExplanation"></p><button id="budgetContinue" hidden></button></div>
+      </aside>
       <div id="inputrow">
         <button id="btnAttach" class="attach" title="Attach a structure file (JSON, CIF, POSCAR, xyz) — or drag &amp; drop onto the chat">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
@@ -446,7 +448,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <div id="cfCustom">
     <button class="ghost local-service-button settings-secondary" id="cfLocalService" type="button" data-ui="existingLocalService">Existing local service</button>
     <div class="sub" data-ui="existingLocalHelp">Connect Ollama or another running OpenAI-compatible service. Enter its existing model ID below.</div>
-    <label for="cf_provider" data-ui="provider">Provider</label><select id="cf_provider"><option value="custom" data-ui="customProvider">Custom / OpenAI-compatible</option><option value="openai">OpenAI</option><option value="anthropic">Claude / Anthropic</option><option value="deepseek">DeepSeek</option></select>
+    <label for="cf_provider" data-ui="provider">Provider</label><select id="cf_provider"><option value="custom" data-ui="customProvider">Custom / OpenAI-compatible</option><option value="openai">OpenAI</option><option value="anthropic">Claude / Anthropic</option><option value="deepseek">DeepSeek</option><option value="intern">书生 / Shanghai AI Lab</option></select>
     <label for="cf_base" data-ui="baseURL">Base URL</label><input id="cf_base" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
     <label for="cf_key" data-ui="apiKey">API key</label><input id="cf_key" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
     <label for="cf_model" data-ui="model">Model</label><input id="cf_model" placeholder="Enter your provider’s model ID" autocomplete="off" spellcheck="false">
@@ -461,7 +463,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <label for="cf_context_mode" data-ui="contextMode">Context mode</label>
   <select id="cf_context_mode"><option value="auto" data-ui="contextAuto">Automatic — detect model capacity</option><option value="manual" data-ui="contextManual">Manual capacity</option></select>
   <div id="cf_context_status" class="sub" role="status" aria-live="polite"></div>
-  <p class="sub" data-ui="taskBudgetHelp">Each AI task stops before exceeding 64 model requests or its 2 million cumulative token allowance. Missing usage is conservatively reserved. Continuing requires an explicit new allowance.</p>
+  <p class="sub" data-ui="taskBudgetHelp">Each AI task stops before exceeding 256 model requests or its 800 million cumulative token allowance. Missing usage is conservatively reserved. Continuing requires an explicit new allowance.</p>
   <details class="settings-advanced" id="settingsContext"><summary data-ui="conversationSettings">上下文与会话记忆</summary>
   <label for="cf_context" data-ui="context">上下文长度（tokens）</label>
   <input id="cf_context" type="number" min="16384" max="2097152" step="1" value="131072" list="cf_context_choices">
@@ -504,7 +506,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <div id="cf_mp_test_status" class="sub" role="status" aria-live="polite"></div>
   <p class="sub" data-ui="materialsProjectHelp">Queries public structures by formula or mp-ID. Test reads mp-149 using the entered or saved key; no conversation or files are sent. Saving does not test the API. Enable this service for requested online lookups.</p>
   <div class="settings-section" data-ui="calculationSettings">计算协议</div>
-  <label for="cf_steps" data-ui="steps">Perfumer relax model v1.0 步数（1–500）</label>
+  <label for="cf_steps" data-ui="steps">Perfumer-relax model 步数（1–500）</label>
   <input id="cf_steps" type="number" min="1" max="500" step="1" value="100">
   <label for="cf_mode" data-ui="mode">执行方式</label>
   <select id="cf_mode" style="width:100%;padding:10px;margin-top:6px">
@@ -716,8 +718,8 @@ function finishToolStep(name,summary,isError=false,callId,status){
 function prettyName(n){
   const research={generate_material_candidates:['生成并比较假设候选晶体','Generate and compare hypothetical crystals'],screen_material_candidates:['比较候选材料能带','Compare candidate bands'],search_material_library:['检索材料库','Search material library'],load_material_library_structure:['载入材料库结构','Load library structure'],search_materials_project:['查询 Materials Project','Search Materials Project'],import_materials_project_structure:['导入 Materials Project 结构','Import Materials Project structure'],web_search:['Google Search','Google Search'],fetch_web_page:['读取网页','Read web page']};
   if(research[n])return ui(...research[n]);
-  if(n==='runtime')return ui('运行日志','Run log'); if(uiLanguage==='zh') return ({relax_structure:'Perfumer relax model v1.0 → Quantum ESPRESSO',continue_relax:'继续结构弛豫',inspect_structure:'检查实际原子数与层数',prepare_structure:'提取并验证单层',predict_band_structure:'Perfumer 能带模型',memory_search:'检索本会话记忆',bash:'执行命令',read:'读取文件',write:'写入文件',edit:'编辑文件'})[n]||n;
-  return n==="relax_structure"?"Perfumer relax model v1.0 → Quantum ESPRESSO":
+  if(n==='runtime')return ui('运行日志','Run log'); if(uiLanguage==='zh') return ({relax_structure:'Perfumer-relax model → Quantum ESPRESSO',continue_relax:'继续结构弛豫',inspect_structure:'检查实际原子数与层数',prepare_structure:'提取并验证单层',predict_band_structure:'Perfumer-band model',memory_search:'检索本会话记忆',bash:'执行命令',read:'读取文件',write:'写入文件',edit:'编辑文件'})[n]||n;
+  return n==="relax_structure"?"Perfumer-relax model → Quantum ESPRESSO":
   n==="continue_relax"?"Continue structure relaxation":
   n==="inspect_structure"?"Inspect actual atoms and layers":
   n==="prepare_structure"?"Extract and validate a monolayer":
@@ -742,7 +744,8 @@ function showPane(id){
 }
 
 /* ---------- band chart (ECharts) ---------- */
-function bandModelLabel(value){return /pooled_point[\w.-]*/i.test(String(value||''))?'Perfumer-band model v1.0':value;}
+function bandModelLabel(value){return value==null?value:String(value).replace(/pooled_point[\w.-]*|Perfumer[- ]band model(?:\s+v\d+(?:\.\d+)*)?/gi,'Perfumer-band model');}
+function bandTooltipText(value){return String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));}
 function resultModelLabel(result){return bandModelLabel(result.model_version||result.model_provenance?.model_version||result.provenance?.model_version)||'Perfumer-band model';}
 function renderBandProvenance(res){
   const box=$('#bandProvenance'),body=$('#bandProvenanceData');
@@ -754,15 +757,22 @@ function renderBandProvenance(res){
   const source=String(res.geometry_source||'');
   const geometry=res.material_library?.reused?ui('材料库原始输入（MP/VASP）','Original material-library input (MP/VASP)'):source.toLowerCase()==='qe-relaxed'?ui('已通过 QE 验证的弛豫结构','QE-verified relaxed geometry'):
     source.includes('unrelaxed')?ui('未经弛豫的输入结构','Unrelaxed input geometry'):ui('历史或未经验证的结构','Historical or unverified geometry');
-  const convention=ui('0 eV：模型参考零点。','0 eV: Model reference zero.');
+  const fixedRanks=window.PerfumerBandDisplay?.fixedRanks(res),reference=res.energy_reference||res.analysis?.energy_reference;
+  const convention=fixedRanks&&reference==='shared_vbm_zero'?ui('请求的共享 VBM 零点约定；带边对齐未经独立验证。','Requested shared VBM-zero convention; band-edge alignment is not independently verified.'):
+    fixedRanks&&reference==='fermi_zero'?ui('请求的费米零点约定；费米能未经独立验证。','Requested Fermi-zero convention; the Fermi level is not independently verified.'):
+    ui('0 eV：模型参考零点。','0 eV: Model reference zero.');
   const entries=[
-    [ui('模型版本','Model version'),resultModelLabel(res)],
+    [ui('模型','Model'),resultModelLabel(res)],
+    [ui('模型版本','Model version'),p.model_release_version||res.model_release_version||res.provenance?.model_release_version||res.model_version||p.model_version||res.provenance?.model_version],
+    [ui('输出能带序号','Requested band ranks'),res.requested_band_indices],
+    [ui('输出约定','Spectral contract'),res.spectral_contract||p.spectral_contract],
+    [ui('分析范围','Analysis scope'),fixedRanks?ui('前六与后六个请求序号的能量间隔；占据情况未经独立验证，不等同于物理带隙。','Energy separation between the first six and last six requested ranks; occupations are not independently verified, so this is not a physical band gap.'):null],
     [ui('几何来源','Geometry source'),geometry],
     [ui('能量参考','Energy reference'),convention],
     [ui('计算假设','Model assumptions'),ui('不含显式 SOC','No explicit SOC')],
     [ui('路径距离单位','Path distance unit'),'Å⁻¹'],
     [ui('运行设备','Inference device'),p.inference_device],
-    [ui('权重文件','Checkpoint file'),bandModelLabel(checkpoint.path)],
+    [ui('权重文件','Checkpoint file'),checkpoint.path],
     [ui('权重校验值（SHA256）','Checkpoint SHA256'),checkpoint.sha256],
     [ui('结构指纹','Structure fingerprint'),res.structure_fingerprint],
     [ui('材料库记录','Material library record'),res.material_library?.reused?res.material_library.selected_record.record_id:null],
@@ -795,7 +805,8 @@ function drawBand(res){
     eigenvalues_ev:res.eigenvalues_ev?.[bandView.spin]?[res.eigenvalues_ev[bandView.spin]]:undefined,
     raw_eigenvalues_ev:res.raw_eigenvalues_ev?.[bandView.spin]?[res.raw_eigenvalues_ev[bandView.spin]]:undefined});
   let spinSummary='';
-  if(Number.isFinite(spinAssessment?.bandGap))spinSummary=ui(` 本通道预测带隙：${Number(spinAssessment.bandGap.toPrecision(6))} eV。`,` Predicted gap in this channel: ${Number(spinAssessment.bandGap.toPrecision(6))} eV.`);
+  if(spinAssessment?.requestedGroupSeparation&&Number.isFinite(spinAssessment.nominalGap))spinSummary=ui(` 本通道请求带组间隔：${Number(spinAssessment.nominalGap.toPrecision(6))} eV；占据情况未经独立验证。`,` Requested-group separation in this channel: ${Number(spinAssessment.nominalGap.toPrecision(6))} eV; occupations are not independently verified.`);
+  else if(Number.isFinite(spinAssessment?.bandGap))spinSummary=ui(` 本通道预测带隙：${Number(spinAssessment.bandGap.toPrecision(6))} eV。`,` Predicted gap in this channel: ${Number(spinAssessment.bandGap.toPrecision(6))} eV.`);
   else if(Number.isFinite(spinAssessment?.bandOverlap))spinSummary=ui(` 本通道预测带组重叠：${Number(spinAssessment.bandOverlap.toPrecision(6))} eV。`,` Predicted band-group overlap in this channel: ${Number(spinAssessment.bandOverlap.toPrecision(6))} eV.`);
   else if(Number.isFinite(spinAssessment?.nominalGap))spinSummary=ui(` 本通道预测带组间隔：${Number(spinAssessment.nominalGap.toPrecision(6))} eV（近零）。`,` Predicted band-group separation in this channel: ${Number(spinAssessment.nominalGap.toPrecision(6))} eV (near zero).`);
   else if(Number.isFinite(spinAssessment?.crossings))spinSummary=ui(` 本通道有 ${spinAssessment.crossings} 条曲线穿过模型参考零点。`,` ${spinAssessment.crossings} channels cross the model reference zero.`);
@@ -817,8 +828,8 @@ function drawBand(res){
   if(['vb','vbm'].includes(res.convention)&&Number.isFinite(assessment?.nominalGap)){
     const term=document.createElement('dt'),definition=document.createElement('dd');
     const overlap=assessment.nominalGap < -1e-6,nearZero=Math.abs(assessment.nominalGap)<=1e-6;
-    term.textContent=overlap?ui('预测带组重叠','Predicted band-group overlap'):nearZero?ui('预测带组间隔（近零）','Predicted band-group separation (near zero)'):ui('预测带隙','Predicted band gap');
-    definition.textContent=`${Number((overlap?-assessment.nominalGap:assessment.nominalGap).toPrecision(6))} eV`;
+    term.textContent=assessment.requestedGroupSeparation?ui('请求带组间隔','Requested-group separation'):overlap?ui('预测带组重叠','Predicted band-group overlap'):nearZero?ui('预测带组间隔（近零）','Predicted band-group separation (near zero)'):ui('预测带隙','Predicted band gap');
+    definition.textContent=`${Number((overlap&&!assessment.requestedGroupSeparation?-assessment.nominalGap:assessment.nominalGap).toPrecision(6))} eV`;
     $('#bandProvenanceData').append(term,definition);$('#bandProvenance').hidden=false;
   }
   if(notes.length){
@@ -831,7 +842,7 @@ function drawBand(res){
   const plotValues=display.curveValues?.length?display.curveValues:S;
   const breaks=new Set(display.curveBreaks||display.segmentBreaks||res.segment_breaks||[]);
   const originalPoints=new Map((display.curveKnotIndices||X.map((_,i)=>i)).map((curveIndex,k)=>[curveIndex,k]));
-  const series=[];
+  const series=[],bandIds=window.PerfumerBandDisplay.bandIds(res,bandView.spin,B);
   for(let b=0;b<B;b++){
     const data=[];
     for(let k=0;k<plotValues.length;k++){
@@ -839,7 +850,7 @@ function drawBand(res){
         data.push([plotX[k], null, -1]);
       data.push([plotX[k], plotValues[k][b], originalPoints.get(k)??-1]);
     }
-    series.push({ name:ui('能带 ','Band ')+b, type:"line", showSymbol:plotValues.length===1,smooth:false,connectNulls:false,encode:{x:0,y:1},
+    series.push({ name:ui('能带 ','Band ')+bandIds[b], type:"line", showSymbol:plotValues.length===1,smooth:false,connectNulls:false,encode:{x:0,y:1},
       lineStyle:{width:1.7,color:`hsl(${214+b*9}, 68%, 46%)`},
       itemStyle:{color:`hsl(${214+b*9}, 68%, 46%)`},
       data });
@@ -858,7 +869,7 @@ function drawBand(res){
         if(!points.length)return '';
         const raw=points.every(p=>Number.isInteger(p.data[2])&&p.data[2]>=0);
         const label=legacy?ui('历史保存值','Historical saved values'):raw?ui('原始预测点','Original prediction point'):ui('曲线插值（仅用于绘图）','Curve interpolation (display only)');
-        return (spinCount>1?spinLabel+'<br>':'')+label+'<br>k = '+Number(points[0].data[0]).toFixed(4)+' Å⁻¹<br>'+points.map(p=>p.marker+p.seriesName+': '+Number(p.data[1]).toPrecision(6)+' eV').join('<br>');
+        return (spinCount>1?spinLabel+'<br>':'')+label+'<br>k = '+Number(points[0].data[0]).toFixed(4)+' Å⁻¹<br>'+points.map(p=>p.marker+bandTooltipText(p.seriesName)+': '+Number(p.data[1]).toPrecision(6)+' eV').join('<br>');
       },
       order:"valueAsc",
       backgroundColor:"#fff",borderColor:"#E8E6E0",textStyle:{color:"#1B1A16",fontSize:15},
@@ -1203,6 +1214,7 @@ function syncComposerAction(){
 function paintRunBudget(){
   const budget=currentRun?.budget,panel=$('#runBudget'),stopped=currentRun?.status==='budget_stopped';
   panel.hidden=!budget;panel.dataset.stopped=String(stopped);if(!budget)return;
+  $('#taskStatusDock').setAttribute('aria-label',ui('任务状态与累计用量','Task status and cumulative usage'));
   const number=value=>Number(value||0).toLocaleString();
   $('#budgetTitle').textContent=stopped?ui('任务已停止：已达到本次预算','Task stopped: budget reached'):ui('本次任务累计用量','Cumulative task usage');
   $('#budgetDetails').textContent=ui(`模型请求 ${number(budget.requests_started)} / ${number(budget.request_limit)} 次 · 预算 token ${number(budget.tokens_charged)} / ${number(budget.token_limit)}`,`Model requests ${number(budget.requests_started)} / ${number(budget.request_limit)} · Budget tokens ${number(budget.tokens_charged)} / ${number(budget.token_limit)}`);
@@ -1210,7 +1222,7 @@ function paintRunBudget(){
   const detail=estimate?ui('含用量缺失或请求进行中的保守预留。','Includes conservative reservations for missing usage or pending requests.'):ui('累计包含输入、输出与缓存 token；不等同费用金额。','Totals include input, output and cache tokens; this is not a monetary cost.');
   $('#budgetExplanation').textContent=stopped?ui('结果和记录已保留，不会自动继续。可在输入框补充指示，再点击下方按钮增加一次额度；也可新建对话开始其他任务。','Results and records are saved. There is no automatic continuation. Add instructions in the message box if needed, then explicitly grant another allowance below, or start a new chat for another task.')+' '+detail:detail;
   const button=$('#budgetContinue');button.hidden=!stopped;button.disabled=interactionLocked();
-  button.textContent=ui('增加 64 次请求 / 200 万 token 并继续','Add 64 requests / 2 million tokens and continue');
+  button.textContent=ui('增加 256 次请求 / 8 亿 token 并继续','Add 256 requests / 800M tokens and continue');
 }
 function rememberSelection(persistSelection=true){
   if(eventSession!==curSession){ navigationRevision++;eventSession=curSession; lastEventSeq=0; updateRun(null); }
@@ -1410,7 +1422,7 @@ function clearArtifacts(){
   lastMotion=undefined; window.perfumerMotionClear?.();
   if(_bandChart){ _bandChart.dispose(); _bandChart=null; }
   if(_relaxChart){ _relaxChart.dispose(); _relaxChart=null; }
-  $("#bandchart").innerHTML='<div class="pane-empty">'+ui('运行 Perfumer-band model v1.0 后，能带将在此显示。','Bands appear here after Perfumer-band model v1.0 runs.')+'</div>';
+  $("#bandchart").innerHTML='<div class="pane-empty">'+ui('运行 Perfumer-band model 后，能带将在此显示。','Bands appear here after Perfumer-band model runs.')+'</div>';
   $("#relaxchart").innerHTML='<div class="pane-empty">'+ui('结构弛豫后，能量曲线将在此显示。','Energy curves appear here after structure relaxation.')+'</div>';
   $('#band-display-note').textContent='';$('#bandSmoothing').disabled=false;$('#bandSmoothing').checked=currentConfig.band_smoothing!==false;
   $("#relaxinfo").textContent="";
@@ -1440,9 +1452,9 @@ function newChat(persistSelection=true){
 }
 function renderWelcome(){
   const examples=[
-    ['GeSi',ui('完整计算流程','Full workflow'),ui('弛豫结构，预测能带','Relax structure and predict bands'),ui('弛豫 GeSi 并预测能带，判断它是否为半导体。','Relax GeSi and predict its band structure — is it a semiconductor?')],
-    ['Si',ui('半导体能带','Semiconductor bands'),ui('金刚石结构与带隙','Diamond structure and band gap'),ui('直接预测金刚石结构 Si 的能带和带隙，并标明使用未经弛豫的输入结构。','Directly predict the bands and gap of diamond-structure Si and label the input geometry as unrelaxed.')],
-    ['Si+Ge',ui('候选材料设计','Candidate material design'),ui('生成候选晶体并比较能带','Generate candidates and compare bands'),ui('使用自带的 Si 晶体结构示例作为母结构，以 Ge 替换部分 Si，生成少量假设候选晶体结构，再预测并比较它们的能带与带隙差异。清楚标注候选结构只是计算假设，并未证明能合成或稳定；未经弛豫的结果也要明确标注。','Use the included Si crystal structure example as the parent, substitute some Si with Ge, generate a small set of hypothetical candidate crystals, then predict and compare their bands and band-gap differences. Clearly state that these are computational hypotheses, not demonstrated stable or synthesizable materials, and label any unrelaxed results.')],
+    ['GeSi',ui('完整计算流程','Full workflow'),ui('检查输入，弛豫并预测能带','Check inputs, relax and predict bands'),ui('先检查 GeSi 结构，并在计算前与我确认固定能带序号窗口和能量参考；缺失时请询问，不要从化学式推断。确认后弛豫结构并预测能带，报告所请求带组的能量间隔，说明它不能独立证明占据情况或半导体性质。','Inspect GeSi and confirm the fixed band-rank window and energy reference with me before calculation. Ask for missing inputs; do not infer them from the formula. Then relax the structure, predict bands and report the requested-group energy separation, explaining that it does not independently establish occupations or semiconductor character.')],
+    ['Si',ui('能带输入检查','Band input check'),ui('检查结构与预测条件','Check structure and prediction conditions'),ui('检查金刚石结构 Si。请先确认我希望预测的固定能带序号窗口和能量参考；缺失时请询问，不要猜测。输入完整后直接预测能带，标明使用未经弛豫的结构，并区分请求带组间隔与经过独立验证的物理带隙。','Inspect diamond-structure Si. First confirm my fixed band-rank window and energy reference; ask if missing rather than guessing. Once inputs are complete, predict bands, label the geometry as unrelaxed and distinguish the requested-group separation from an independently verified physical band gap.')],
+    ['Si+Ge',ui('候选材料设计','Candidate material design'),ui('生成候选晶体并比较能带','Generate candidates and compare bands'),ui('使用自带的 Si 晶体结构示例作为母结构，以 Ge 替换部分 Si，生成少量假设候选晶体结构，在能带预测前与我确认每个候选的固定能带序号窗口和能量参考；缺失时先仅生成结构。比较所请求带组的能量间隔，不能假定替换后占据情况不变。清楚标注候选只是计算假设，并未证明能合成或稳定；未经弛豫的结果也要明确标注。','Use the included Si crystal structure example as the parent, substitute some Si with Ge, generate a small set of hypothetical candidate crystals, confirm the fixed band-rank window and energy reference for each candidate before predicting bands; if missing, generate structures only. Compare requested-group energy separations without assuming substitutions preserve occupations. Clearly state that these are computational hypotheses, not demonstrated stable or synthesizable materials, and label any unrelaxed results.')],
   ];
   msgs.innerHTML=`<div class="empty welcome">
     <div class="welcome-head"><div class="welcome-copy">
@@ -1844,7 +1856,7 @@ function refreshUILanguage(){
     row.querySelectorAll('[data-download-label]').forEach(link=>link.textContent=downloadLabel(link.dataset.downloadLabel));
   });
   document.querySelectorAll('.msg.agent .body').forEach(body=>window.PerfumerDownloads?.compact(body,curSession,uiLanguage));
-  if(lastBand)drawBand(lastBand);else{$('#bandchart .pane-empty').textContent=ui('运行 Perfumer-band model v1.0 后，能带将在此显示。','Bands appear here after Perfumer-band model v1.0 runs.');}
+  if(lastBand)drawBand(lastBand);else{$('#bandchart .pane-empty').textContent=ui('运行 Perfumer-band model 后，能带将在此显示。','Bands appear here after Perfumer-band model runs.');}
   if(lastRelax)drawRelax(lastRelax);else{$('#relaxchart .pane-empty').textContent=ui('结构弛豫后，受力与能量曲线将在此显示。','Force and energy curves appear here after structure relaxation.');}
   if(lastStruct)updateStructTable(lastStruct);
   if(['Tool outputs land here.','原始工具结果将在此显示。','Raw tool results appear here.'].includes($('#jsonview').textContent))$('#jsonview').textContent=ui('原始工具结果将在此显示。','Raw tool results appear here.');

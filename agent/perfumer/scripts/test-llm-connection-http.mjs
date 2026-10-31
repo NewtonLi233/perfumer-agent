@@ -84,6 +84,23 @@ try{
   const metadataBefore=metadataCalls;await request('/api/config',{band_smoothing:false});assert.equal(metadataCalls,metadataBefore);
   assert.equal((await request('/api/config',{context_mode:'guess'})).status,400);
   console.log('PASS metadata preview does not save, Auto applies detected capacities on save/model switch, legacy/manual budgets survive and presentation changes stay offline');
+  const priorCalls=calls;
+  const ranks=[Array.from({length:12},(_,i)=>i+1)];
+  for(const fields of [{},{convention:'vb'},{requested_band_indices:ranks},
+    {convention:'vb',requested_band_indices:[[1,2,3]]},
+    {convention:'vb',requested_band_indices:[ranks[0],ranks[0]],n_spin:2},
+    {convention:'vb',requested_band_indices:[[1,2,3,4,5,6,7,8,9,10,11,13]]}]){
+    const rejected=await request('/api/demo',{session:'invalid-v2-demo',example:'Si',...fields});
+    assert.equal(rejected.status,400);assert.equal(rejected.data.code,'BAND_V2_INPUT_REQUIRED');
+  }
+  assert.equal(calls,priorCalls);
+  assert.equal(fs.existsSync(path.join(data,'workspaces','invalid-v2-demo')),false);
+  console.log('PASS incomplete v2 demo inputs are rejected before relaxation, model requests or workspace creation');
+  r=await request('/api/config',{provider:'intern',base_url:endpoint+'/v1',model:'Sage-A1.5',api_key:'secret-http-test',max_tokens_field:'max_tokens',context_mode:'auto'});
+  assert.equal(r.status,200);r=await request('/api/config');assert.equal(r.data.provider,'intern');assert.equal(r.data.api_key,'');
+  r=await request('/api/connection/test',{provider:'intern',base_url:endpoint+'/v1',model:'Sage-A1.5',api_key:''});
+  assert.equal(r.status,200);assert.equal(r.data.provider,'intern');assert.equal(r.data.model,'Sage-A1.5');
+  console.log('PASS Sage provider persists, discovers deployment capacity and tests with saved same-destination credentials');
 }finally{
   if(child&&child.exitCode===null){child.send({type:'shutdown'});await Promise.race([once(child,'exit'),new Promise(resolve=>setTimeout(resolve,5000).unref())]);if(child.exitCode===null)child.kill();}
   for(const socket of sockets)socket.destroy();await new Promise(resolve=>mock.close(resolve));
