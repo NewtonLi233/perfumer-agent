@@ -1,0 +1,131 @@
+{
+  "status": "passed",
+  "device": "cpu",
+  "torch": "2.6.0+cu124",
+  "records": [
+    {
+      "line": 1,
+      "offset": 0,
+      "bytes": 230913,
+      "sha256": "32a65d66460c4014e74258b2c7428d6ad4e7a78b7f20175986dc2fec74adc135",
+      "group": "16505d4932a866aae9be6be16c5ffa513661fc8def4d6361ae530c878f36d184",
+      "composition": "Cu:2|Pm:1|Sn:1",
+      "split": "train",
+      "target_kind": "metal_fermi_window",
+      "channels": 1,
+      "kpoints": 612,
+      "sites": 4
+    },
+    {
+      "line": 9,
+      "offset": 1391171,
+      "bytes": 375307,
+      "sha256": "3ab8c85f0a18551c66e3f1a1b95eebbf7d7cd7835bf0f84e49205063cf0a8405",
+      "group": "7ae1787ea2d015655d715af926f9207aa0e5229047f42dacf9a6c9ab7ae1e1f1",
+      "composition": "Cl:2|Pu:1",
+      "split": "train",
+      "target_kind": "metal_fermi_window",
+      "channels": 2,
+      "kpoints": 563,
+      "sites": 6
+    },
+    {
+      "line": 24,
+      "offset": 4643136,
+      "bytes": 46393,
+      "sha256": "eeb8392ed6926b92983214592fbd99d11e463bf9db2a25f96a6c7b51a819700d",
+      "group": "f0028dd6dcdfa9b6c8427d2d2e9beb10e9476c240623a09df80342dd899153da",
+      "composition": "Ca:1|S:3|Sn:1",
+      "split": "train",
+      "target_kind": "nonmetal_band_edge",
+      "channels": 1,
+      "kpoints": 106,
+      "sites": 10
+    },
+    {
+      "line": 166,
+      "offset": 25982103,
+      "bytes": 69390,
+      "sha256": "4f55db526ee2ca355ca0992e3ecd08fdc374d96315fe373ce5c2a5c1248b79f7",
+      "group": "85246f25351a1b43dc6c7aa777c78e75bd0b98f8f21cb1212dc600abaab5b5f2",
+      "composition": "F:3|Li:1|Mn:1",
+      "split": "train",
+      "target_kind": "nonmetal_band_edge",
+      "channels": 2,
+      "kpoints": 129,
+      "sites": 10
+    }
+  ],
+  "parameters": {
+    "model": 24175991,
+    "auxiliary": 131713
+  },
+  "total_parameters": 24307704,
+  "checks": [
+    "full_K_source_FP32_equal",
+    "channel_mask_order_preserved",
+    "input_only_features",
+    "no_rank_or_numeric_reference_leak",
+    "malformed_contract_rejected",
+    "finite_ordered_eigenvalues",
+    "periodic_queries_and_anchor",
+    "query_permutation_subset_chunk_invariance",
+    "Hermitian_symmetry",
+    "full_weight_validation",
+    "finite_spectral_and_structure_gradients",
+    "AdamW_update"
+  ],
+  "errors": {
+    "batch_vs_single_ev": 1.1324882507324219e-06,
+    "q_plus_integer_G_ev": 1.1920928955078125e-06,
+    "anchor_plus_integer_G_ev": 1.1324882507324219e-06,
+    "query_permutation_ev": 1.1324882507324219e-06,
+    "query_subset_ev": 1.1324882507324219e-06,
+    "chunk_size_ev": 1.1324882507324219e-06,
+    "hermitian_symmetry": 0.0,
+    "eigenvalue_decode_ev": 1.1324882507324219e-06,
+    "anchor_condition_effect_ev": 0.04938960075378418
+  },
+  "validation": {
+    "materials": 4,
+    "loss_dimensionless": 23.922889709472656,
+    "mae_ev": 2.249370574951172
+  },
+  "loss": 24.043304443359375,
+  "gradient_norm": 146.23634338378906,
+  "gradient_norms": {
+    "blocks.0.norm.weight": 0.002699239645153284,
+    "blocks.0.norm.bias": 0.002920080441981554,
+    "blocks.0.edge_mlp.0.weight": 0.13991519808769226,
+    "blocks.0.edge_mlp.0.bias": 0.0051289815455675125,
+    "blocks.0.edge_mlp.2.weight": 0.10124611854553223,
+    "blocks.0.edge_mlp.2.bias": 0.01655288226902485,
+    "blocks.0.update_mlp.0.weight": 0.8059484958648682,
+    "blocks.0.update_mlp.0.bias": 0.04142003878951073,
+    "blocks.0.update_mlp.2.weight": 0.9077290296554565,
+    "blocks.0.update_mlp.2.bias": 0.13224437832832336,
+    "blocks.0.out_norm.weight": 0.01576189696788788,
+    "blocks.0.out_norm.bias": 0.017239924520254135,
+    "query_projection.weight": 3.0102044547675177e-05,
+    "task_request_encoder.0.weight": 0.07964769005775452,
+    "task_request_encoder.0.bias": 0.03478008508682251,
+    "task_request_encoder.2.weight": 0.05099617317318916,
+    "task_request_encoder.2.bias": 0.11732444167137146,
+    "hermitian.coefficients.weight": 146.0352020263672,
+    "hermitian.coefficients.bias": 5.344564437866211,
+    "hermitian.residual_norm.weight": 9.956741268979385e-05,
+    "hermitian.residual_norm.bias": 0.00010360127635067329,
+    "hermitian.residual_decoder.0.weight": 0.0036711900029331446,
+    "hermitian.residual_decoder.0.bias": 0.00018381520931143314,
+    "hermitian.residual_decoder.2.weight": 0.22097468376159668,
+    "hermitian.residual_decoder.2.bias": 0.03552104905247688
+  },
+  "aux_metrics": {
+    "aux_species": 5.718973636627197,
+    "aux_denoising": 0.8341591954231262,
+    "aux_consistency": 1.2079488451166576e-11,
+    "aux_variance": 0.9318878650665283
+  },
+  "elapsed_seconds": 3.31,
+  "production_weights": false
+}

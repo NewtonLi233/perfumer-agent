@@ -1,5 +1,7 @@
 # Windows 1.5.2
 
+Standalone Band training source: [relative-12slot 24.31M, source v1.0.0](band_models/relative12slot_24m/README.md). This separately versioned research package includes source, configuration and validation evidence; it does not replace the desktop model or include datasets/checkpoints. See the [Band source version index](band_models/README.md).
+
 新版：普通材料、虚拟候选和弛豫后的预测统一使用 Perfumer-band model 标准输入。修复自动选择已算出电子数、但模型条件中没有传入该数值的问题；模型目标条件、晶体类别和来源随结果保存。对话直接报告模型结果及数值，完整参数放在结果详情中。保留右上方用量浮窗、书生 Sage-A1.5 接入及 256 次请求 / 800M 词元预算。详见 [1.5.2 发布说明](docs/RELEASE-1.5.2.md)。
 
 本次发布 Windows x64 版本，macOS 暂缓发布。

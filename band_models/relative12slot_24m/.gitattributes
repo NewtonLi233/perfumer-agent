@@ -1,0 +1,2 @@
+# Preserve imported source/report bytes so recorded SHA256 hashes survive checkout.
+* -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
