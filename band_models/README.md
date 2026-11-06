@@ -7,6 +7,7 @@
 | [新 agent v2.0](../band_package/v2/README.md) | 24,305,784 | 每个物理通道提供连续 12 个绝对能量秩，网络按请求的 EF 或 VBM 约定学习能量 | 源码与 step 367308 权重的指纹绑定 |
 | [初版 relative12slot 24.31M](relative12slot_24m/README.md) | 24,307,704 | 结构及物理条件预测固定 6+6 相对槽位，绝对秩从输入中移除 | `band-relative12slot-24m-v1.0.0` |
 | [8.89M](relative12slot_889m_20261102/README.md) | 8,887,992 | 宽度 256，加入生产训练的数据缓存和批量计算 | `band-relative12slot-8.89m-v1.0.0` |
+| [13.19M](relative12slot_1319m_20261102/README.md) | 13,192,312 | 宽度 320，沿用相对槽位目标 | `band-relative12slot-13.19m-v1.0.0` |
 
 ## 复现方式
 
