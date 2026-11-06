@@ -17,3 +17,5 @@ jobs:
           python-version: '3.12'
       - name: Verify original source hashes and Python syntax
         run: python band_models/relative12slot_24m/tools/verify_import.py
+      - name: Verify relative-slot training snapshots and the published sample
+        run: python band_models/verify_training_snapshots.py

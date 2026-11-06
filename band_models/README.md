@@ -1,13 +1,23 @@
-# Band model source versions
+# Band 模型源码版本
 
-This directory versions standalone Band training packages separately from the Perfumer desktop application and its deployed inference weights.
+下表按模型演进顺序列出发布源码。参数总数包含结构辅助目标。
 
-| Component | Source date | Parameters | Contract | Git tag |
-| --- | --- | ---: | --- | --- |
-| [relative12slot_24m](relative12slot_24m/README.md) 1.0.0 | 2026-11-02 | 24,307,704 including structural auxiliary | relative-12slot-v1 | `band-relative12slot-24m-v1.0.0` |
+| 版本 | 参数总数 | 输入与参考能量 | Git 标签 |
+| --- | ---: | --- | --- |
+| [新 agent v2.0](../band_package/v2/README.md) | 24,305,784 | 每个物理通道提供连续 12 个绝对能量秩，网络按请求的 EF 或 VBM 约定学习能量 | 源码与 step 367308 权重的指纹绑定 |
+| [初版 relative12slot 24.31M](relative12slot_24m/README.md) | 24,307,704 | 结构及物理条件预测固定 6+6 相对槽位，绝对秩从输入中移除 | `band-relative12slot-24m-v1.0.0` |
+| [8.89M](relative12slot_889m_20261102/README.md) | 8,887,992 | 宽度 256，加入生产训练的数据缓存和批量计算 | `band-relative12slot-8.89m-v1.0.0` |
 
-The first import includes only the verified 24.31M package, as requested. Earlier absolute-index code is documented as provenance; smaller model experiments are outside this import. Existing `band_package/`, application code, desktop releases and historical tags remain independent.
+## 复现方式
 
-Use component-prefixed annotated tags and normal commits. Record the actual import time, original source date, source hashes, dataset identity, configuration, validation scope and checkpoint compatibility for each revision. Do not backdate commits, move published tags or rewrite repository history. Update the component changelog when semantics or execution behavior changes. An import tag identifies source and evidence, not trained weights or measured generalization.
+四个生产版本各自包含对应的模型、训练、推理和数据处理源码。每版 `source_manifest.json` 给出导入文件的 SHA256 和源实验名称。训练权重与完整数据集由项目的模型和数据存储管理。
 
-Raw datasets, per-record indices, graph caches, model/optimizer weights, virtual environments, logs and prediction archives stay in private external storage. Before staging a future revision, inspect the exact file list, sizes and credential scan results; `.gitignore` alone is not an upload review.
+在所选组件目录中使用 Python 3.12，安装 `requirements.txt` 的依赖。完整训练数据使用 `data/merged_training_relative_12slot_v1_20261102.jsonl`。准备步骤如下。
+
+```sh
+python -m perfumer_relative12.prepare --source data/merged_training_relative_12slot_v1_20261102.jsonl --output prepared --seed 20261102 --expected-sha256 5fb3b5ccc68dc4beb6354bdef94eb17d35e9764547ea479a67362e15bfe59806
+python -m perfumer_relative12.build_cache --prepared prepared
+python -m perfumer_relative12.flat_cache --prepared prepared
+```
+
+数据按约化成分家族分成 TRAIN 121,557、VAL 2,644、TEST 2,623 条。每版 README 给出对应的训练配置。可在仓库根目录运行 `python band_models/verify_training_snapshots.py` 核对源码清单。
