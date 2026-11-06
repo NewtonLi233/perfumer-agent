@@ -9,6 +9,9 @@
 | [8.89M](relative12slot_889m_20261102/README.md) | 8,887,992 | 宽度 256，加入生产训练的数据缓存和批量计算 | `band-relative12slot-8.89m-v1.0.0` |
 | [13.19M](relative12slot_1319m_20261102/README.md) | 13,192,312 | 宽度 320，沿用相对槽位目标 | `band-relative12slot-13.19m-v1.0.0` |
 | [15.68M 参考对齐版](relative12slot_refalign_16m_20261103/README.md) | 15,680,473 | 宽度 352，共享 VBM 对齐、金属可学习偏移和材料偏差监督 | `band-relative12slot-refalign-15.68m-v1.0.0` |
+| [15.68M 中心与相对谱分开监督版](relative12slot_centersplit_16m_20261105/README.md) | 15,680,473 | 同规模，把金属参考中心和相对谱分开监督 | `band-relative12slot-centersplit-15.68m-v1.0.0` |
+
+最新版附有[一条真实 TRAIN JSONL 样例](relative12slot_centersplit_16m_20261105/examples/metal_train.jsonl)和[可在 CPU 运行的损失示例](relative12slot_centersplit_16m_20261105/examples/check_example.py)。
 
 ## 复现方式
 
