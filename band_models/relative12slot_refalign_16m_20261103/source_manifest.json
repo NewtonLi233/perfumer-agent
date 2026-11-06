@@ -1,0 +1,134 @@
+{
+  "format": "perfumer-band-training-source-v1",
+  "source_experiment": "relative12slot_refalign_16m_20261103",
+  "tag": "band-relative12slot-refalign-15.68m-v1.0.0",
+  "imported_utc": "2026-11-06T07:04:20.319138+00:00",
+  "parameters": {
+    "model": 15573336,
+    "auxiliary": 107137,
+    "total": 15680473
+  },
+  "data_fingerprint": "67e2e2c847f14fb1f88f268d1028ff5c5c3b95675330939db56f718f94ee13cb",
+  "full_source_sha256": "5fb3b5ccc68dc4beb6354bdef94eb17d35e9764547ea479a67362e15bfe59806",
+  "split_counts": {
+    "train": 121557,
+    "val": 2644,
+    "test": 2623
+  },
+  "contract": "relative-12slot-v1",
+  "production_config_original_sha256": "64f55dee7ab9f6638af30f5784b6347b02c160ff77e87fbe18c8fd5507c1802e",
+  "config_path_changes": [
+    "prepared_dir",
+    "source_jsonl"
+  ],
+  "verbatim_source_sha256": {
+    "perfumer_relative12/__init__.py": "6a83032b72bbda81a4e4de097bbf9bd50c8edab22edcfe4ea3fcee82341a29ec",
+    "perfumer_relative12/batched_loss.py": "c50486c3ebfa32a07c07dd2cf6f8153c92950c259f8f7c4ac913e8b86574d085",
+    "perfumer_relative12/build_cache.py": "4a1a33373c36e112a41230cb34cf711101854b75543b10fddcf4db08cfdf6f88",
+    "perfumer_relative12/contract.py": "3180707b46da4ff09c9e6230eecf8531f3e3c288b203b3a8c92002bdc8ea16fc",
+    "perfumer_relative12/data.py": "e5d72c7319a58b0744cac1de22748f229ba7afd96b86a73d4d66aadeb7e654d4",
+    "perfumer_relative12/flat_cache.py": "02d03a8c7437a76c1df45c302e5f324d95bd47a9a0b3bb9dc4cd7c14943f2448",
+    "perfumer_relative12/loss.py": "f1c5fedf69d979735ced39a0ad7da33ec7c18ee1e69ca28dc77b66a6172a0fbe",
+    "perfumer_relative12/loss_core.py": "63b84564b376fca7ce6d73a7b53354d2724ce7658c33e0b96a743ebc0584b655",
+    "perfumer_relative12/model.py": "4ffa78bf7ca727dc9599dcd604aa6af5565d4c4372505e8f80cd5ef7eb2cdaa4",
+    "perfumer_relative12/physics.py": "9dacabac1dc001a403efd0e7e7f66f451f0796f41dec1bf23cc837e4821930ff",
+    "perfumer_relative12/predict.py": "cdc6a95ffb6f1fd151098be013a163131d9770eaaeb03097ab48ca2b51e056ec",
+    "perfumer_relative12/prepare.py": "c6592b9b75984699919a477b19655c91986a35c385f6156dca7ef0ec10843a5d",
+    "perfumer_relative12/structure_aux.py": "e9bf2584780c86b0e44d669814c9542fb37ba2ca8caf7593947fab8ff5ef5acf",
+    "perfumer_relative12/train.py": "921a91fd6508a192ff240f14966b3eea067c7c23ef8fab0a730c7841c087a53f",
+    "perfumer_relative12/transfer.py": "f6a5e1204291153a5e532de678780d31322b4175cb2867f91301663d56ce1d48",
+    "train.py": "48afc7048a8aef10c8620e06142867b550307c9b64a4b98fbe6185f014c54072",
+    "predict.py": "75931b4ac4fbabf95ab2321f51bb731a7691170a176c7a59c9a842129b7d6bbb",
+    "requirements.txt": "b83310b0c0b558680915f93aee9ca0e97d83f7824c908a68f261cecc5188df96"
+  },
+  "files": {
+    ".gitattributes": {
+      "sha256": "308a40fa1d89ae5ea4390b4c9b46a0108b09f171f07898f25d451fa0c69c4e9f",
+      "bytes": 72
+    },
+    ".gitignore": {
+      "sha256": "a19d990ad5d558abd571ae35e0b0c2799f862044f5493c6101c0b278f2a03159",
+      "bytes": 29
+    },
+    "configs/train_ref16m.json": {
+      "sha256": "19628f32b714acdad71772a813e75c60646ba50647a45bc9ca971d11bec88cd4",
+      "bytes": 2616
+    },
+    "perfumer_relative12/__init__.py": {
+      "sha256": "6a83032b72bbda81a4e4de097bbf9bd50c8edab22edcfe4ea3fcee82341a29ec",
+      "bytes": 84
+    },
+    "perfumer_relative12/batched_loss.py": {
+      "sha256": "c50486c3ebfa32a07c07dd2cf6f8153c92950c259f8f7c4ac913e8b86574d085",
+      "bytes": 10575
+    },
+    "perfumer_relative12/build_cache.py": {
+      "sha256": "4a1a33373c36e112a41230cb34cf711101854b75543b10fddcf4db08cfdf6f88",
+      "bytes": 4048
+    },
+    "perfumer_relative12/contract.py": {
+      "sha256": "3180707b46da4ff09c9e6230eecf8531f3e3c288b203b3a8c92002bdc8ea16fc",
+      "bytes": 7553
+    },
+    "perfumer_relative12/data.py": {
+      "sha256": "e5d72c7319a58b0744cac1de22748f229ba7afd96b86a73d4d66aadeb7e654d4",
+      "bytes": 8676
+    },
+    "perfumer_relative12/flat_cache.py": {
+      "sha256": "02d03a8c7437a76c1df45c302e5f324d95bd47a9a0b3bb9dc4cd7c14943f2448",
+      "bytes": 9611
+    },
+    "perfumer_relative12/loss.py": {
+      "sha256": "f1c5fedf69d979735ced39a0ad7da33ec7c18ee1e69ca28dc77b66a6172a0fbe",
+      "bytes": 19625
+    },
+    "perfumer_relative12/loss_core.py": {
+      "sha256": "63b84564b376fca7ce6d73a7b53354d2724ce7658c33e0b96a743ebc0584b655",
+      "bytes": 2766
+    },
+    "perfumer_relative12/model.py": {
+      "sha256": "4ffa78bf7ca727dc9599dcd604aa6af5565d4c4372505e8f80cd5ef7eb2cdaa4",
+      "bytes": 59136
+    },
+    "perfumer_relative12/physics.py": {
+      "sha256": "9dacabac1dc001a403efd0e7e7f66f451f0796f41dec1bf23cc837e4821930ff",
+      "bytes": 11827
+    },
+    "perfumer_relative12/predict.py": {
+      "sha256": "cdc6a95ffb6f1fd151098be013a163131d9770eaaeb03097ab48ca2b51e056ec",
+      "bytes": 2077
+    },
+    "perfumer_relative12/prepare.py": {
+      "sha256": "c6592b9b75984699919a477b19655c91986a35c385f6156dca7ef0ec10843a5d",
+      "bytes": 8485
+    },
+    "perfumer_relative12/structure_aux.py": {
+      "sha256": "e9bf2584780c86b0e44d669814c9542fb37ba2ca8caf7593947fab8ff5ef5acf",
+      "bytes": 6518
+    },
+    "perfumer_relative12/train.py": {
+      "sha256": "921a91fd6508a192ff240f14966b3eea067c7c23ef8fab0a730c7841c087a53f",
+      "bytes": 19270
+    },
+    "perfumer_relative12/transfer.py": {
+      "sha256": "f6a5e1204291153a5e532de678780d31322b4175cb2867f91301663d56ce1d48",
+      "bytes": 2256
+    },
+    "predict.py": {
+      "sha256": "75931b4ac4fbabf95ab2321f51bb731a7691170a176c7a59c9a842129b7d6bbb",
+      "bytes": 76
+    },
+    "README.md": {
+      "sha256": "f13db219298d5caf26d60f55a86ea609268c7ffa41af2eb8a7f2d3ef1f70cc4a",
+      "bytes": 1023
+    },
+    "requirements.txt": {
+      "sha256": "b83310b0c0b558680915f93aee9ca0e97d83f7824c908a68f261cecc5188df96",
+      "bytes": 123
+    },
+    "train.py": {
+      "sha256": "48afc7048a8aef10c8620e06142867b550307c9b64a4b98fbe6185f014c54072",
+      "bytes": 74
+    }
+  }
+}

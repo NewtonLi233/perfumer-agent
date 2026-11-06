@@ -1,0 +1,4 @@
+# Versions exercised on Python 3.12.10. The local environment has torch 2.6.0+cu124.
+torch==2.6.0
+numpy==2.2.6
+ase==3.26.0
