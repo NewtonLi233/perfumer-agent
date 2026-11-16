@@ -16,51 +16,49 @@ const assistant=text=>({role:'assistant',content:[{type:'text',text},
   {type:'toolCall',id:'bands',name:'predict_band_structure',arguments:{structure_spec:'uploads/test.json'}}],timestamp:2});
 const manager=()=>createContextManager({contextLength:16384,maxOutputTokens:2048,systemPrompt:'Materials computation'}).transform;
 
-test('session memory recomputes all-six overlap instead of carrying old fixed-column gap',()=>{
+test('session memory recomputes the band overlap instead of carrying the old saved gap',()=>{
   const input=session(historical()),snapshot=structuredClone(input),memory=buildSessionMemory(input);
   const fields=memory.facts[0].fields;
-  assert(Math.abs(fields.nominal_indirect_gap_ev+.1)<1e-12);
+  assert.equal(fields.band_gap_ev,0);
   assert(Math.abs(fields.band_overlap_ev-.1)<1e-12);
-  assert.equal(fields.classification,'predicted_band_overlap');
-  assert.equal(fields.analysis_source,'raw_model_samples');
-  assert(!Object.hasOwn(fields,'band_gap_ev'));
-  assert(!Object.hasOwn(fields,'is_metallic_by_prediction'));
+  assert.equal(fields.electronic_character,'semimetal_or_metal');
+  assert.equal(fields.analysis_source,'model_samples');
+  assert.equal(fields.is_metallic_by_prediction,true);
   const found=searchSessionMemory(input,'band overlap',{maxChars:2000});
   assert(found.some(item=>item.excerpt.includes('band_overlap_ev')));
   assert(!found.some(item=>item.excerpt.includes('"band_gap_ev":0.7')));
   assert.deepEqual(input,snapshot);
 });
 
-test('within-group inversion does not suppress a positive gap in session memory',()=>{
+test('a positive gap reaches session memory with its type',()=>{
   const data=historical();for(const channel of data.raw_eigenvalues_ev)for(const values of channel)
     for(let index=6;index<12;index++)values[index]+=2;
   const fields=buildSessionMemory(session(data)).facts[0].fields;
   assert(Math.abs(fields.band_gap_ev-1.9)<1e-12);
-  assert.equal(fields.eligible_for_gap_target,true);
-  assert.equal(fields.classification,'predicted_positive_gap');
+  assert.equal(fields.gap_type,'direct');
+  assert.equal(fields.electronic_character,'semiconductor');
 });
 
 test('ordinary model context refreshes legacy band text without rewriting saved messages',async()=>{
   const messages=[user('Predict these bands.'),assistant('Calculating.'),tool(historical()),user('Explain the result.')];
   const snapshot=structuredClone(messages),output=await manager()(messages);
   const updated=output.find(message=>message.role==='toolResult');
-  assert.match(updated.content[0].text,/Predicted band-group overlap: 0.1 eV/);
+  assert.match(updated.content[0].text,/Valence and conduction bands overlap by 0.100 eV/);
   assert.doesNotMatch(updated.content[0].text,/Old gap|rank ordering is inconsistent|"band_gap_ev":0.7/);
   assert.equal(updated.toolCallId,'bands');
-  assert.equal(updated.details.analysis.band_gap_ev,null);
+  assert.equal(updated.details.analysis.band_gap_ev,0);
   assert.deepEqual(messages,snapshot);
 });
 
-test('compacted context keeps signed separation and overlap with the old gap removed',async()=>{
+test('compacted context keeps the recomputed gap and overlap',async()=>{
   const messages=[user('Predict uploads/test.json.'),assistant('Old explanation. '.repeat(4500)),tool(historical()),user('Continue.')];
   const snapshot=structuredClone(messages),output=await manager()(messages);
   assert.match(output[0].content,/Historical reference data/);
   const records=JSON.parse(output[0].content.split('\n').slice(1).join('\n'));
   const fields=records.find(record=>record.tool==='predict_band_structure').fields;
-  assert(Math.abs(fields.nominal_indirect_gap_ev+.1)<1e-12);
+  assert.equal(fields.band_gap_ev,0);
   assert(Math.abs(fields.band_overlap_ev-.1)<1e-12);
-  assert(!Object.hasOwn(fields,'band_gap_ev'));
-  assert(!Object.hasOwn(fields,'is_metallic_by_prediction'));
+  assert.equal(fields.is_metallic_by_prediction,true);
   assert.deepEqual(messages,snapshot);
 });
 

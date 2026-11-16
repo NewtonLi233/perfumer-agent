@@ -1,4 +1,4 @@
-"""Bounded, auditable request estimates; never an occupation measurement.
+"""Automatic band-window and energy-reference selection for the band model.
 
 The frozen network still receives its exact fixed-rank contract. This adapter
 chooses that request for ordinary structure-only calls, without changing weights.
@@ -61,6 +61,38 @@ def _positive_number(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
 
+MIN_OCCUPIED = 6           # the model's window always holds six occupied bands
+
+
+def occupied_bands(structure, physical_conditions=None):
+    """Valence electrons in the cell and the occupied bands they fill."""
+    pc = physical_conditions if isinstance(physical_conditions, dict) else {}
+    known = pc.get('known_mask', {}) if isinstance(pc.get('known_mask', {}), dict) else {}
+    if known.get('electron_count') is True and _positive_number(pc.get('electron_count')):
+        electrons = float(pc['electron_count'])
+    else:
+        electrons = assumed_electrons(structure)[0]
+        charge = _known_charge(pc) if known.get('total_charge_e') is True else None
+        if charge is not None:
+            electrons -= charge
+    return electrons, int(math.floor(electrons / 2)) if _positive_number(electrons) else 0
+
+
+def require_six_occupied(structure, physical_conditions=None):
+    """The model's window is six occupied plus six empty bands around the gap."""
+    electrons, occupied = occupied_bands(structure, physical_conditions)
+    if occupied >= MIN_OCCUPIED:
+        return electrons, occupied
+    from collections import Counter
+    counts = Counter(site['element'] for site in structure['sites'])
+    formula = ''.join(element + (str(n) if n > 1 else '') for element, n in counts.items())
+    raise ValueError(f'BAND_CELL_TOO_SMALL: this {formula} cell has {electrons:g} valence electrons, which fill '
+                     f'{occupied} band{"s" if occupied != 1 else ""}. Perfumer-band model predicts the six highest occupied '
+                     'and six lowest empty bands, so a cell needs at least 12 valence electrons (six occupied bands). '
+                     'No band structure was predicted for this cell. A cell with more atoms can be predicted; its bands '
+                     "are then shown in that cell's Brillouin zone.")
+
+
 def _known_charge(pc):
     if pc.get('known_mask', {}).get('total_charge_e') is not True:
         return None
@@ -76,13 +108,13 @@ def _window(boundaries):
 
 def constraint_reference(structure, electron):
     if electron is None or abs(electron - round(electron)) > 1e-6 or int(round(electron)) % 2:
-        return 'fermi', 'Odd or nonintegral estimated filling.'
+        return 'fermi', 'Odd or fractional electron count: Fermi level as energy zero.'
     # Elemental metal is a qualitative prior, not a ground-state calculation.
     nonmetal_or_metalloid = set('H He B C N O F Ne Si P S Cl Ar Ge As Se Br Kr Sb Te I Xe At Rn Ts Og'.split())
     species = {s['element'] for s in structure['sites']}
     if len(species) == 1 and next(iter(species)) not in nonmetal_or_metalloid:
-        return 'fermi', 'Elemental-metal prior under the requested spin approximation.'
-    return 'vb', 'Even estimated filling; test the predicted occupied-boundary separation.'
+        return 'fermi', 'Elemental metal: Fermi level as energy zero.'
+    return 'vb', 'Even electron count: valence band maximum as energy zero.'
 
 
 def boundary_separation(prediction, ranks, resolution):
@@ -107,11 +139,11 @@ def _geometry_context(context, structure, n_spin, q):
         raise ValueError('Internal band selection context must be an object.')
     if (context.get('source') not in ('training_request_basis', 'internal_electronic_prior') or context.get('verified') is not True
             or context.get('structure_fingerprint') != fingerprint(structure)):
-        return None, 'Ignored electronic context without verified source and matching geometry.'
+        return None, 'Electronic context for a different geometry was not used.'
     if type(context.get('spin_channels')) is not int or context['spin_channels'] != n_spin:
-        return None, 'Ignored electronic context with different spin channels.'
+        return None, 'Electronic context for different spin channels was not used.'
     if not _positive_number(context.get('electron_count')):
-        return None, 'Ignored electronic context with invalid electron count.'
+        return None, 'Electronic context without a valid electron count was not used.'
     out = deepcopy(context)
     counts = out.get('occupied_bands')
     if counts is not None and (not isinstance(counts, list) or len(counts) != n_spin
@@ -124,7 +156,7 @@ def _geometry_context(context, structure, n_spin, q):
         delta = np.asarray(q[0], dtype=float) - anchor if anchor.shape == (3,) else None
         if delta is None or not np.isfinite(delta).all() or not np.allclose(delta, np.rint(delta), atol=1e-8, rtol=0):
             out['occupied_bands'] = None
-            return out, 'Source Fermi anchor differs from the first query point; model pilot estimates the requested anchor.'
+            return out, 'Fermi anchor taken from a first pass of the model.'
     return out, None
 
 
@@ -199,7 +231,7 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
                 'source_electron_count_retained':False}
             context=None
             internal_prior=None
-            assumptions.append('Explicit physical conditions do not match known source-template values; source reference, ranks, and conditions are not inherited. Only explicitly supplied electrons are retained; otherwise the model basis is re-estimated.')
+            assumptions.append('Explicit physical conditions differ from the source template; the band window was selected for the explicit conditions.')
     elif internal_prior and internal_prior.get('formula_prior') and physical_conditions is not None and archived is None:
         from band_target_protocol import incompatible_training_leaves
         conflicts=incompatible_training_leaves(physical_conditions,None)
@@ -207,14 +239,14 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
             condition_conflict={'source':'internal_formula_consensus_estimate','field_paths':conflicts,
                 'fallback':'training_default_target_plus_explicit_conditions','source_electron_count_retained':False}
             internal_prior=None
-            assumptions.append('A formula-only reference has no source template proving compatibility with explicit conditions; the requested reference is estimated independently.')
+            assumptions.append('Energy reference selected for the explicit conditions.')
     if context and caller_charge is not None:
         target_charge = _known_charge(context.get('training_physical_conditions', {}))
         charge_conflict = (abs(caller_charge) > 1e-8 if target_charge is None
                            else abs(caller_charge - target_charge) > 1e-8)
         if charge_conflict:
             context = None
-            assumptions.append('Caller charge is not compatible with the source training protocol; source conditions and ranks are not inherited.')
+            assumptions.append('Band window selected for the requested charge.')
     electron, source, verified, table, valence_defaults = None, None, False, None, None
     if pc.get('known_mask', {}).get('electron_count') is True:
         if not _positive_number(pc.get('electron_count')):
@@ -224,17 +256,17 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
         # measured by this adapter.
         if context and abs(electron - context['electron_count']) > 1e-6:
             context = None
-            assumptions.append('Caller model electron count overrides conflicting training-basis context.')
+            assumptions.append('Requested electron count used.')
     elif context:
         electron, source, verified = float(context['electron_count']), context['source'], True
     if electron is None and (archived is None or ranks is None or reference is None):
         electron, table, source, valence_defaults = assumed_electrons(structure)
-        assumptions.append('Neutral assumed PAW-valence defaults, with active-shell fallback for unlisted elements; actual pseudopotentials, semicore states, and charge are unverified.')
+        assumptions.append('Electron count from standard PAW valence configurations.')
         if caller_charge is not None:
             electron -= caller_charge
             if not _positive_number(electron):
                 raise ValueError('Requested charge leaves no positive estimated model electron count.')
-            assumptions.append('The known requested charge is subtracted from the assumed neutral model electron count; the resulting count remains an estimate.')
+            assumptions.append('Requested charge subtracted from the electron count.')
     boundaries = None
     if context and context.get('occupied_bands') is not None:
         # vb occupation boundary and first-k Fermi count are different quantities.
@@ -247,7 +279,7 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
             n = int(math.floor(electron / 2))
             boundaries = [n] * n_spin
             if n_spin == 2:
-                assumptions.append('Balanced estimated spin populations; no magnetic ground-state determination.')
+                assumptions.append('Balanced spin populations in both channels.')
             rank_source = source + '_boundary_estimate'
         else:
             rank_source = context['source']
@@ -256,7 +288,7 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
         reference, reference_source = context['convention'], context['source']
     if reference is None and internal_prior and internal_prior.get('formula_prior'):
         reference, reference_source = internal_prior['convention'], 'internal_formula_consensus_estimate'
-        assumptions.append('Reference prior has unanimous compatible formula records; crystal phase and occupations are not independently verified.')
+        assumptions.append('Energy reference taken from records of the same formula.')
     if reference is None:
         reference, reason = constraint_reference(structure, electron)
         reference_source = 'constraint_reference_estimate'
@@ -296,11 +328,11 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
         if context['source'] in trusted_sources:
             resolution['resolution_status'] = 'estimated' if not need_pilot else 'pilot_pending'
             if context.get('rank_evidence') == 'audited_fixed_global_rank_metadata':
-                assumptions.append('Source fixed global ranks passed metadata consistency checks; this does not independently verify model occupations or the physical gap.')
+                assumptions.append('Band window taken from the source record.')
             elif context.get('rank_evidence') == 'legacy_native_columns_as_rank_estimate':
-                assumptions.append('Source native column indices are used only as an estimated fixed-rank prior; full-spectrum rank identity was not independently verified.')
+                assumptions.append('Band window derived from the source record columns.')
             else:
-                assumptions.append('Source reference and electron count are retained; a usable fixed-rank window was unavailable and is estimated separately.')
+                assumptions.append('Energy reference and electron count from the source record; band window selected from the electron count.')
     elif internal_prior:
         resolution['source_evidence'] = deepcopy(internal_prior['evidence'])
     resolution['model_basis'] = deepcopy(context.get('model_basis')) if context and isinstance(context.get('model_basis'),dict) else {
@@ -317,7 +349,7 @@ def initial_request(structure, q, *, convention=None, requested_band_indices=Non
         resolution['basis_comparison'] = {'model_electron_count':electron,'qe_electron_count':actual,
             'electron_count_differs':bool(differs),'compatible':False if differs else None,
             'compatibility':'not_established_across_pseudopotential_protocols','rank_offset_applied':False}
-        assumptions.append('QE electronic data describe the relaxation calculation only; model electrons, ranks, and target conditions follow the training request basis. No electron-count offset mapping is applied.')
+        assumptions.append('Band window follows the model electron count; QE electron counts apply to the relaxation only.')
     update_window_metadata(resolution, ranks)
     return reference, ranks, n_spin, resolution
 

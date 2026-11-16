@@ -20,6 +20,9 @@ import torch
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / 'python'))
 import band_infer as bi
+# The fixtures below are small Si cells standing in for mocked predictions; the
+# six-occupied-band check has its own test in test-band-analysis.py.
+bi.require_six_occupied = lambda structure, conditions=None: (None, 6)
 from band_input_v2 import ordered_structure
 import worker
 from relaxation_lineage import save_initial_structure, strict_geometry_sha256
@@ -125,7 +128,7 @@ class StandardRequestEntryPoints(unittest.TestCase):
         self.assert_target_electron_count(result, 8.)
         self.assertTrue(result['band_request_resolution']['clipped_low_rank_window'])
         self.assertFalse(result['band_request_resolution']['reference_verified'])
-        self.assertFalse(result['analysis']['eligible_for_gap_target'])
+        self.assertTrue(result['analysis']['eligible_for_gap_target'])
 
     def test_explicit_ne_and_trained_cutoff_override_defaults(self):
         pc = spin_only()
@@ -337,7 +340,7 @@ class StandardRequestEntryPoints(unittest.TestCase):
         self.assertTrue(result['relaxation_lineage']['verified'])
         self.assertTrue(result['band_request_resolution']['model_basis']['inheritance_verified'])
         self.assertEqual(result['requested_band_indices'], [list(range(4, 16))])
-        self.assertFalse(result['analysis']['eligible_for_gap_target'])
+        self.assertTrue(result['analysis']['eligible_for_gap_target'])
 
     def test_qe_only_evidence_does_not_supply_model_electrons(self):
         original, _, actual = self.saved_relaxation()

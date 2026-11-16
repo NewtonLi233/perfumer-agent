@@ -58,13 +58,6 @@ image = image.resize((256, 256), Image.Resampling.LANCZOS)
 image.save(build / "icon.png")
 image.save(build / "icon.ico", sizes=[(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
 
-# The preload cannot load local files in the HTTP workspace renderer. Embed the
-# same vector in its trusted native title bar, without the rounded-square tile.
-preload = ROOT / "preload.cjs"
-text = preload.read_text(encoding="utf-8")
-begin = text.index("  brand.innerHTML=")
-end = text.index("\n", begin)
-mark = f'<svg viewBox="0 0 256 256" aria-hidden="true"><path d="{flower}"/><circle cx="128" cy="128" r="18"/></svg><span>Perfumer</span>'
-text = text[:begin] + "  brand.innerHTML='" + mark + "';" + text[end:]
-preload.write_text(text, encoding="utf-8")
-print("Generated matching flower icons and title-bar mark.")
+# The workspace welcome view embeds the same vector inline (agent/perfumer/web/index.html);
+# the installer bitmaps are drawn from it by generate-installer-art.py.
+print("Generated matching flower icons.")

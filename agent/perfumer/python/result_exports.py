@@ -105,15 +105,14 @@ def export_result(tool, result, workspace, export_id):
                 or result.get('spectral_contract', {}).get('selection_rule') == 'fixed_global_energy_rank'
                 or result.get('model_provenance', {}).get('output_semantics') == 'fixed_global_energy_rank')
             fixed_ranks = result.get('requested_band_indices') if fixed else None
-            result['analysis'] = analyse_bands(source, result.get('convention', 'vb'), fixed_ranks=fixed_ranks)
+            convention = 'vb' if result.get('convention') in (None, 'vb', 'vbm') else result.get('convention')
+            result['analysis'] = analyse_bands(source, convention, fixed_ranks=fixed_ranks, kpath={
+                'labels': result.get('highsym_labels') or {}, 'x': result.get('kpath_x'),
+                'breaks': result.get('segment_breaks') or [], 'kpoints': result.get('kpoints_frac')})
             result['band_axis_semantics'] = 'fixed_global_energy_rank' if fixed_ranks is not None else 'predicted_nominal_energy_rank_columns'
             result['intended_band_axis_semantics'] = 'fixed_global_energy_rank' if fixed_ranks is not None else 'energy_rank_at_each_k'
-            result['analysis_source'] = 'unmodified stored model predictions at sampled k points; current consistency checks'
-            result['note'] = (('Analysis uses unmodified raw samples at the recorded fixed global energy ranks. '
-                if fixed_ranks is not None else
-                'Analysis uses available raw samples and nominal model rank columns, which can violate energy order. ') +
-                'Stored arrays have not been sorted, shifted or clipped. Model reference zero is not an independently calculated Fermi level; '
-                'nominal band-group separation does not establish occupations or metallicity.')
+            result['analysis_source'] = 'model output at the sampled k points'
+            result.pop('note', None)
             if 'spin_channels' in result['analysis']:
                 result['analysis_by_spin'] = result['analysis']['spin_channels']
         reused_input = result.pop('library_model_input', None)

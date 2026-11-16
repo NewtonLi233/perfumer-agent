@@ -1,4 +1,4 @@
-"""Band analysis and actual candidate scoring functions; predictor isolated by mock."""
+"""Band-gap analysis and actual candidate scoring functions; predictor isolated by mock."""
 from copy import deepcopy
 from pathlib import Path
 import sys
@@ -20,45 +20,68 @@ def positive():
                         [-4, -3, -2, -1, 0, -.5, 2, 4, 3, 5, 6, 7]]], dtype=float)
 
 
+def path_bands():
+    """Five k points G-X-L; VBM at G (band 12), CBM at the midpoint of X-L (band 13)."""
+    rows = []
+    for top, bottom in [(0, 2.0), (-.4, 1.6), (-.5, 1.3), (-.6, 1.0), (-.3, 1.4)]:
+        rows.append([top - 5, top - 4, top - 3, top - 2, top - 1, top, bottom, bottom + 1, bottom + 2, bottom + 3, bottom + 4, bottom + 5])
+    return np.asarray([rows], dtype=float)
+
+
+KPATH = {'labels': {'G': [0], 'X': [2], 'L': [4]}, 'x': [0, .5, 1, 1.5, 2], 'breaks': [],
+         'kpoints': [[0, 0, 0], [.25, 0, .25], [.5, 0, .5], [.5, .25, .5], [.5, .5, .5]]}
+RANKS = [list(range(7, 19))]
+
+
 class BandAnalysis(unittest.TestCase):
-    def test_rank_inversion_positive_gap_and_no_mutation(self):
-        pred = positive(); before = pred.copy(); analysis = analyse_bands(pred, 'vb')
-        self.assertEqual(analysis['rank_order']['adjacent_violation_count'], 4)
-        self.assertEqual(analysis['validity']['status'], 'predicted')
-        self.assertEqual(analysis['band_gap_ev'], 1)
-        self.assertTrue(analysis['eligible_for_gap_target'])
-        self.assertFalse(analysis['rank_order']['affects_band_group_analysis'])
-        self.assertIsNone(analysis['is_metallic_by_prediction'])
+    def test_indirect_gap_reports_bands_points_and_direct_gap(self):
+        pred = path_bands(); before = pred.copy()
+        a = analyse_bands(pred, 'vb', RANKS, KPATH)
+        self.assertEqual(a['schema_version'], 'perfumer-band-analysis-v4')
+        self.assertAlmostEqual(a['band_gap_ev'], 1.0)
+        self.assertEqual(a['gap_type'], 'indirect')
+        self.assertEqual(a['vbm']['band'], 12); self.assertEqual(a['vbm']['point'], 'Γ')
+        self.assertEqual(a['cbm']['band'], 13); self.assertEqual(a['cbm']['between'], ['X', 'L']); self.assertEqual(a['cbm']['fraction'], .5)
+        self.assertAlmostEqual(a['direct_gap_ev'], 1.6); self.assertEqual(a['direct_gap_at']['k_index'], 3)
+        self.assertEqual((a['direct_gap_at']['valence_band'], a['direct_gap_at']['conduction_band']), (12, 13))
+        self.assertEqual(a['electronic_character'], 'semiconductor')
+        self.assertAlmostEqual(a['absorption_edge_nm'], 1239.84198)
+        self.assertTrue(a['eligible_for_gap_target']); self.assertFalse(a['is_metallic_by_prediction'])
+        self.assertEqual(a['occupied_bands'], 12)
         np.testing.assert_array_equal(pred, before)
 
-    def test_overlap_uses_all_six_columns(self):
-        pred = positive(); pred[0, 1, 4] = 1.25
-        analysis = analyse_bands(pred, 'vb')
-        self.assertEqual(analysis['nominal_indirect_gap_ev'], -.25)
-        self.assertEqual(analysis['band_overlap_ev'], .25)
-        self.assertEqual(analysis['diagnostics']['fixed_columns_indirect_gap_ev'], 1.5)
-        self.assertIsNone(analysis['band_gap_ev'])
-        self.assertIsNone(analysis['is_metallic_by_prediction'])
+    def test_direct_gap_and_unsorted_columns(self):
+        a = analyse_bands(positive(), 'vb')
+        self.assertEqual(a['band_gap_ev'], 1); self.assertEqual(a['gap_type'], 'direct')
+        self.assertEqual(a['vbm']['band'], 5); self.assertEqual(a['cbm']['band'], 7)
 
-    def test_near_zero_keeps_signed_metric(self):
+    def test_overlap_is_a_zero_gap_metal(self):
+        pred = positive(); pred[0, 1, 4] = 1.25
+        a = analyse_bands(pred, 'vb')
+        self.assertEqual(a['band_edge_separation_ev'], -.25)
+        self.assertEqual(a['band_gap_ev'], 0); self.assertEqual(a['band_overlap_ev'], .25)
+        self.assertTrue(a['is_metallic_by_prediction']); self.assertIsNone(a['gap_type'])
+        self.assertEqual(a['electronic_character'], 'semimetal_or_metal')
+
+    def test_near_zero_counts_as_no_gap(self):
         for gap in [-5e-7, 0, 5e-7]:
             pred = positive(); pred[0, 0, 6] = gap
-            analysis = analyse_bands(pred, 'vb')
-            self.assertEqual(analysis['nominal_indirect_gap_ev'], gap)
-            self.assertEqual(analysis['classification'], 'predicted_near_zero')
-            self.assertIsNone(analysis['band_gap_ev'])
+            self.assertEqual(analyse_bands(pred, 'vb')['electronic_character'], 'semimetal_or_metal')
 
-    def test_cross_spin_and_fermi_semantics(self):
-        pred = np.concatenate([positive(), positive() + 2])
-        analysis = analyse_bands(pred, 'vb')
-        self.assertEqual(analysis['nominal_indirect_gap_ev'], -1)
-        self.assertEqual([spin['band_gap_ev'] for spin in analysis['spin_channels']], [1, 1])
-        fermi = analyse_bands(pred, 'fermi')
-        self.assertNotIn('nominal_indirect_gap_ev', fermi)
-        self.assertIsNone(fermi['band_gap_ev'])
-        self.assertIsNone(fermi['is_metallic_by_prediction'])
+    def test_spin_channels_and_fermi_level(self):
+        pred = np.concatenate([path_bands(), path_bands() + .5])
+        a = analyse_bands(pred, 'vb', RANKS * 2, KPATH)
+        self.assertAlmostEqual(a['band_gap_ev'], .5)       # spin-down VBM (0.5) to spin-up CBM (1.0)
+        self.assertEqual((a['vbm']['spin'], a['cbm']['spin']), (1, 0))
+        self.assertEqual([round(spin['band_gap_ev'], 6) for spin in a['spin_channels']], [1.0, 1.0])
+        metal = path_bands() - .1; metal[0, :, 6] -= 1.8
+        fermi = analyse_bands(metal, 'fermi', RANKS, KPATH)
+        self.assertEqual(fermi['bands_crossing_fermi'], [13]); self.assertTrue(fermi['is_metallic_by_prediction'])
+        self.assertEqual(fermi['electronic_character'], 'metal'); self.assertEqual(fermi['band_gap_ev'], 0)
+        gapped = analyse_bands(path_bands() - .1, 'fermi', RANKS, KPATH)
+        self.assertAlmostEqual(gapped['band_gap_ev'], 1.0); self.assertEqual(gapped['vbm']['band'], 12)
 
-    def test_candidate_ranking_accepts_inverted_positive_gap(self):
+    def test_candidate_ranking_uses_band_gaps(self):
         good = positive(); overlap = good.copy(); overlap[0, 1, 4] = 1.25
         arrays = [overlap, good, good.copy()]; arrays[2][:, :, 6:] += .4
         original = [value.copy() for value in arrays]
@@ -76,11 +99,13 @@ class BandAnalysis(unittest.TestCase):
                 convention='vb', requested_band_indices=[list(range(1,13))], isotropic_strains=[0, .01, .02], target_band_gap_ev=1.))
             self.assertEqual([item['candidate_id'] for item in result['screening']], ['candidate-02', 'candidate-03', 'candidate-01'])
             self.assertEqual(result['screening'][0]['target_gap_error_ev'], 0)
-            self.assertTrue(result['screening'][0]['target_eligible'])
-            self.assertFalse(result['screening'][2]['target_eligible'])
+            self.assertTrue(all(item['target_eligible'] for item in result['screening']))
+            self.assertEqual(result['screening'][2]['target_gap_error_ev'], 1)
+            self.assertEqual(result['candidates'][0]['formula'], 'Si')
             metallic = generate_material_candidates(structure, workspace, dict(max_candidates=3, n_kpoints=10,
                 convention='vb', requested_band_indices=[list(range(1,13))], isotropic_strains=[0, .01, .02], target_metallic=True))
-            self.assertTrue(all(not item['target_eligible'] and item['target_metallicity_match'] is None for item in metallic['screening']))
+            self.assertEqual(metallic['screening'][0]['candidate_id'], 'candidate-01')
+            self.assertTrue(metallic['screening'][0]['target_metallicity_match'])
         self.assertEqual(structure, before)
         for value, saved in zip(arrays, original): np.testing.assert_array_equal(value, saved)
 
@@ -130,9 +155,26 @@ class BandAnalysis(unittest.TestCase):
                 self.assertEqual(saved['band_axis_semantics'], 'fixed_global_energy_rank')
                 self.assertEqual(saved['requested_band_indices'], [list(range(7,19))])
                 self.assertEqual(saved['raw_eigenvalues_ev'], values)
-                self.assertIsNone(saved['analysis']['band_gap_ev'])
-                self.assertFalse(saved['analysis']['eligible_for_gap_target'])
+                self.assertEqual(saved['analysis']['band_gap_ev'], 1)
+                self.assertTrue(saved['analysis']['eligible_for_gap_target'])
+                self.assertEqual((saved['analysis']['vbm']['band'], saved['analysis']['cbm']['band']), (12, 13))
                 self.assertEqual(saved['band_request_resolution'], {'mode':'automatic','estimated':True})
+
+
+    def test_cells_need_six_occupied_bands(self):
+        from band_autoselect import require_six_occupied
+        fcc = lambda a: [[0, a / 2, a / 2], [a / 2, 0, a / 2], [a / 2, a / 2, 0]]
+        si = dict(lattice=fcc(5.431), sites=[dict(element='Si', frac=[0, 0, 0]), dict(element='Si', frac=[.25, .25, .25])])
+        with self.assertRaisesRegex(ValueError, r'BAND_CELL_TOO_SMALL: this Si2 cell has 8 valence electrons, which fill 4 bands'):
+            require_six_occupied(si)
+        gaas = dict(lattice=fcc(5.653), sites=[dict(element='Ga', frac=[0, 0, 0]), dict(element='As', frac=[.25, .25, .25])])
+        self.assertEqual(require_six_occupied(gaas), (18.0, 9))
+
+    def test_candidate_formulas_follow_electronegativity(self):
+        from structures import chemical_formula
+        self.assertEqual(chemical_formula(['As', 'Ga', 'As', 'Ga']), 'GaAs')
+        self.assertEqual(chemical_formula(['Ga', 'As', 'Ga', 'P']), 'Ga2AsP')
+        self.assertEqual(chemical_formula(['Ge', 'Si']), 'SiGe')
 
 
 if __name__ == '__main__': unittest.main()

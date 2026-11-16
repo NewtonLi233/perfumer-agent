@@ -177,8 +177,8 @@
       return;
     }
     el('motion-trend-note').textContent=text(
-      '各阶段相对自身初态。仅连接实际记录点，连线不代表连续轨迹。',
-      'Each phase uses its own initial positions. Lines join recorded points, not a continuous trajectory.');
+      '各阶段相对自身初态，连线连接实际记录的各步。',
+      'Each phase uses its own initial positions; lines join the recorded steps.');
     if(!window.echarts){el('motion-chart').textContent=text('曲线组件未能加载；原始数据仍保存在结果中。','The chart component could not load; recorded data remain in the result.');return;}
     if(!visible())return;
     const phaseHeight=360;
@@ -222,8 +222,8 @@
     const select=el('motion-stage');select.replaceChildren();available.forEach(value=>option(select,stageName(value),value.id));select.value=stageId;
     el('motion-scale').value=String(scale);
     el('motion-status').textContent=stageName(stage)+' · '+(stage.verified===true?
-      text('末态已通过 QE 收敛验证','Endpoint convergence verified by QE'):
-      text('候选末态（未经 QE 收敛验证）','Candidate endpoint (not verified by QE)'));
+      text('末态：QE 已收敛','Endpoint: QE converged'):
+      text('末态：QE 未收敛','Endpoint: QE not converged'));
     el('motion-status').style.color=stage.verified===true?'var(--ok)':'var(--warn)';
     const summary=el('motion-summary');summary.replaceChildren();
     for(const [name,value] of [[text('均方根','RMS'),stage.summary.rms_displacement_A],[text('最大','Maximum'),stage.summary.max_displacement_A],[text('平均','Mean'),stage.summary.mean_displacement_A]]){

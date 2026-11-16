@@ -36,7 +36,7 @@ async function screenshot(name){
   const png=await app.evaluate(async({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));
   fs.writeFileSync(path.join(out,name+'.png'),Buffer.from(png,'base64'));
 }
-async function open(){await page.locator('#btnCfg').click();await page.waitForFunction(()=>settingsReady&&!settingsLoading);}
+async function open(){await page.evaluate(()=>openSettings('connection',document.getElementById('btnCfg')));await page.waitForFunction(()=>settingsReady&&!settingsLoading);}
 async function select(id){await page.locator('#settings-tab-'+id).click();}
 (async()=>{try{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));

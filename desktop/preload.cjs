@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld('perfumerDesktop',{
   onLanguage:callback=>subscribe('desktop:language',callback),
   aboutInfo:()=>ipcRenderer.invoke('desktop:about-info'),openAbout:()=>ipcRenderer.invoke('desktop:open-about'),
   openSetup:options=>ipcRenderer.invoke('desktop:open-setup',{onboarding:options?.onboarding===true}),
+  openSettings:options=>ipcRenderer.invoke('desktop:open-settings',{section:String(options?.section||''),session:options?.session?String(options.session):undefined,service:options?.service==='local'?'local':undefined}),
+  settingsChanged:detail=>ipcRenderer.send('desktop:settings-changed',{kind:String(detail?.kind||''),session:detail?.session?String(detail.session):undefined}),
+  onSettingsChanged:callback=>subscribe('desktop:settings-changed',callback),onSettingsOpen:callback=>subscribe('desktop:settings-open',callback),
   getDataFolder:()=>ipcRenderer.invoke('desktop:data-folder'),openDataFolder:()=>ipcRenderer.invoke('desktop:open-data-folder'),changeDataFolder:()=>ipcRenderer.invoke('desktop:change-data-folder'),onDataFolder:callback=>subscribe('desktop:data-folder',callback),
   close:()=>ipcRenderer.send('chrome:action','close'),
 });
@@ -46,10 +49,23 @@ window.addEventListener('DOMContentLoaded',()=>{
       if(event.key==='Tab'||(!editing&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','Enter',' '].includes(event.key)))root.dataset.focusInput='keyboard';
     },true);
   }
+  // The frame follows the macOS convention: window controls lead, the title is
+  // centred, and the workspace toolbar shares the same 44px row as the controls.
+  // The Settings window is the workspace page in its settings view, framed like the other child windows.
+  const settingsView=location.protocol.startsWith('http')&&new URLSearchParams(location.search).get('view')==='settings';
+  const root=document.documentElement,child=settingsView||(location.protocol==='file:'&&/\/(?:setup|about)\.html$/.test(location.pathname));
+  root.dataset.desktopShell=child?'child':location.protocol==='file:'?'launch':'workspace';
+  const paintActive=()=>root.toggleAttribute('data-window-inactive',!document.hasFocus());
+  window.addEventListener('focus',paintActive);window.addEventListener('blur',paintActive);paintActive();
   const bar=document.createElement('div');bar.id='desktop-chrome';bar.setAttribute('aria-label','Window controls');
-  const brand=document.createElement('div');brand.className='chrome-brand';
-  brand.innerHTML='<svg viewBox="0 0 256 256" aria-hidden="true"><path d="M109.000 95.091 C75.419 29.110 180.581 29.110 147.000 95.091 C187.351 33.019 239.932 124.091 166.000 128.000 C239.932 131.909 187.351 222.981 147.000 160.909 C180.581 226.890 75.419 226.890 109.000 160.909 C68.649 222.981 16.068 131.909 90.000 128.000 C16.068 124.091 68.649 33.019 109.000 95.091 Z"/><circle cx="128" cy="128" r="18"/></svg><span>Perfumer</span>';
-  bar.append(brand);
+  bar.style.opacity='0'; // The frame stylesheet reveals it, so it never appears unstyled.
+  const lights=document.createElement('div');lights.className='chrome-lights';
+  const icons={close:'<path d="m3.3 3.3 5.4 5.4M8.7 3.3 3.3 8.7"/>',minimize:'<path d="M2.6 6h6.8"/>',maximize:'<path class="solid" d="M3.2 8.8V4.6l4.2 4.2ZM8.8 3.2v4.2L4.6 3.2Z"/>'};
+  for(const [action,label]of [['close','Close window'],['minimize','Minimize'],['maximize','Maximize or restore']]){
+    const button=document.createElement('button');button.type='button';button.dataset.action=action;button.title=label;button.setAttribute('aria-label',label);button.innerHTML='<svg viewBox="0 0 12 12" aria-hidden="true">'+icons[action]+'</svg>';
+    button.addEventListener('click',()=>ipcRenderer.send('chrome:action',action));lights.append(button);
+  }
+  bar.append(lights);
   const navigation=document.createElement('nav');navigation.className='chrome-menus';navigation.setAttribute('role','menubar');navigation.setAttribute('aria-label','Application menu');
   for(const [key,label]of [['file','File'],['edit','Edit'],['view','View'],['help','Help']]){
     const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.menu=key;button.setAttribute('role','menuitem');button.setAttribute('aria-haspopup','menu');
@@ -57,14 +73,16 @@ window.addEventListener('DOMContentLoaded',()=>{
     button.addEventListener('keydown',event=>{const items=[...navigation.children],index=items.indexOf(button);if(['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();items[(index+(event.key==='ArrowLeft'?items.length-1:1))%items.length].focus();}if(event.key==='ArrowDown'){event.preventDefault();button.click();}});
     navigation.append(button);
   }
-  const child=location.protocol==='file:'&&/\/(?:setup|about)\.html$/.test(location.pathname);
   if(!child)bar.append(navigation);else bar.classList.add('chrome-child');
   const space=document.createElement('div');space.className='chrome-drag-space';bar.append(space);
-  const icons={minimize:'<path d="M5 12h14"/>',maximize:'<rect x="5" y="5" width="14" height="14" rx="1"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>'};
-  for(const [action,label]of [['minimize','Minimize'],['maximize','Maximize or restore'],['close','Close window']]){
-    const button=document.createElement('button');button.type='button';button.dataset.action=action;button.title=label;button.setAttribute('aria-label',label);button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[action]+'</svg>';
-    button.addEventListener('click',()=>ipcRenderer.send('chrome:action',action));bar.append(button);
-  }
+  // The centred title mirrors the document title; the workspace shows its
+  // conversation title in the toolbar instead, so the stylesheet hides it there.
+  const title=document.createElement('div');title.className='chrome-title';title.setAttribute('aria-hidden','true');bar.append(title);
+  const paintTitle=()=>{title.textContent=(document.title||'Perfumer').replace(/[\x00-\x1f]/g,' ').slice(0,120);};
+  const titleNode=document.querySelector('title');if(titleNode)new MutationObserver(paintTitle).observe(titleNode,{childList:true,characterData:true,subtree:true});paintTitle();
   document.body.prepend(bar);
+  // The workspace toolbar starts where the control cluster ends when the sidebar is hidden.
+  const paintInset=()=>root.style.setProperty('--chrome-inset',Math.ceil(navigation.isConnected?navigation.getBoundingClientRect().right:lights.getBoundingClientRect().right)+'px');
+  new ResizeObserver(paintInset).observe(bar);paintInset();
   ipcRenderer.invoke('desktop:language').then(state=>paintChrome(state.language)).catch(()=>{});
 });

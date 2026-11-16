@@ -6,7 +6,7 @@ import {test} from 'node:test';
 const html=fs.readFileSync(new URL('../web/index.html',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const app=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].find(item=>! /\bsrc\s*=/.test(item[1])&&/^\s*const \$=/.test(item[2]))[2];
 const boot=app.indexOf('/* ---------- boot:');
-const modules=['ui-language','band-display','relax-display','memory','motion'].map(name=>fs.readFileSync(new URL(`../web/${name}.js`,import.meta.url),'utf8'));
+const modules=['ui-language','band-analysis','band-display','relax-display','memory','motion'].map(name=>fs.readFileSync(new URL(`../web/${name}.js`,import.meta.url),'utf8'));
 for(const code of [app,...modules])new vm.Script(code);
 
 function harness({language='en'}={}){
@@ -65,7 +65,7 @@ test('saved UI language stays independent of old Chinese conversation and model 
   assert(row.querySelector('.tsum').textContent.includes('Perfumer-relax model'));
   h.run("uiLanguage='zh';refreshUILanguage()");assert(row.querySelector('.tsum').textContent.includes('已收敛'));
   const legacy=h.context.window.PerfumerUI.toolSummary({name:'relax_structure',result:{phases:[{steps:100}],converged:true,fmax_final_ev_per_A:.02}});
-  assert(legacy.includes('尚未通过收敛验证'),'A legacy model-only result must not acquire QE verification.');
+  assert(legacy.includes('未收敛'),'A legacy model-only result shows that QE did not converge.');
   assert.equal(h.run('replyLanguage'),'zh');
   h.event({type:'language',language:'en'});assert.equal(h.run('uiLanguage'),'zh');
   const metals=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:{convention:'fermi',analysis:{n_bands_crossing_fermi:3}}});
@@ -155,10 +155,10 @@ test('smooth connections render interpolated curves through exact raw knots and 
   assert(chart.tooltip.formatter([point(chart.series[0].data.find(p=>p[2]>=0))]).includes('Original prediction point'));
   assert(chart.tooltip.formatter([point(chart.series[0].data.find(p=>p[2]===-1&&p[1]!==null))]).includes('Curve interpolation (display only)'));
   assert.equal(h.$('#band-display-note').textContent,'');
-  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Model reference zero/);
+  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Path distance unit Å⁻¹/);
   h.$('#bandSmoothing').checked=false;await h.$('#bandSmoothing').onchange();assert.equal(h.config.band_smoothing,false);assert.equal(JSON.stringify(res),original);
   assert.equal(h.$('#band-display-note').textContent,'');
-  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Model reference zero/);
+  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Path distance unit Å⁻¹/);
   const straight=h.charts.at(-1).option.series[0].data.filter(p=>p[1]!==null);assert.equal(straight.length,res.kpath_x.length);
   for(const [x,y,k] of straight){assert.equal(x,res.kpath_x[k]);assert.equal(y,res.eigenvalues_ev[0][k][0]);}
   h.run('drawBand({eigenvalues_ev:[],kpath_x:[]})');assert(h.$('#bandchart').textContent.includes('cannot be plotted'));
@@ -182,7 +182,7 @@ test('v2 chart labels follow each spin rank window and preserve model release pr
   assert(!tooltip.includes('<img'));assert(tooltip.includes('&lt;img'));
 });
 
-test('v2 summaries report model band separation directly while retaining scientific details',()=>{
+test('v2 summaries report the band gap directly while retaining scientific details',()=>{
   const h=harness(),row=Array.from({length:12},(_,i)=>i-6);
   h.context.res={convention:'vb',energy_reference:'shared_vbm_zero',band_axis_semantics:'fixed_global_energy_rank',
     spectral_contract:{selection_rule:'fixed_global_energy_rank'},eigenvalues_ev:[[row,row],[row,row]],kpath_x:[0,1],
@@ -190,13 +190,13 @@ test('v2 summaries report model band separation directly while retaining scienti
   for(const language of ['en','zh']){
     h.run(`uiLanguage='${language}';drawBand(res)`);
     const note=h.$('#band-spin-note').textContent;
-    assert.match(note,language==='en'?/Model band separation in this channel: 1 eV/:/本通道模型能带间隔：1 eV/);
+    assert.match(note,language==='en'?/Band gap 1\.000 eV, direct \(semiconductor\)\. Valence band maximum: band 16; conduction band minimum: band 17\./:/带隙 1\.000 eV，直接带隙（半导体）。价带顶：第 16 条带；导带底：第 17 条带。/);
     assert.doesNotMatch(note,/unverified|not independently|未经.*验证|非.*DFT|no.*SOC/i);
     const summary=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:h.context.res});
-    assert.match(summary,language==='en'?/^Perfumer-band model: Model band separation: 1 eV\.$/:/^Perfumer-band model：模型能带间隔 1 eV。$/);
+    assert.match(summary,language==='en'?/^Perfumer-band model: Band gap 1\.000 eV, direct/:/^Perfumer-band model：带隙 1\.000 eV，直接带隙/);
     assert.doesNotMatch(summary,/Predicted band gap|预测带隙/);
     const provenance=h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' ');
-    assert.match(provenance,language==='en'?/not a physical band gap/:/不等同于物理带隙/);
+    assert.match(provenance,/11–22/);assert.doesNotMatch(provenance,/not a physical band gap|不等同于物理带隙|not independently|未经独立验证/);
   }
 });
 
@@ -207,7 +207,7 @@ test('ordinary candidate summaries are direct and real failures remain visible',
     const summary=api.toolSummary({name:'generate_material_candidates',result:{candidate_count:3}});
     assert.match(summary,/3/);assert.doesNotMatch(summary,/unverified|stability|synthesis|未验证|稳定性|可合成/);
     assert.match(api.toolSummary({name:'predict_band_structure',isError:true,result:{error:'unsupported input'}}),language==='en'?/Failed/:/执行失败/);
-    assert.match(api.toolSummary({name:'relax_structure',result:{qe:{converged:false},converged:false,phases:[{steps:100}]}}),language==='en'?/convergence unverified/:/尚未通过收敛验证/);
+    assert.match(api.toolSummary({name:'relax_structure',result:{qe:{converged:false},converged:false,phases:[{steps:100}]}}),language==='en'?/not converged/:/未收敛/);
   }
 });
 
@@ -223,7 +223,7 @@ test('automatic band selection renders its evidence without upgrading an estimat
   for(const language of ['en','zh']){
     h.run(`uiLanguage='${language}';drawBand(res)`);
     const details=h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' ');
-    assert.match(details,language==='en'?/Selected automatically.*does not establish verified occupations/:/程序自动选择.*不代表已验证的电子占据/);
+    assert.doesNotMatch(details,/does not establish|not independently|不代表|未经独立验证/);assert.match(details,language==='en'?/Fermi level \(0 eV\)/:/费米能级（0 eV）/);
     assert(details.includes('fixture-policy-v1'));assert(details.includes('Synthetic selection evidence'));
     const summary=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:res});
     assert.doesNotMatch(summary,/Predicted band gap|预测带隙|verified metal|已验证.*金属/i);
@@ -233,7 +233,7 @@ test('automatic band selection renders its evidence without upgrading an estimat
   res.band_request_resolution={mode:'automatic',estimated:false,occupation_evidence:'qe_final_xml',reference_verified:false};
   h.run("uiLanguage='en';drawBand(res)");
   const recorded=h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' ');
-  assert.match(recorded,/Selected automatically from recorded calculation inputs/);assert.doesNotMatch(recorded,/selection includes estimates/);
+  assert.match(recorded,/Band selection record/);assert.doesNotMatch(recorded,/selection includes estimates/);
   delete res.band_request_resolution;h.run("uiLanguage='en';drawBand(res)");
   assert.doesNotMatch(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Selected automatically/,'Old results must not acquire fabricated automatic-selection evidence.');
 });
@@ -253,12 +253,11 @@ test('post-relaxation provenance separates training model inputs from actual QE 
     h.run(`uiLanguage='${language}';drawBand(res)`);
     const nodes=h.$('#bandProvenanceData').children,details=new Map();
     for(let i=0;i<nodes.length;i+=2)details.set(nodes[i].textContent,nodes[i+1].textContent);
-    assert.equal(details.get(language==='en'?'Model request electrons':'模型请求电子数'),'18');
-    assert.equal(details.get(language==='en'?'Actual QE electrons':'QE 实际电子数'),'26');
+    assert.equal(details.get(language==='en'?'Valence electrons':'价电子数'),'18');
+    assert.equal(details.get(language==='en'?'Valence electrons in the QE relaxation':'QE 弛豫中的价电子数'),'26');
     assert.equal(JSON.parse(details.get(language==='en'?'Model input conditions':'模型输入条件')).electron_count,18);
-    assert.equal(JSON.parse(details.get(language==='en'?'Actual QE calculation conditions':'QE 实际计算条件')).electron_count,26);
+    assert.equal(JSON.parse(details.get(language==='en'?'QE calculation conditions':'QE 计算条件')).electron_count,26);
     assert.equal(JSON.parse(details.get(language==='en'?'Relaxation geometry lineage':'弛豫几何关联')).source_structure_fingerprint,'synthetic-source');
-    assert.match(details.get(language==='en'?'Basis handling':'基础处理'),language==='en'?/without shifting model ranks/:/未按电子数差平移/);
     assert.equal(h.charts.at(-1).option.series[0].name,language==='en'?'Band 4':'能带 4');
   }
   assert.equal(JSON.stringify(res),before);
@@ -268,7 +267,7 @@ test('post-relaxation provenance separates training model inputs from actual QE 
   legacy.band_request_resolution.source_evidence={source:'qe_final_xml',physical_conditions:{electron_count:26}};
   delete legacy.band_request_resolution.qe_evidence;delete legacy.band_request_resolution.basis_comparison;
   h.context.res=legacy;h.run("uiLanguage='en';drawBand(res)");
-  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/historical result used the QE count basis without recorded training-basis compatibility/);
+  assert.match(h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' '),/Band selection record/);
   assert.equal(legacy.band_request_resolution.model_basis,undefined,'Historical records must not acquire fabricated lineage.');
 });
 
@@ -286,13 +285,12 @@ test('standard target defaults remain explicit estimates and never become actual
     h.run(`uiLanguage='${language}';drawBand(res)`);
     const nodes=h.$('#bandProvenanceData').children,details=new Map();
     for(let i=0;i<nodes.length;i+=2)details.set(nodes[i].textContent,nodes[i+1].textContent);
-    assert.match(details.get(language==='en'?'Model target condition source':'模型目标条件来源'),language==='en'?/defaults \(estimated\)/:/默认值（估计）/);
-    assert.match(details.get(language==='en'?'Target mask meaning':'目标标记含义'),language==='en'?/specified model target inputs, not measurements/:/已指定的模型目标输入，不代表实测值/);
-    assert.equal(details.has(language==='en'?'Actual QE electrons':'QE 实际电子数'),false);
-    assert.equal(details.has(language==='en'?'Actual QE calculation conditions':'QE 实际计算条件'),false);
+    assert.equal(details.has(language==='en'?'Target mask meaning':'目标标记含义'),false);
+    assert.equal(details.has(language==='en'?'Valence electrons in the QE relaxation':'QE 弛豫中的价电子数'),false);
+    assert.equal(details.has(language==='en'?'QE calculation conditions':'QE 计算条件'),false);
     assert.equal(JSON.parse(details.get(language==='en'?'Model input conditions':'模型输入条件')).known_mask.electron_count,true);
     const summary=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:res});
-    assert.match(summary,language==='en'?/Model band separation/:/模型能带间隔/);
+    assert.match(summary,language==='en'?/Band gap 1\.000 eV/:/带隙 1\.000 eV/);
     assert.doesNotMatch(summary,/estimated|not measurements|未经|估计/);
   }
   assert.equal(JSON.stringify(res),before);
@@ -305,10 +303,10 @@ test('spin headers recompute each raw channel instead of repeating stale histori
   const raw=[[row.slice(),row.slice()],[row.map((value,index)=>index<6?value-2:value),row.map((value,index)=>index<6?value-2:value)]];
   const res={convention:'vb',raw_eigenvalues_ev:raw,eigenvalues_ev:structuredClone(raw),kpath_x:[0,1],highsym_labels:{G:[0],X:[1]},analysis_by_spin:[{band_gap_ev:7},{band_gap_ev:8}]};
   const before=JSON.stringify(res);h.context.res=res;h.run('drawBand(res)');
-  assert.match(h.$('#band-spin-note').textContent,/Predicted band-group overlap in this channel: 0.1 eV/);
+  assert.match(h.$('#band-spin-note').textContent,/overlap by 0.100 eV: no band gap/);
   assert.doesNotMatch(h.$('#band-spin-note').textContent,/7 eV/);
   h.run("uiLanguage='zh';bandView.spin=1;drawBand(res)");
-  assert.match(h.$('#band-spin-note').textContent,/本通道预测带隙：1.9 eV/);
+  assert.match(h.$('#band-spin-note').textContent,/带隙 1.900 eV/);
   assert.doesNotMatch(h.$('#band-spin-note').textContent,/8 eV/);
   assert.equal(JSON.stringify(res),before);
 });

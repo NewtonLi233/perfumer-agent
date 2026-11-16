@@ -68,7 +68,8 @@ async function setLanguage(language){await page.evaluate(language=>{uiLanguage=l
     return {state,savedTitle:session.title,tabNavigation:true,escapeClosed:true};
   });
   await test('Settings fields use quiet pointer focus and a visible keyboard ring without selecting values',async()=>{
-    await page.locator('#btnCfg').click();await page.waitForFunction(()=>settingsReady&&!settingsLoading);
+    // The desktop Settings button opens a separate window showing this same dialog; test the dialog in place.
+    await page.evaluate(()=>openSettings('connection',document.getElementById('btnCfg')));await page.waitForFunction(()=>settingsReady&&!settingsLoading);
     assert.equal(await page.locator('#cfClose').evaluate(node=>getComputedStyle(node).outlineStyle),'none');
     await page.locator('#cf_model').click();const pointer=await fieldState('#cf_model');assert(pointer.focused);assert.equal(pointer.start,pointer.end);assert.equal(pointer.outline,'none');assert.equal(pointer.shadow,'none');
     await screenshot('settings-pointer-en');await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');
@@ -77,11 +78,12 @@ async function setLanguage(language){await page.evaluate(language=>{uiLanguage=l
     return {pointer,keyboard};
   });
   await test('Memory fields and deletion confirmation follow the same pointer and keyboard focus behavior',async()=>{
-    await page.locator('#btnMemory').click();await page.waitForFunction(()=>!document.getElementById('memoryNotes').disabled);
-    assert.equal(await page.locator('#memoryDismiss').evaluate(node=>getComputedStyle(node).outlineStyle),'none');
+    // Memory & files is a Settings category.
+    await page.evaluate(()=>openSettings('memory'));await page.waitForFunction(()=>settingsReady&&!settingsLoading&&!document.getElementById('memoryNotes').disabled);
+    assert.equal(await page.locator('#cfClose').evaluate(node=>getComputedStyle(node).outlineStyle),'none');
     await page.locator('#memoryNotes').click();const pointer=await fieldState('#memoryNotes');assert.equal(pointer.start,pointer.end);assert.equal(pointer.outline,'none');
     await screenshot('memory-pointer-en');await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');const keyboard=await fieldState('#memoryNotes');assert(keyboard.focused);assert.equal(keyboard.outline,'solid');
-    await page.keyboard.press('Escape');await page.waitForFunction(()=>document.getElementById('memoryModal').style.display==='none');
+    await page.keyboard.press('Escape');await page.waitForFunction(()=>document.getElementById('modal').style.display==='none');
     await page.locator('.srow.on .smore').click();await page.locator('#sessionMenuDelete').click();
     await page.waitForFunction(()=>document.getElementById('deleteModal').style.display==='flex');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'deleteCancel');assert.equal(await page.locator('#deleteCancel').evaluate(node=>getComputedStyle(node).outlineStyle),'none');

@@ -11,7 +11,7 @@ import tempfile
 import numpy as np
 from ase.data import atomic_numbers
 from ase.io import write
-from structures import fingerprint, to_atoms, to_structure
+from structures import fingerprint, to_atoms, to_structure, chemical_formula
 
 
 def generate_material_candidates(structure, workspace, params, check_cancelled=lambda: None):
@@ -40,9 +40,15 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
         import band_infer as bi
         # Validate explicit overrides before creating files. Automatic fields are
         # resolved again for each candidate's actual composition below.
-        bi.validate_band_input(structure, convention=convention, n_kpoints=points,
-            requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
-            physical_conditions=params.get('physical_conditions'))
+        try:
+            bi.validate_band_input(structure, convention=convention, n_kpoints=points,
+                requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
+                physical_conditions=params.get('physical_conditions'))
+        except ValueError as error:
+            # A parent with too few occupied bands is recorded per candidate below;
+            # substituted candidates can have enough.
+            if not str(error).startswith('BAND_CELL_TOO_SMALL'):
+                raise
     gap=params.get('target_band_gap_ev'); metallic=params.get('target_metallic')
     if gap is not None and (isinstance(gap,bool) or not isinstance(gap,(int,float)) or not math.isfinite(gap) or not 0<=gap<=20):
         raise ValueError('target_band_gap_ev must be a finite value in [0, 20].')
@@ -128,13 +134,14 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
         if len(candidates)>=count:
             break
         cid=f'candidate-{len(candidates)+1:02d}'
-        candidate['name']=cid
+        formula=chemical_formula(changed.get_chemical_symbols())
+        candidate['name']=formula
         provenance=dict(parent_fingerprint=fingerprint(parent),parent_site_order_preserved=True,
             substitution=transform,isotropic_strain=strain,cell_scale_factor=1+strain,
-            geometry_status='unrelaxed hypothesis',qe_verified=False)
+            geometry_status='unrelaxed',qe_verified=False)
         candidate['generation']=provenance
         save_structure(candidate,cid,cid)
-        item=dict(candidate_id=cid,formula=changed.get_chemical_formula(),structure=candidate,
+        item=dict(candidate_id=cid,formula=formula,structure=candidate,
             structure_path=(folder/(cid+'.json')).relative_to(ws).as_posix(),
             structure_fingerprint=identity,provenance=provenance,screen_status='not_requested',analysis=None)
         if screen:
@@ -157,7 +164,7 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
         item['target_metallicity_match']=(analysis['is_metallic_by_prediction']==metallic
             if metallic is not None and metallicity_eligible else None)
         item['target_eligible'] = (gap is None or gap_eligible) and (metallic is None or metallicity_eligible)
-        item['screen_interpretation'] = analysis.get('classification', 'unavailable')
+        item['electronic_character'] = analysis.get('electronic_character')
         candidates.append(item)
     def sort_key(item):
         return (not item['target_eligible'], item['screen_status']!='predicted',item['target_metallicity_match'] is False,
@@ -168,16 +175,15 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
         analysis=item['analysis'] or {}
         table.append(dict(rank=rank,candidate_id=item['candidate_id'],formula=item['formula'],
             screen_status=item['screen_status'],target_eligible=item['target_eligible'],
-            analysis_status=analysis.get('validity', {}).get('status'),
-            classification=analysis.get('classification'), nominal_indirect_gap_ev=analysis.get('nominal_indirect_gap_ev'),
-            band_gap_ev=analysis.get('band_gap_ev'),
+            electronic_character=analysis.get('electronic_character'), band_gap_ev=analysis.get('band_gap_ev'),
+            gap_type=analysis.get('gap_type'), direct_gap_ev=analysis.get('direct_gap_ev'),
             is_metallic_by_prediction=analysis.get('is_metallic_by_prediction'),
             target_gap_error_ev=item['target_gap_error_ev'],target_metallicity_match=item['target_metallicity_match'],
-            geometry_status='unrelaxed hypothesis',screen_error=item.get('screen_error')))
+            geometry_status='unrelaxed',screen_error=item.get('screen_error')))
     csv_path=folder/'screening.csv'
     with csv_path.open('w',encoding='utf-8',newline='') as handle:
         writer=csv.DictWriter(handle,fieldnames=list(table[0])); writer.writeheader(); writer.writerows(table)
-    add(csv_path,'Candidate screening CSV','Real ML band metrics; no structural stability or synthesis validation')
+    add(csv_path,'Candidate screening CSV','Band gap and character of each candidate')
     result=dict(schema_version='perfumer-material-candidates-v1',input_structure=parent,
         parent_fingerprint=fingerprint(parent),candidate_count=len(candidates),candidates=candidates,screening=table,
         target=dict(band_gap_ev=gap,metallic=metallic),kpoints_frac=kpath,
@@ -186,10 +192,7 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
         candidate_cap=count,enumeration_truncated=len(seen)>count,
         ranking_rule='eligible predicted metrics first, successful prediction, requested metallicity match, absolute requested gap error, candidate ID',
         resource_policy='one candidate at a time; per-candidate geometry/descriptor/k-chunk budget; per-job model cache released on worker exit',
-        limitations=['Virtual unrelaxed hypotheses; no stability or synthesis claim.',
-            'JSON is authoritative for periodicity, lattice frame and parent site order; CIF/POSCAR may imply full periodicity and CIF readers may rotate the Cartesian frame.',
-            'No magnetic ground-state search, SOC, structural relaxation or heterostructure construction.',
-            'All candidates use the same fractional reciprocal path; Cartesian k coordinates change with cell strain.'],
+        geometry='unrelaxed candidates on the same fractional k path as the parent',
         output_directory=folder.relative_to(ws).as_posix())
     save_json(folder/'result.json',result,'Complete candidate output')
     result['downloads']=files

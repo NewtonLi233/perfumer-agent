@@ -117,7 +117,7 @@
       const data=await(await api('/api/sessions/'+encodeURIComponent(view.id)+'/memory?ui_language='+encodeURIComponent(view.language)+'&q='+encodeURIComponent($('#memoryQuery').value))).json();
       if(!isCurrent(view))return;
       $('#memoryResults').textContent=(data.results||[]).map(item=>{
-        const source=({user:label(view,'用户要求','User request'),manual_note:label(view,'固定备注','Pinned note'),tool:label(view,'工具记录','Tool record'),assistant:label(view,'助手历史陈述（未验证）','Assistant statement (unverified)'),upload_reference:label(view,'上传文件','Uploaded file')})[item.source]||item.source;
+        const source=({user:label(view,'用户要求','User request'),manual_note:label(view,'固定备注','Pinned note'),tool:label(view,'工具记录','Tool record'),assistant:label(view,'助手历史陈述','Assistant statement'),upload_reference:label(view,'上传文件','Uploaded file')})[item.source]||item.source;
         return `[${source} · #${item.event_index??'—'}]\n${item.excerpt}`;
       }).join('\n\n')||label(view,'没有找到匹配记录。','No matching records.');
     }catch(error){showError(view,error);}
@@ -147,9 +147,11 @@
     }catch(error){addStatus(uiError('导入失败，原有会话及文件保留。详细原因见结果数据。','Import failed; existing conversations and files are preserved.',error));}
     finally{sessionAction=false;syncInteractionState();}
     if(imported){
+      const note=window.PerfumerSettingsWindow?.imported(imported);
+      if(window.PerfumerSettingsWindow?.active)return;
       showingArchives=false;await refreshChatlist();await loadSession(imported.id);
-      addStatus(uiLanguage==='zh'?`已导入会话及 ${imported.file_count} 个文件。模型接口和 QE 环境需在目标机器单独配置，历史结果未在本机重新验证。`:
-        `Imported the conversation and ${imported.file_count} files. Configure the model endpoint and QE environment on the destination host; historical results have not been locally revalidated.`);
+      addStatus(note||(uiLanguage==='zh'?`已导入会话及 ${imported.file_count} 个文件。模型接口和 QE 环境需在本机另行配置。`:
+        `Imported the conversation and ${imported.file_count} files. Set up the model endpoint and QE environment on this computer.`));
       if(imported.warnings?.some(item=>item.code==='EXCLUDED_FILES'))addStatus(uiLanguage==='zh'?'迁移包已排除配置、凭证或模型文件。':'Configuration, credential or model files were excluded from the bundle.');
     }
   };

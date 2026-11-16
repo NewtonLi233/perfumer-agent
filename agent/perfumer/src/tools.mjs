@@ -3,14 +3,14 @@ import { bandModelIdentity } from './material-config.mjs';
 import { atomicMotionSummary } from './motion-summary.mjs';
 import { sessionWorkspace, runTool } from './worker-runner.mjs';
 import { createWorkspaceFileTools } from './workspace-tools.mjs';
-import {bandAnalysisSummary} from './band-summary.mjs';
+import {bandToolText} from './band-summary.mjs';
 export { sessionWorkspace, runTool, SANDBOX_MODE } from './worker-runner.mjs';
 /* ------------------------- pi AgentTool definitions ------------------------- */
 
 const structureSpec = {
   type: "string",
   description:
-    "Structure source: a built-in example name (GeSi / Si / Al), a path to " +
+    "Structure source: a built-in example name (GaAs / GeSi / Si / Al), a path to " +
     "a structure JSON file, or an inline JSON object " +
     '{"lattice": 3x3, "sites": [{"element":"Si","frac":[0,0,0]}]} ' +
     "(fractional coords are the relaxation start positions). Chemical formulas and MP IDs are not file paths: first use search_material_library, then load_material_library_structure for a deliberately selected library record.",
@@ -36,7 +36,7 @@ return [
   },
   {
     name: 'load_material_library_structure', label: 'Load a selected material input structure',
-    description: 'Load an explicitly selected record_id returned by search_material_library. Writes only its input geometry to a new session JSON file and returns structure_path. Use that path in inspect_structure/predict_band_structure, and library_record_id to select this exact input configuration. This is MP/VASP input provenance, not local QE verification. Only use when the user wants that library structure; do not substitute it for an uploaded CIF with the same formula.',
+    description: 'Load an explicitly selected record_id returned by search_material_library. Writes only its input geometry to a new session JSON file and returns structure_path. Use that path in inspect_structure/predict_band_structure, and library_record_id to select this exact input configuration. Use it when the user wants that library structure; an uploaded CIF with the same formula keeps priority.',
     parameters: Type.Object({record_id:Type.Integer({minimum:1,maximum:Number.MAX_SAFE_INTEGER,description:'Positive record_id returned by library search.'})}, {additionalProperties:false}),
     execute: async (_id, params, _signal, onUpdate) => {
       const result = await execute('load_material_library_structure', params, onUpdate, _signal);
@@ -45,7 +45,7 @@ return [
   },
   {
     name: "inspect_structure", label: "Inspect expanded crystal and actual layers",
-    description: "Read CIF with full symmetry expansion or JSON/POSCAR, count actual atoms/layers, and match the installed input-only material library. MUST use for uploaded structures. material_library reports matched, ambiguous, or none; a match is MP/VASP input provenance, not a locally converged QE calculation.",
+    description: "Read CIF with full symmetry expansion or JSON/POSCAR, count actual atoms/layers, and match the installed input-only material library. Use for every uploaded structure. material_library reports matched, ambiguous or none; a match supplies the original MP/VASP input.",
     parameters: Type.Object({ structure_spec: Type.String({ description: structureSpec.description }) }),
     execute: async (_id, params, _signal, onUpdate) => {
       const result = await execute("inspect_structure", params, onUpdate, _signal);
@@ -72,10 +72,10 @@ return [
     description:
       "Two-phase relaxation of a crystal (fixed lattice, positions only). Phase 1: " +
       "Perfumer-relax model under the configured step count/mode (ai_steps). Phase 2: " +
-      "REAL Quantum ESPRESSO pw.x DFT relax to the tight target -- runs automatically once the AI " +
-      "phase converges. If ai_converged=false, report the unfinished convergence; do not silently repeat or extend a fixed-step run. " +
+      "Quantum ESPRESSO pw.x relaxation to the tight target, which runs automatically once the AI " +
+      "phase converges. If ai_converged=false, report it and ask before extending a fixed-step run. " +
       "With user authorization, continue_relax=true resumes the same structure. Returns the " +
-      "relaxed structure, per-phase trajectories, QE input/output paths and verified convergence. Only converged=true permits relaxed band prediction. ML and DFT total-energy references differ; report energy changes separately.",
+      "relaxed structure, per-phase trajectories, QE input/output paths and verified convergence. converged=true enables band prediction on the relaxed structure. Report the two energy changes separately (different energy zeros).",
     parameters: Type.Object({
       structure_spec: Type.String({ description: structureSpec.description }),
       fmax: Type.Optional(Type.Number({
@@ -110,20 +110,20 @@ return [
   {
     name: "predict_band_structure",
     label: bandModelIdentity().label,
-    description: bandModelIdentity().label+": predict and plot 12 consecutive fixed global energy ranks per scalar or collinear spin channel. For ordinary requests, omit requested_band_indices, convention and physical_conditions: the worker constructs the standard model target protocol and records defaults and overrides. After relaxation it carries a source basis only through verified geometry lineage; QE UPF electron counts/ranks never directly replace model request values. Do not ask the user for routine technical parameters. Explicit advanced overrides or complete fixed-rank input JSON remain supported. Archived geometry/path/known conditions are preserved. Report the resulting plot and defined numerical metrics directly; name requested-group separation model band separation. Preserve validity and eligibility in details without adding routine disclaimer paragraphs. Raw energies are never shifted or sorted after inference.",
+    description: bandModelIdentity().label+": predict and plot 12 bands per spin channel (six occupied, six empty) along the high-symmetry path, and report the band gap, gap type, the bands and k points of the valence band maximum and conduction band minimum, and the smallest direct gap. For ordinary requests omit requested_band_indices, convention and physical_conditions; the worker selects them. Explicit values from the user and complete fixed-band input JSON are used as given. Cells with fewer than 12 valence electrons return BAND_CELL_TOO_SMALL.",
     parameters: Type.Object({
       structure_spec: Type.String({ description: structureSpec.description }),
       convention: Type.Optional(Type.Union([Type.Literal("vb"), Type.Literal("fermi")], {
-        description: "Advanced explicit reference override. Omit for automatic selection or reuse of a recorded reference. The worker chooses vb/fermi; the language model must not invent a choice or ask for this routine parameter.",
+        description: "Energy zero: vb (valence band maximum) or fermi (Fermi level). Omit; the worker selects it. Pass only a value the user gave.",
       })),
-      requested_band_indices: Type.Optional(Type.Array(Type.Array(Type.Integer({minimum:1}),{minItems:12,maxItems:12}),{minItems:1,maxItems:2,description:"Advanced explicit window override: exactly 12 consecutive one-based global ranks per channel. Omit for automatic worker selection; do not ask the user to fill these routine technical values. Recorded ranks in a complete input are preserved."})),
+      requested_band_indices: Type.Optional(Type.Array(Type.Array(Type.Integer({minimum:1}),{minItems:12,maxItems:12}),{minItems:1,maxItems:2,description:"12 consecutive one-based band numbers per channel. Omit; the worker selects them. Pass only values the user gave."})),
       n_spin: Type.Optional(Type.Integer({minimum:1,maximum:2,description:"1 scalar (custom default), 2 collinear up/down. Preserve explicit archived channels."})),
-      physical_conditions: Type.Optional(Type.Object({}, {additionalProperties:true,description:"Advanced explicit model target conditions and parallel known_mask. Omit for the backend's documented standard protocol; do not invent a custom condition set."})),
+      physical_conditions: Type.Optional(Type.Object({}, {additionalProperties:true,description:"Model input conditions with a parallel known_mask. Omit for the standard conditions; pass only values the user gave."})),
       kpath_frac: Type.Optional(Type.Array(Type.Array(Type.Number(),{minItems:3,maxItems:3}),{minItems:1,maxItems:10000})),
       n_kpoints: Type.Optional(Type.Number({
         description: "Omit to reuse the complete matched library path. Otherwise automatic path defaults to 60; custom counts require library_mode=off." })),
       use_relaxed: Type.Optional(Type.Boolean({
-        description: "True requires the verified final QE geometry; the model request basis is resolved independently from QE UPF counts. False uses original inputs. Omit: reuse a matched library input, otherwise require QE. Use true after an explicitly requested relaxation." })),
+        description: "true: use the structure from the converged QE relaxation. false: use the input structure. Omit to use a matched library input, otherwise the relaxed structure." })),
       library_mode: Type.Optional(Type.Union([Type.Literal('auto'), Type.Literal('off'), Type.Literal('required')], {
         description: "auto matches original input (default); off allows user-requested custom conditions/path; required refuses unmatched input." })),
       library_record_id: Type.Optional(Type.Integer({description: "Select an input record returned by inspect_structure when the same geometry has multiple distinct input configurations."})),
@@ -132,15 +132,7 @@ return [
     }),
     execute: async (_id, params, _signal, onUpdate) => {
       const result = await execute("predict_band_structure", params, onUpdate, _signal);
-      const a = result.analysis;
-      const text = (result.model_version||bandModelIdentity().label)+': ' +
-        bandAnalysisSummary(result,'en') +
-        ` Most dispersive requested global rank: ${result.requested_band_indices?.[a.most_dispersive_spin||0]?.[a.most_dispersive_band] ?? 'unavailable'}; channel ${result.channel_ids?.[a.most_dispersive_spin||0] ?? 'scalar'} ` +
-        `(span ${a.band_dispersion_ev[a.most_dispersive_band]} eV). ` +
-        (result.n_spin>1?` Most-dispersive spin channel: ${a.most_dispersive_spin}; complete per-spin analysis: ${JSON.stringify(a.spin_channels)}. `:'') +
-        `Geometry: ${result.material_library?.reused ? 'input geometry' : result.geometry_source}; ${result.band_engine}. Model release: ${result.model_provenance?.model_release_version ?? 'unavailable'}. ` +
-        `Analysis: ${JSON.stringify(a)}. ` +
-        `The full eigenvalue table is returned and rendered by the frontend.`;
+      const text = bandToolText(result, result.model_version||bandModelIdentity().label);
       return { content: [{ type: "text", text }], details: result };
     },
   },

@@ -166,10 +166,10 @@ test('phase trends use actual recorded indices, separate origins, and verified Q
   assert.deepEqual(plain(chart.option.series[2].data),[[1,.01],[3,.02]]);
   assert(chart.option.series.every(series=>series.smooth===false&&series.showSymbol));
   assert(h.get('motion-status').textContent.includes('本次弛豫起点'));
-  assert(h.get('motion-status').textContent.includes('末态已通过 QE 收敛验证'));
+  assert(h.get('motion-status').textContent.includes('末态：QE 已收敛'));
   h.change('motion-stage','ai');chart=h.charts.at(-1);
   assert.equal(chart.option.grid.length,1);assert.equal(chart.option.series.length,2);
-  assert(h.get('motion-status').textContent.includes('候选末态（未经 QE 收敛验证）'));
+  assert(h.get('motion-status').textContent.includes('末态：QE 未收敛'));
   assert(!h.get('motion-status').textContent.includes('AI 未收敛'));
   h.change('motion-stage','qe');chart=h.charts.at(-1);
   assert.deepEqual(plain(chart.option.series[0].data),[[1,.01],[3,.02]]);
@@ -244,7 +244,7 @@ test('English text, deferred nonzero-size rendering, and late script initializat
   assert.equal(h.get('motion-tab-title').textContent,'Atomic displacement');
   assert(h.get('motion-description').textContent.includes('not a molecular dynamics trajectory'));
   h.show();assert.equal(h.viewers.length,1);assert.equal(h.charts.length,1);assert(h.viewers[0].resizes>0);assert(h.charts[0].resizes>0);
-  h.change('motion-stage','ai');assert(h.get('motion-status').textContent.includes('Candidate endpoint (not verified by QE)'));
+  h.change('motion-stage','ai');assert(h.get('motion-status').textContent.includes('Endpoint: QE not converged'));
   h.run("uiLanguage='zh'");h.window.perfumerMotionLanguageChanged();assert.equal(h.get('motion-tab-title').textContent,'原子位移');
   h.window.perfumerMotionResize();assert(h.charts.at(-1).resizes>0);
 });

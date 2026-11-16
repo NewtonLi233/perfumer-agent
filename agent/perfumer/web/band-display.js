@@ -193,32 +193,5 @@
     ||res?.model_provenance?.output_semantics==='fixed_global_energy_rank'
     ||res?.analysis?.rank_order?.intended==='fixed_global_energy_rank';
 
-  // Recalculate historical analyses from the same original columns as new runs.
-  // Rank inversions remain diagnostic; group extrema require no sorting.
-  function assess(res={}){
-    const valid=channels=>Array.isArray(channels)&&[1,2].includes(channels.length)
-      &&channels.every(rows=>validMatrix(rows)&&rows[0].length===12&&rows.length===channels[0].length);
-    const raw=valid(res.raw_eigenvalues_ev)?res.raw_eigenvalues_ev:null;
-    const channels=raw||res.eigenvalues_ev,convention=res.convention==='vbm'?'vb':res.convention,fixed=fixedRanks(res);
-    function metrics(gap){return fixed?{nominalGap:gap,bandGap:null,bandOverlap:null,requestedGroupSeparation:true,
-      classification:'requested_group_separation'}:{nominalGap:gap,bandGap:gap>1e-6?gap:null,bandOverlap:gap< -1e-6?-gap:null,
-      classification:gap>1e-6?'predicted_positive_gap':gap< -1e-6?'predicted_band_overlap':'predicted_near_zero'};}
-    if(convention!==undefined&&!['vb','fermi'].includes(convention))return {status:'unavailable'};
-    if((res.smoothed===true&&!raw)||channels===undefined){
-      const saved=res.analysis||{},out={status:'saved',source:'saved_analysis',reference:'model_reference_zero'};
-      if(convention==='fermi'&&Number.isFinite(saved.n_channels_crossing_model_zero))out.crossings=saved.n_channels_crossing_model_zero;
-      else if(convention!=='fermi'&&Number.isFinite(saved.nominal_indirect_gap_ev))Object.assign(out,metrics(saved.nominal_indirect_gap_ev));
-      else if(!fixed&&convention!=='fermi'&&Number.isFinite(saved.band_gap_ev))out.bandGap=saved.band_gap_ev;
-      return out;
-    }
-    if(!valid(channels)||!['vb','fermi'].includes(convention))return {status:'unavailable'};
-    let violations=0,vbm=-Infinity,cbm=Infinity,crossings=0;
-    for(const rows of channels){
-      for(const row of rows){for(let band=0;band<11;band++)if(row[band]>row[band+1]+1e-6)violations++;for(let band=0;band<6;band++)vbm=Math.max(vbm,row[band]);for(let band=6;band<12;band++)cbm=Math.min(cbm,row[band]);}
-      for(let band=0;band<12;band++)if(rows.some(row=>row[band]<=0)&&rows.some(row=>row[band]>=0))crossings++;
-    }
-    return {status:'predicted',source:'raw_model_samples',violations,reference:'model_reference_zero',
-      ...(convention==='vb'?metrics(cbm-vbm):{crossings,classification:'reference_zero_crossings'})};
-  }
-  root.PerfumerBandDisplay = Object.freeze({compute,layoutLabels,assess,bandIds,fixedRanks});
+  root.PerfumerBandDisplay = Object.freeze({compute,layoutLabels,bandIds,fixedRanks});
 })(typeof window === 'undefined' ? globalThis : window);
