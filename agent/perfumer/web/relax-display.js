@@ -10,7 +10,7 @@
     const name = String(phase?.name || '');
     if (/\bQE\b|Quantum\s*ESPRESSO/i.test(name)) return 'qe';
     if (/traditional|refin(?:e|ement)|传统/i.test(name)) return 'refine';
-    if (/\bAI\b|\bMACE\b|Perfumer relax/i.test(name)) return 'ai';
+    if (/\bAI\b|\bMACE\b|Perfumer[- ]relax/i.test(name)) return 'ai';
     return null;
   };
 

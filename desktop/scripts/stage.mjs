@@ -64,7 +64,17 @@ fs.cpSync(runtime,path.join(stage,'runtime','python'),{recursive:true,filter:sou
   if(fs.lstatSync(source).isSymbolicLink())throw Error('Portable runtime must not contain symlinks.');
   return !/(^|[\\/])__pycache__([\\/]|$)|\.pyc$/i.test(source);
 }});
-fs.writeFileSync(path.join(stage,'SCIENCE-BUNDLE.json'),JSON.stringify({version,runtime:'runtime/python/python.exe',models:['Perfumer-relax model','Perfumer-band model'],modelVersions:{relax:'1.0.0',band:'2.0.0'},files:settings.scienceFiles,
+// The release numbers the Python identity modules fall back to are the bundled models' versions.
+function bundledModelVersion(file){
+  const match=/value\.get\('version',\s*'(\d+\.\d+\.\d+)'\)/.exec(fs.readFileSync(path.join(stage,'agent','perfumer','python',file),'utf8'));
+  if(!match)throw Error('Cannot read the bundled model version from '+file);
+  return match[1];
+}
+{
+  const agentVersion=JSON.parse(fs.readFileSync(path.join(stage,'agent','perfumer','package.json'),'utf8')).version;
+  if(agentVersion!==version)throw Error(`Version mismatch: desktop ${version}, agent ${agentVersion}.`);
+}
+fs.writeFileSync(path.join(stage,'SCIENCE-BUNDLE.json'),JSON.stringify({version,runtime:'runtime/python/python.exe',models:['Perfumer-relax model','Perfumer-band model'],modelVersions:{relax:bundledModelVersion('relax_identity.py'),band:bundledModelVersion('band_identity.py')},files:settings.scienceFiles,
   internalElectronicPrior:{manifest:priorManifest,database:priorDatabase,sha256:prior.artifact.sha256,source_records:prior.source.record_count}},null,2)+'\n');
 const npm=process.env.npm_execpath;if(!npm)throw Error('Run staging through npm run stage.');
 execFileSync(process.execPath,[npm,'ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{cwd:path.join(stage,'agent','perfumer'),stdio:'inherit',windowsHide:true});

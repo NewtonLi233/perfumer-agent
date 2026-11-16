@@ -23,7 +23,7 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
     """
     allowed = {'structure_spec', 'substitutions', 'isotropic_strains', 'max_candidates',
         'target_band_gap_ev', 'target_metallic', 'convention', 'n_kpoints', 'screen_bands',
-        'requested_band_indices', 'n_spin', 'physical_conditions'}
+        'requested_band_indices', 'n_spin', 'physical_conditions', 'kpath'}
     if not isinstance(params, dict) or set(params) - allowed:
         raise ValueError('Unsupported candidate generation parameters.')
     count=params.get('max_candidates',6)
@@ -41,7 +41,7 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
         # Validate explicit overrides before creating files. Automatic fields are
         # resolved again for each candidate's actual composition below.
         try:
-            bi.validate_band_input(structure, convention=convention, n_kpoints=points,
+            bi.validate_band_input(structure, convention=convention, n_kpoints=points, kpath=params.get('kpath'),
                 requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
                 physical_conditions=params.get('physical_conditions'))
         except ValueError as error:
@@ -113,10 +113,16 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
     # variants. The count cap is visible, so no hidden optimization or selection.
     specs=[(None,0.)]+[(t,0.) for t in transformations]
     specs.extend((t,s) for s in strains if s!=0 for t in [None,*transformations])
-    candidates=[]; seen=set(); kpath=None
+    candidates=[]; seen=set(); kpath=None; path_labels={}; path_breaks=[]
     if screen:
         import band_infer as bi
-        kpath=bi.auto_kpath_labelled(atoms.cell.array,points,atoms.pbc)[0].tolist()
+        # One path for every candidate: the user's path when given, otherwise the parent's standard path.
+        # Substitution and isotropic strain keep the lattice type, so the names and breaks carry over.
+        if params.get('kpath') is not None:
+            path,path_labels,path_breaks,_=bi.resolve_kpath(structure,params['kpath'],points)
+        else:
+            path,path_labels,_,path_breaks=bi.auto_path(structure,points)
+        kpath=np.asarray(path).tolist()
     for transform,strain in specs:
         check_cancelled()
         changed=atoms.copy()
@@ -150,6 +156,7 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
             # replace unsupported elements, physics or model assets.
             try:
                 result=bi.predict_bands(candidate,convention=convention,kpath_frac=kpath,n_kpoints=points,
+                    path_annotation=(path_labels,path_breaks),
                     requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
                     physical_conditions=params.get('physical_conditions'))
                 save_json(folder/(cid+'-bands.json'),result,cid+' Band prediction')
@@ -186,7 +193,7 @@ def generate_material_candidates(structure, workspace, params, check_cancelled=l
     add(csv_path,'Candidate screening CSV','Band gap and character of each candidate')
     result=dict(schema_version='perfumer-material-candidates-v1',input_structure=parent,
         parent_fingerprint=fingerprint(parent),candidate_count=len(candidates),candidates=candidates,screening=table,
-        target=dict(band_gap_ev=gap,metallic=metallic),kpoints_frac=kpath,
+        target=dict(band_gap_ev=gap,metallic=metallic),kpoints_frac=kpath,highsym_labels=path_labels,segment_breaks=path_breaks,
         generation_protocol='parent + indexed substitutions + isotropic strains; deterministic enumeration capped at max_candidates',
         selection_order='parent, unstrained substitutions, requested nonzero strains with parent/substitutions',
         candidate_cap=count,enumeration_truncated=len(seen)>count,

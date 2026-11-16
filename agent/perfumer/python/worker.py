@@ -7,7 +7,7 @@ from pathlib import Path
 # Embedded Python may have an isolated _pth pointing at another installation.
 # Resolve trusted worker modules beside this exact entry point, before imports.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from structures import load_structure, fingerprint, inspect_structure, prepare_monolayer
+from structures import load_structure, fingerprint, inspect_structure, prepare_monolayer, make_supercell
 
 
 def require_verified_qe_state(state):
@@ -28,6 +28,19 @@ def require_verified_qe_state(state):
     if not evidence or not forces_verified:
         raise ValueError('QE verification evidence is incomplete or final force exceeds the requested threshold. '
                          'Run a new relaxation in this version before relaxed band prediction.')
+
+def relaxed_geometry_available(workspace, structure):
+    """True when this conversation holds a verified QE relaxation of exactly this structure."""
+    state_file, final_file = Path(workspace) / 'relaxation-state.json', Path(workspace) / 'relaxed_structure.json'
+    if not state_file.exists() or not final_file.exists():
+        return False
+    try:
+        state = json.loads(state_file.read_text(encoding='utf-8'))
+        require_verified_qe_state(state)
+        return fingerprint(structure) in {state.get('input_hash'), state.get('output_hash')}
+    except (ValueError, OSError):
+        return False
+
 
 def main():
     job = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
@@ -53,15 +66,32 @@ def main():
         check_cancelled()
         Path(job['resultPath']).write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding='utf-8')
         return 0
-    spec = params.get('structure_spec', 'GeSi')
+    if tool == 'build_heterostructure':
+        from heterostructure import build_heterostructure
+        layers = params.get('layers') if isinstance(params, dict) else None
+        if not isinstance(layers, list) or not 2 <= len(layers) <= 4:
+            raise ValueError('HETERO_INPUT: layers must list two to four structures, from bottom to top.')
+        check_cancelled()
+        result = build_heterostructure([load_structure(layer, ws) for layer in layers], ws, params,
+                                       sources=params.get('layer_sources'))
+        result['material'] = result['heterostructure']['label']
+        from result_exports import export_result
+        check_cancelled()
+        export_result(tool, result, ws, Path(job['resultPath']).stem)
+        Path(job['resultPath']).write_text(json.dumps(result, ensure_ascii=False, default=str), encoding='utf-8')
+        return 0
+    spec = params.get('structure_spec')
+    if spec is None:
+        raise ValueError('structure_spec is required: a structure file path, a built-in example name or inline JSON.')
     structure = load_structure(spec, ws)
     preparation = None
+    geometry_note = None
     if tool == 'validate_band_input':
         from band_infer import validate_band_input
         result = validate_band_input(structure, convention=params.get('convention'),
             requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
             physical_conditions=params.get('physical_conditions'), kpath_frac=params.get('kpath_frac'),
-            n_kpoints=params.get('n_kpoints', 60))
+            kpath=params.get('kpath'), n_kpoints=params.get('n_kpoints', 60))
         check_cancelled()
         Path(job['resultPath']).write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding='utf-8')
         return 0
@@ -76,9 +106,21 @@ def main():
     elif tool == 'prepare_structure':
         result = prepare_monolayer(structure, ws, params.get('vacuum_A', 20),
                                   params.get('layer_index'), params.get('normal_axis'))
+    elif tool == 'make_supercell':
+        result = make_supercell(structure, ws, params.get('repeat'))
     else:
-        if params.get('require_monolayer') or params.get('monolayer'):
-            report = inspect_structure(structure); vacuum = float(params.get('vacuum_A', 20))
+        # A stack built by build_heterostructure is used whole; a monolayer request does not cut it.
+        monolayer_wanted = (params.get('require_monolayer') or params.get('monolayer')) and not structure.get('heterostructure')
+        report = inspect_structure(structure) if monolayer_wanted else None
+        if (monolayer_wanted and report['layer_count'] is None and not params.get('monolayer')
+                and structure.get('band_model_input') is None):
+            # The conversation asked for monolayers earlier. This crystal is bonded in three dimensions,
+            # so there is no layer to take and it is calculated as supplied.
+            monolayer_wanted = False
+            geometry_note = ('This structure is a three-dimensional crystal without separate layers, so it was calculated '
+                             'as supplied; the monolayer request of this conversation applies to layered crystals.')
+        if monolayer_wanted:
+            vacuum = float(params.get('vacuum_A', 20))
             complete_input = structure.get('band_model_input')
             if complete_input is not None and report['layer_count'] != 1:
                 raise ValueError('The complete band input is not a single layer. Its geometry, periodicity and '
@@ -123,9 +165,18 @@ def main():
             if mode == 'off' and params.get('library_record_id') is not None:
                 raise ValueError('library_record_id conflicts with library_mode=off.')
             explicit_input = structure.get('band_model_input')
+            # A path or sampling chosen by the user is a custom prediction: a stored library input keeps its
+            # own path, so it is reused only when the user selected that record or required the library.
+            custom_path = (any(params.get(key) is not None for key in ('kpath', 'kpath_frac', 'n_kpoints'))
+                           and mode == 'auto' and params.get('library_record_id') is None)
             match = lookup_structure(structure) if mode != 'off' and explicit_input is None else {'status': 'none', 'reason': 'explicit_input' if explicit_input else 'disabled'}
             # A matched original input is the default; an explicit relaxation request always wins.
-            use_relaxed = params.get('use_relaxed', explicit_input is None and match['status'] not in {'matched', 'ambiguous'})
+            use_relaxed = params.get('use_relaxed')
+            if use_relaxed is None:
+                # Without an explicit choice the relaxed geometry is used when this structure has a verified one.
+                use_relaxed = (explicit_input is None and match['status'] not in {'matched', 'ambiguous'}
+                               and mode != 'required' and params.get('library_record_id') is None
+                               and relaxed_geometry_available(ws, structure))
             selected = None
             selection_context = None
             qe_context = None
@@ -137,7 +188,8 @@ def main():
                     raise ValueError('Original library inputs cannot replace a requested QE-relaxed geometry. Use use_relaxed=false to reuse the original input.')
                 state_file = ws / 'relaxation-state.json'; final_file = ws / 'relaxed_structure.json'
                 if not state_file.exists() or not final_file.exists():
-                    raise ValueError('No verified QE-relaxed structure. Run relax_structure first; old ML-only results are not QE results.')
+                    raise ValueError('No verified QE-relaxed structure. Run relax_structure first, or pass use_relaxed=false '
+                                     'to predict from the structure as supplied.')
                 state = json.loads(state_file.read_text(encoding='utf-8'))
                 require_verified_qe_state(state)
                 if fingerprint(structure) not in {state['input_hash'], state['output_hash']}:
@@ -167,6 +219,8 @@ def main():
                     selected = {**selected, **source_record, 'record_id': requested}
                 elif match['status'] == 'matched':
                     selected = match['matches'][0]
+                elif match['status'] == 'ambiguous' and custom_path:
+                    match = {**match, 'reason': 'custom_k_path'}
                 elif match['status'] == 'ambiguous':
                     ids = [group['record_id'] for group in match['matches']]
                     raise ValueError(f'This structure has multiple different library inputs {ids}. Select library_record_id, or explicitly use library_mode=off; none was chosen silently.')
@@ -182,14 +236,22 @@ def main():
                 reference = library_input['band_request']['energy_reference']
                 stored_convention = {'shared_vbm_zero': 'vb', 'fermi_zero': 'fermi'}.get(reference)
                 stored_path = library_input['k_geometry']['kpoints_fractional']
+                path_differs = (params.get('n_kpoints') is not None and npoints != len(stored_path)
+                                or params.get('kpath_frac') is not None and params['kpath_frac'] != stored_path
+                                or params.get('kpath') is not None)
                 if (params.get('convention') is not None and params['convention'] != stored_convention
-                        or params.get('n_kpoints') is not None and npoints != len(stored_path)
-                        or params.get('kpath_frac') is not None and params['kpath_frac'] != stored_path):
+                        or path_differs and not custom_path):
                     raise ValueError('The requested convention or k path differs from the stored input. Set library_mode=off for an explicitly customized prediction; the original input was not silently changed.')
+                if path_differs:
+                    # The user's path: predict this structure along it instead of reusing the stored input.
+                    selected, library_input, match = None, None, {**match, 'reason': 'custom_k_path'}
             result = band_infer.predict_bands(structure, convention=params.get('convention'),
-                n_kpoints=npoints, kpath_frac=params.get('kpath_frac'), library_input=library_input,
+                n_kpoints=npoints, kpath_frac=params.get('kpath_frac'), kpath=params.get('kpath'), library_input=library_input,
                 requested_band_indices=params.get('requested_band_indices'), n_spin=params.get('n_spin'),
                 physical_conditions=params.get('physical_conditions'), selection_context=selection_context)
+            if structure.get('heterostructure'):
+                # The plot and the answer name a stack by its layers.
+                result['input_structure']['heterostructure'] = {key: structure['heterostructure'].get(key) for key in ('label', 'stacking', 'order')}
             result['geometry_source'] = ('material library input (MP/VASP; not locally QE-verified)' if selected
                                          else 'QE-relaxed' if use_relaxed else 'unrelaxed input')
             result['structure_fingerprint'] = fingerprint(result['input_structure'])
@@ -208,6 +270,8 @@ def main():
         elif structure.get('preparation'):
             result['structure_preparation'] = {'preparation': structure['preparation']}
     result['material'] = spec if isinstance(spec, str) and len(spec) < 300 else 'inline structure'
+    if geometry_note:
+        result['geometry_note'] = geometry_note
     from result_exports import export_result
     check_cancelled()
     export_result(tool, result, ws, Path(job['resultPath']).stem)

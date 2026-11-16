@@ -79,9 +79,11 @@ class ScienceGuards(unittest.TestCase):
         other['pbc'][2] = True
         self.assertNotEqual(fingerprint(other), fingerprint(self.slab))
 
-    def invoke_band(self, structure):
+    def invoke_band(self, structure, use_relaxed=True):
+        # The guards protect a prediction that asks for the relaxed geometry; without the request the
+        # worker uses a verified relaxation when there is one and the supplied structure otherwise.
         job = dict(workspace=str(self.ws), tool='predict_band_structure',
-                   params=dict(structure_spec=structure), resultPath=str(self.ws / 'result.json'))
+                   params=dict(structure_spec=structure, use_relaxed=use_relaxed), resultPath=str(self.ws / 'result.json'))
         path = self.ws / 'job.json'
         path.write_text(json.dumps(job), encoding='utf-8')
         with patch.object(sys, 'argv', ['worker', str(path)]):

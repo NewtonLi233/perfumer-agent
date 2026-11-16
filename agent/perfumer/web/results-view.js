@@ -20,9 +20,12 @@
   /* Typeset a formula with subscripts. `reduce` divides integer counts by their common factor (Ga4P4 -> GaP). */
   function prettyFormula(text,{reduce=true,order=false}={}){
     let parts=parseFormula(text);if(!parts)return String(text??'');
-    // Chemical order: the most electropositive element first (AsGa -> GaAs).
+    // Chemical order: the cation first (AsGa -> GaAs, Se2W -> WSe2). Elements whose electronegativities differ
+    // by less than 0.12 keep alphabetical order (GeSi), the same rule as python/structures.py chemical_formula().
     if(order){const merged=new Map();for(const part of parts)merged.set(part.element,(merged.get(part.element)||0)+part.count);
-      parts=[...merged].map(([element,count])=>({element,count})).sort((a,b)=>((ELECTRONEGATIVITY[a.element]??5)-(ELECTRONEGATIVITY[b.element]??5))||a.element.localeCompare(b.element));}
+      const negativity=element=>ELECTRONEGATIVITY[element]??5;
+      parts=[...merged].map(([element,count])=>({element,count})).sort((a,b)=>a.element.localeCompare(b.element))
+        .sort((a,b)=>{const difference=negativity(a.element)-negativity(b.element);return Math.abs(difference)<.12?a.element.localeCompare(b.element):difference;});}
     const whole=parts.every(part=>Number.isInteger(part.count)),factor=reduce&&whole?parts.map(part=>part.count).reduce(gcd):1;
     return parts.map(part=>{const count=whole?part.count/factor:part.count;return part.element+(count===1?'':subscript(count));}).join('');
   }
@@ -31,14 +34,14 @@
   function displayLabel(identity){
     const seen=[],parts=[];
     for(const segment of String(identity??'').split(' · ')){
-      const text=prettyFormula(stripExtension(segment.trim()));if(!text)continue;
+      const text=prettyFormula(stripExtension(segment.trim()),{order:true});if(!text)continue;
       const key=text.toLowerCase();if(seen.includes(key))continue;
       seen.push(key);parts.push(text);
     }
     return parts.join(' · ');
   }
   const ACTIONS={predict_band_structure:['能带预测','Band prediction'],relax_structure:['结构弛豫','Structure relaxation'],continue_relax:['继续弛豫','Continued relaxation'],
-    inspect_structure:['结构检查','Structure check'],prepare_structure:['单层提取','Monolayer extraction'],generate_material_candidates:['候选结构','Candidate structure'],
+    inspect_structure:['结构检查','Structure check'],prepare_structure:['单层提取','Monolayer extraction'],build_heterostructure:['异质结堆叠','Heterostructure'],make_supercell:['超胞','Supercell'],generate_material_candidates:['候选结构','Candidate structure'],
     screen_material_candidates:['候选能带比较','Candidate band comparison'],load_material_library_structure:['材料库结构','Library structure'],
     import_materials_project_structure:['Materials Project 导入','Materials Project import'],search_material_library:['材料库检索','Library search']};
   const actionLabel=(tool,ui)=>ACTIONS[tool]?ui(...ACTIONS[tool]):null;
@@ -50,13 +53,42 @@
     const counts=new Map();for(const site of sites)if(ELEMENTS.has(site?.element))counts.set(site.element,(counts.get(site.element)||0)+1);
     return [...counts].map(([element,count])=>element+(count>1?count:'')).join('');
   }
-  /* The heading and option name of a record: the ordered formula for built candidates, otherwise the readable identity. */
-  function materialName(record,identity){
-    if(builtMaterial(record)){const formula=formulaOf(record);if(formula)return prettyFormula(formula,{order:true});}
+  /* "candidate-03" -> 3, from the candidate's ID or its structure file. */
+  function candidateNumber(record){
+    const match=/candidate-(\d+)/i.exec([record?.candidateId,record?.name,record?.source].map(value=>String(value||'')).join(' '));
+    return match?Number(match[1]):null;
+  }
+  /* A stack built by build_heterostructure: "MoSe₂/WSe₂ · AB", layers from bottom to top. */
+  function stackName(record){
+    const stack=record?.structure?.heterostructure||record?.result?.input_structure?.heterostructure;
+    if(!stack||typeof stack.label!=='string'||!stack.label)return '';
+    return stack.label.split('/').map(part=>prettyFormula(part,{reduce:false})).join('/')+(stack.stacking&&stack.stacking!=='custom'?' · '+stack.stacking:'');
+  }
+  /* The heading and option name of a record: a stack by its layers, a built candidate by its ordered formula and
+     candidate number ("Ga₂AsP · 候选 3"), anything else by its readable identity. */
+  function materialName(record,identity,ui=(zh,en)=>en){
+    const stack=stackName(record);if(stack)return stack;
+    if(builtMaterial(record)){const formula=formulaOf(record);
+      if(formula){const number=candidateNumber(record);return prettyFormula(formula,{order:true})+(number?' · '+ui('候选','Candidate')+' '+number:'');}}
     return displayLabel(identity)||String(identity??'');
   }
-  /* One line per calculation: "2. GeSi · mp-123 — 能带预测 · 已完成"; a built candidate shows only its formula, "3. Ga₂AsP". */
-  const optionLabel=(record,{identity,action,status})=>builtMaterial(record)&&formulaOf(record)?`${record.sequence}. ${materialName(record,identity)}`:`${record.sequence}. ${displayLabel(identity)||identity} — ${action} · ${status}`;
+  /* One line per calculation: "2. GeSi · mp-123 — 能带预测 · 已完成"; a built candidate is "3. Ga₂AsP · 候选 2". */
+  /* What tells two calculations of one material apart: k points, spin channels, relaxed geometry. */
+  function qualifier(record,ui=(zh,en)=>en){
+    const band=record?.band,parts=[];
+    if(band){
+      if(Array.isArray(band.kpath_x))parts.push(band.kpath_x.length+' k');
+      if(band.n_spin===2)parts.push(ui('自旋极化','spin-polarised'));
+      if(/given by the user|explicit/i.test(String(band.calculation_parameters?.kpath_source||'')))parts.push(ui('自定义路径','custom path'));
+      if(/^qe-relaxed/i.test(String(band.geometry_source||'')))parts.push(ui('已弛豫结构','relaxed geometry'));
+    }
+    return parts.join(' · ');
+  }
+  const optionLabel=(record,{identity,action,status,ui,distinguish=false})=>{
+    if(builtMaterial(record)&&formulaOf(record)&&!stackName(record))return `${record.sequence}. ${materialName(record,identity,ui)}`;
+    const extra=distinguish?qualifier(record,ui):'';
+    return `${record.sequence}. ${stackName(record)||displayLabel(identity)||identity} — ${action} · ${status}${extra?' · '+extra:''}`;
+  };
 
   /* ---------- unit cell geometry ---------- */
   const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -170,7 +202,7 @@
     host.replaceChildren();
     const metrics=cellMetrics(structure?.lattice);if(!structure||!metrics)return;
     const head=document.createElement('div');head.className='cell-head';
-    const title=document.createElement('strong');title.textContent=prettyFormula(structure.formula||structure.name||'',{reduce:false})||ui('结构','Structure');
+    const title=document.createElement('strong');title.textContent=prettyFormula(structure.formula||structure.name||'',{reduce:false,order:true})||ui('结构','Structure');
     const count=document.createElement('span');count.textContent=structure.sites.length+ui(' 个原子 / 晶胞',' atoms per cell');
     head.append(title,count);
     const grid=document.createElement('dl');grid.className='cell-grid';
@@ -207,6 +239,6 @@
     host.scrollTop=host.scrollHeight;
   }
 
-  root.PerfumerResultsView=Object.freeze({parseFormula,prettyFormula,displayLabel,materialName,builtMaterial,actionLabel,optionLabel,cellMetrics,boundaryImages,structureXYZ,addFrame,addAxes,orient,decorate,structureInfo,stepTable});
+  root.PerfumerResultsView=Object.freeze({parseFormula,prettyFormula,displayLabel,materialName,builtMaterial,candidateNumber,stackName,qualifier,actionLabel,optionLabel,cellMetrics,boundaryImages,structureXYZ,addFrame,addAxes,orient,decorate,structureInfo,stepTable});
   if(typeof module==='object')module.exports=root.PerfumerResultsView;
 })(typeof window==='object'?window:globalThis);

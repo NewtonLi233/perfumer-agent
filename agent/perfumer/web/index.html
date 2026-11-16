@@ -368,7 +368,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
           <svg class="stop-icon" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
         </button>
       </div>
-      <input type="file" id="fileInput" hidden multiple accept=".json,.cif,.xyz,.vasp,.poscar,.xsf,.txt,.zip,.tar,.gz,.tgz">
+      <input type="file" id="fileInput" hidden multiple>
     </div>
     <div id="resultsDivider" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="chatcol rescol" aria-label="Resize Results"></div>
     <div id="rescol">
@@ -651,6 +651,13 @@ $('#sbCollapse').onclick=()=>setSidebarVisible(false,true);
 $('#sbToggle').onclick=()=>setSidebarVisible(document.body.classList.contains('sb-closed'),true);
 
 /* ---------- responsive charts: re-fit whenever the panel width changes ---------- */
+/* How far the plotted energies are lowered so that a gapped vb-convention result has its valence band maximum at 0 eV. */
+function bandZeroShift(res,analysis){
+  const reference=res?.energy_reference||res?.analysis?.energy_reference;
+  const vb=['shared_vbm_zero','valence_band_maximum'].includes(reference)||['vb','vbm'].includes(res?.convention);
+  const top=analysis?.vbm_ev;
+  return vb&&analysis?.band_gap_ev>0&&Number.isFinite(top)&&Math.abs(top)>1e-6?top:0;
+}
 function positionHsLabels(res){
   const wrap=$("#bandswrap"),lbl=wrap.querySelector("#hslabels");
   if(!lbl||!_bandChart||!wrap.clientWidth)return;
@@ -727,6 +734,15 @@ function addProgress(value,event={}){
   followLatest(follow);
 }
 function toolRowFor(name,callId){return callId?openTools[callId]:Object.values(openTools).find(row=>row.dataset.tool===name);}
+// The reason a tool gave for failing, under its input in the expanded row.
+function showToolError(row){
+  const event=row?.toolResult;if(!event?.isError)return;
+  const text=String(event.raw_summary||event.result?.error||'').trim(),detail=row.querySelector('.tool-detail');
+  if(!text||!detail||detail.querySelector('.tool-error'))return;
+  const label=document.createElement('div'),box=document.createElement('pre');
+  label.className='input-label tool-error-label';label.textContent=ui('错误','Error');
+  box.className='tool-error';box.textContent=text.slice(0,2400);detail.append(label,box);
+}
 function finishToolStep(name,summary,isError=false,callId,status){
   const row=toolRowFor(name,callId); if(!row) return;
   row.dataset.outcome=status||(isError?'failed':'completed');
@@ -735,11 +751,13 @@ function finishToolStep(name,summary,isError=false,callId,status){
     const t=line.querySelector(".tick");
     if(t) t.textContent=isError?'×':status==='unconverged'?'!':status==='cancelled'?'−':'✓';
     if(isError) line.style.color='#b42318'; }
+  if(isError)showToolError(row);
   const s=row.querySelector(".tsum"); if(s&&summary){ s.textContent=summary; s.title=summary; }
   delete openTools[row.dataset.callId];window.PerfumerActivity?.refresh(row); }
 function prettyName(n){
   const research={generate_material_candidates:['生成并比较假设候选晶体','Generate and compare hypothetical crystals'],screen_material_candidates:['比较候选材料能带','Compare candidate bands'],search_material_library:['检索材料库','Search material library'],load_material_library_structure:['载入材料库结构','Load library structure'],search_materials_project:['查询 Materials Project','Search Materials Project'],import_materials_project_structure:['导入 Materials Project 结构','Import Materials Project structure'],web_search:['Google Search','Google Search'],fetch_web_page:['读取网页','Read web page']};
   if(research[n])return ui(...research[n]);
+  if(n==='build_heterostructure')return ui('堆叠异质结','Stack layers into a heterostructure');if(n==='make_supercell')return ui('建立超胞','Build a supercell');
   if(n==='runtime')return ui('运行日志','Run log'); if(uiLanguage==='zh') return ({relax_structure:'Perfumer-relax model → Quantum ESPRESSO',continue_relax:'继续结构弛豫',inspect_structure:'检查实际原子数与层数',prepare_structure:'提取并验证单层',predict_band_structure:'Perfumer-band model',memory_search:'检索本会话记忆',bash:'执行命令',read:'读取文件',write:'写入文件',edit:'编辑文件'})[n]||n;
   return n==="relax_structure"?"Perfumer-relax model → Quantum ESPRESSO":
   n==="continue_relax"?"Continue structure relaxation":
@@ -785,7 +803,9 @@ function renderBandProvenance(res){
   const countValue=value=>typeof value==='number'?value:typeof value?.value==='number'?value.value:null;
   const modelElectrons=countValue(selection?.electron_count)??(res.model_input?.physical_conditions?.known_mask?.electron_count?countValue(res.model_input.physical_conditions.electron_count):null);
   const qeElectrons=countValue(qeEvidence?.electron_count)??countValue(qeEvidence?.physical_conditions?.electron_count);
-  const zero=['shared_vbm_zero','valence_band_maximum'].includes(reference)||['vb','vbm'].includes(res.convention)?ui('价带顶（0 eV）','Valence band maximum (0 eV)'):
+  const plotShift=window.PerfumerBandAnalysis?bandZeroShift(res,window.PerfumerBandAnalysis.fromResult(res)):0;
+  const zero=['shared_vbm_zero','valence_band_maximum'].includes(reference)||['vb','vbm'].includes(res.convention)
+    ?ui('价带顶（0 eV）','Valence band maximum (0 eV)')+(plotShift?ui(`；图中能量已整体平移 ${(-plotShift).toFixed(3)} eV`,`; plotted energies shifted by ${(-plotShift).toFixed(3)} eV`):''):
     ['fermi_zero','fermi_level'].includes(reference)||res.convention==='fermi'?ui('费米能级（0 eV）','Fermi level (0 eV)'):null;
   const ranks=Array.isArray(res.requested_band_indices)?res.requested_band_indices.filter(row=>Array.isArray(row)&&row.length):[];
   const bandRange=ranks.length?ranks.map((row,index)=>(ranks.length>1?bandSpinLabel(index,ranks.length)+' ':'')+row[0]+'–'+row[row.length-1]).join(ui('；','; ')):null;
@@ -846,9 +866,14 @@ function drawBand(res){
   const B=S[0].length;
   $('#bandSmoothing').checked=currentConfig.band_smoothing!==false;
   const legacy=display.reason==='legacy_smoothed_raw_unavailable';
+  // The model puts the valence band maximum near, not exactly at, 0 eV. The plot is shifted so the maximum sits on the
+  // zero line; the saved energies stay as predicted.
+  const zeroShift=legacy?0:bandZeroShift(res,bandAnalysis);
   $('#bandSmoothing').disabled=legacy;
   $('#band-display-note').textContent='';
   const notes=[],facts=window.PerfumerBandAnalysis?window.PerfumerBandAnalysis.facts(bandAnalysis,uiLanguage):[];
+  // With two spin channels these figures describe both together; the line under the spin selector describes the shown channel.
+  if(spinCount>1&&facts.length)facts.unshift([ui('范围','Scope'),ui('两个自旋通道合计','Both spin channels together')]);
   if(legacy)notes.push(ui('此历史记录显示已保存的平滑曲线。','This historical record displays its saved smoothed curves.'));
   if(notes.length){
     const term=document.createElement('dt'),definition=document.createElement('dd');
@@ -873,7 +898,7 @@ function drawBand(res){
     for(let k=0;k<plotValues.length;k++){
       if(breaks.has(k)&&k>0&&data.length&&data[data.length-1][1]!==null)
         data.push([plotX[k], null, -1]);
-      data.push([plotX[k], plotValues[k][b], originalPoints.get(k)??-1]);
+      data.push([plotX[k], plotValues[k][b]-zeroShift, originalPoints.get(k)??-1]);
     }
     // One restrained blue family, slightly lighter towards higher bands; hovering a band isolates it.
     const tone=`hsl(${216+(B>1?b/(B-1):0)*20}, 72%, ${40+(B>1?b/(B-1):0)*9}%)`;
@@ -889,7 +914,7 @@ function drawBand(res){
     const target=series[column];
     target.markPoint={symbol:'circle',symbolSize:9,silent:true,animation:false,
       itemStyle:{color:'#fff',borderColor:'#1d1d1f',borderWidth:2},
-      data:[...(target.markPoint?.data||[]),{coord:[X[edge.k_index],value],
+      data:[...(target.markPoint?.data||[]),{coord:[X[edge.k_index],value-zeroShift],
         label:{show:true,formatter:label,position:key==='vbm'?'bottom':'top',color:'#1d1d1f',fontSize:12,fontWeight:600}}]};
   }
   // Vertical guides at every labelled high-symmetry point, firmer ones where the path is discontinuous,
@@ -1077,7 +1102,10 @@ function resultStatus(status){return ({completed:ui('已完成','Completed'),fai
 function resultLabel(record){
   const view=window.PerfumerResultsView,identity=PerfumerResultStore.materialLabel(record)||ui('结构','Structure');
   const action=view?.actionLabel(record.tool,ui)||({predict_band_structure:ui('能带预测','Band prediction'),relax_structure:ui('结构弛豫','Structure relaxation'),continue_relax:ui('继续弛豫','Continued relaxation')})[record.tool]||prettyName(record.tool);
-  return view?view.optionLabel(record,{identity,action,status:resultStatus(record.status)}):`${record.sequence}. ${identity} · ${action} · ${resultStatus(record.status)}`;
+  // Records that would read the same (the same material calculated twice) get their sampling, spin and geometry appended.
+  const twin=resultStore.records.some(other=>other!==record&&other.tool===record.tool&&!other.candidateId&&!record.candidateId
+    &&(PerfumerResultStore.materialLabel(other)||'')===(PerfumerResultStore.materialLabel(record)||''));
+  return view?view.optionLabel(record,{identity,action,status:resultStatus(record.status),ui,distinguish:twin}):`${record.sequence}. ${identity} · ${action} · ${resultStatus(record.status)}`;
 }
 function renderResultIdentity(record){
   const host=$('#resultIdentity'),downloads=$('#resultDownloads');
@@ -1097,10 +1125,10 @@ function renderResultIdentity(record){
   if(view){
     // A readable heading with the outcome; the fields below keep the recorded cell formula and source.
     const head=document.createElement('div'),title=document.createElement('strong'),badge=document.createElement('span');
-    head.className='result-head';title.textContent=(view.materialName?view.materialName(record,identity):view.displayLabel(identity))||ui('结构','Structure');
+    head.className='result-head';title.textContent=(view.materialName?view.materialName(record,identity,ui):view.displayLabel(identity))||ui('结构','Structure');
     badge.className='result-status';badge.dataset.status=record.status;badge.textContent=resultStatus(record.status);
     head.append(title,badge);host.append(head);
-    const cell=formula?view.prettyFormula(formula,{reduce:false}):'';
+    const cell=formula?view.prettyFormula(formula,{reduce:false,order:true}):'';
     host.append(fields([[ui('晶胞组成','Cell contents'),cell&&cell!==title.textContent.split(' · ')[0]?cell:''],[ui('来源','Source'),view.builtMaterial?.(record)?'':record.source]],'result-identity-fields'));
   }else host.append(fields([[ui('材料','Material'),identity],[ui('化学式','Formula'),formula],[ui('来源','Source'),record.source]],'result-identity-fields'));
   const technical=fields([[ui('模型','Model'),record.model?bandModelLabel(record.model):record.band?resultModelLabel(record.band):''],[ui('调用编号','Call ID'),record.callId],[ui('结构指纹','Structure fingerprint'),record.fingerprint]],'result-identity-fields');
@@ -1421,7 +1449,8 @@ async function send(url,body){
   catch(e){
     connectionLost=!responseReceived||accepted;
     if(connectionLost) addStatus(uiError('连接已断开，正在读取后台任务状态。','Connection lost; checking the background task.',e));
-    else {stopStream(agentEl); agentEl=addAgent(uiLanguage); agentAcc='⚠ '+uiError('请求失败，原始错误见结果数据。','Request failed.',e); setAgent(agentEl,agentAcc); agentEl=null;}
+    else {stopStream(agentEl); agentEl=addAgent(uiLanguage); const reason=String(e?.message||'').trim();
+      agentAcc='⚠ '+(reason?uiError('请求失败：','Request failed: ',e)+reason:uiError('请求失败，原始错误见结果数据。','Request failed.',e)); setAgent(agentEl,agentAcc); agentEl=null;}
   }
   finally { streamActive=false; if(connectionLost||runActive())await reconnectRun(); busy=runActive(); syncInteractionState(); await refreshChatlist(); }
 }
@@ -1936,8 +1965,10 @@ function refreshUILanguage(){
     row.querySelectorAll('[data-download-label]').forEach(link=>link.textContent=downloadLabel(link.dataset.downloadLabel));
   });
   document.querySelectorAll('.msg.agent .body').forEach(body=>window.PerfumerDownloads?.compact(body,curSession,uiLanguage));
-  if(lastBand)drawBand(lastBand);else{$('#bandchart .pane-empty').textContent=ui('运行 Perfumer-band model 后，能带将在此显示。','Bands appear here after Perfumer-band model runs.');}
-  if(lastRelax)drawRelax(lastRelax);else{$('#relaxchart .pane-empty').textContent=ui('结构弛豫后，受力与能量曲线将在此显示。','Force and energy curves appear here after structure relaxation.');}
+  // While a result is loading or failed to load the pane holds plain text and no placeholder node.
+  const emptyBand=$('#bandchart .pane-empty'),emptyRelax=$('#relaxchart .pane-empty');
+  if(lastBand)drawBand(lastBand);else if(emptyBand)emptyBand.textContent=ui('运行 Perfumer-band model 后，能带将在此显示。','Bands appear here after Perfumer-band model runs.');
+  if(lastRelax)drawRelax(lastRelax);else if(emptyRelax)emptyRelax.textContent=ui('结构弛豫后，受力与能量曲线将在此显示。','Force and energy curves appear here after structure relaxation.');
   if(lastStruct)updateStructTable(lastStruct);
   if(['Tool outputs land here.','原始工具结果将在此显示。','Raw tool results appear here.'].includes($('#jsonview').textContent))$('#jsonview').textContent=ui('原始工具结果将在此显示。','Raw tool results appear here.');
   if($('#struct3d #btnResetView'))$('#struct3d #btnResetView').textContent=ui('重置视角','Reset view');if($('#struct3d .tip'))$('#struct3d .tip').textContent=ui('拖动旋转 · 滚轮缩放','Drag to rotate · scroll to zoom');
@@ -2016,7 +2047,9 @@ async function loadConfig(isCurrent=()=>true){
   $('#cf_context_mode').value=c.context_mode||'manual';
   window.PerfumerConnection?.load(c);
   setBuiltin(!!c.builtin);
-  refreshUILanguage();settingsReady=true;syncSettingsState();return true; }
+  // The settings were read; a hiccup while relabelling a result pane must not make them unavailable.
+  try{refreshUILanguage();}catch(error){console.error(error);}
+  settingsReady=true;syncSettingsState();return true; }
 function modelDisplayLabel(label){
   const value=String(label||ui('本机模型','Local model'));
   return uiLanguage==='zh'?value.replace(/\s*\(local\)\s*$/i,'（本地）'):value.replace(/\s*（本地）\s*$/,' (local)');

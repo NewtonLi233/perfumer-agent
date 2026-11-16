@@ -89,7 +89,7 @@ class BandAnalysis(unittest.TestCase):
         def predict(*args, **kwargs):
             index = len(calls) % 3; calls.append(index)
             return dict(analysis=analyse_bands(arrays[index], 'vb'), model_provenance={})
-        fake = SimpleNamespace(auto_kpath_labelled=lambda *args: (np.zeros((10, 3)), {}, None, None),
+        fake = SimpleNamespace(auto_path=lambda *args: (np.zeros((10, 3)), {}, None, []),
             predict_bands=predict, validate_band_input=lambda *args, **kwargs: {'validated': True})
         structure = dict(lattice=(np.eye(3) * 5.4).tolist(), pbc=[True, True, True],
                          sites=[dict(element='Si', frac=[0, 0, 0]), dict(element='Si', frac=[.25, .25, .25])])
@@ -124,7 +124,7 @@ class BandAnalysis(unittest.TestCase):
             _, _, _, resolution = initial_request(candidate, [[0, 0, 0]])
             counts.append(resolution['electron_count']['value'])
             return dict(analysis={}, model_provenance={}, band_request_resolution=resolution)
-        fake = SimpleNamespace(auto_kpath_labelled=lambda *args: (np.zeros((10, 3)), {}, None, None),
+        fake = SimpleNamespace(auto_path=lambda *args: (np.zeros((10, 3)), {}, None, []),
             predict_bands=predict, validate_band_input=lambda *args, **kwargs: {'validated': True})
         parent = dict(lattice=(np.eye(3) * 5.4).tolist(), pbc=[True, True, True],
             sites=[dict(element='Si', frac=[0, 0, 0]), dict(element='Si', frac=[.25, .25, .25])],
@@ -174,7 +174,8 @@ class BandAnalysis(unittest.TestCase):
         from structures import chemical_formula
         self.assertEqual(chemical_formula(['As', 'Ga', 'As', 'Ga']), 'GaAs')
         self.assertEqual(chemical_formula(['Ga', 'As', 'Ga', 'P']), 'Ga2AsP')
-        self.assertEqual(chemical_formula(['Ge', 'Si']), 'SiGe')
+        self.assertEqual(chemical_formula(['Ge', 'Si']), 'GeSi')      # nearly equal electronegativities stay alphabetical
+        self.assertEqual(chemical_formula(['Se', 'Se', 'W']), 'WSe2')
 
 
 if __name__ == '__main__': unittest.main()

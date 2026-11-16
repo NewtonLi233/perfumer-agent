@@ -121,9 +121,23 @@ export function localizedToolSummary(name, result, language, fallback, isError =
   if(name==='generate_material_candidates')return zh?`已生成 ${result.candidate_count??0} 个候选结构，已完成 ${result.screening?.filter(item=>item.screen_status==='predicted').length??0} 项能带预测。`:`Generated ${result.candidate_count??0} candidate structures with ${result.screening?.filter(item=>item.screen_status==='predicted').length??0} band predictions.`;
   if(name==='web_search')return zh?`找到 ${result.results?.length??0} 条网页来源。`:`Found ${result.results?.length??0} web sources.`;
   if(name==='fetch_web_page')return zh?'已读取网页，来源见详情。':'Web page read; source is in the details.';
-  if (name === 'inspect_structure') return zh
-    ? `${result.formula}：${result.n_atoms} 个原子；识别到的二维层数：${result.layer_count ?? '无法确定'}。`
-    : `${result.formula}: ${result.n_atoms} atoms; detected 2D layers: ${result.layer_count ?? 'undetermined'}.`;
+  if (name === 'inspect_structure') {
+    const formula = result.reduced_formula || result.formula;
+    if (result.layer_count == null) return zh ? `${formula}：晶胞内 ${result.n_atoms} 个原子；三维晶体（非层状结构）。`
+      : `${formula}: ${result.n_atoms} atoms in the cell; a three-dimensional crystal (not layered).`;
+    return zh ? `${formula}：晶胞内 ${result.n_atoms} 个原子；${result.layer_count} 个二维层。`
+      : `${formula}: ${result.n_atoms} atoms in the cell; ${result.layer_count} two-dimensional layer${result.layer_count === 1 ? '' : 's'}.`;
+  }
+  if (name === 'build_heterostructure') {
+    const h = result.heterostructure || {}, first = h.interfaces?.[0] || {};
+    return zh ? `已堆叠 ${h.label || ''}（${h.stacking || ''} 堆叠）：${h.n_atoms ?? '?'} 个原子，层间距 ${n(first.interlayer_distance_A)} Å，真空 ${n(h.vacuum_A)} Å。`
+      : `Stacked ${h.label || ''} (${h.stacking || ''} stacking): ${h.n_atoms ?? '?'} atoms, interlayer distance ${n(first.interlayer_distance_A)} Å, vacuum ${n(h.vacuum_A)} Å.`;
+  }
+  if (name === 'make_supercell') {
+    const repeat = (result.preparation?.repeat || []).join('×');
+    return zh ? `已建立 ${repeat} 超胞：${result.formula || ''}，${result.n_atoms ?? '?'} 个原子。`
+      : `Built a ${repeat} supercell: ${result.formula || ''}, ${result.n_atoms ?? '?'} atoms.`;
+  }
   if (name === 'prepare_structure') {
     const p = result.preparation || {};
     return zh ? `单层制备：${p.source_atoms} → ${p.result_atoms} 个原子；真空间隙 ${n(p.vacuum_gap_A)} Å。`
@@ -134,6 +148,9 @@ export function localizedToolSummary(name, result, language, fallback, isError =
     const displacement=result.atomic_motion?.stages?.find(stage=>stage.id==='total')?.summary;
     const movement=displacement?(zh?` 最大原子净位移 ${n(displacement.max_displacement_A)} Å，均方根 ${n(displacement.rms_displacement_A)} Å。`:
       ` Maximum atomic net displacement ${n(displacement.max_displacement_A)} Å; RMS ${n(displacement.rms_displacement_A)} Å.`):'';
+    // Quantum ESPRESSO starts only after the model phase reaches its force target.
+    if (result.refinement_run === false) return (zh ? `Perfumer-relax model 已运行 ${steps} 步，尚未达到受力目标；QE 尚未运行。`
+      : `Perfumer-relax model completed ${steps} steps without reaching its force target; QE has not run.`)+movement;
     return (zh ? `Perfumer-relax model 已运行 ${steps} 步；QE ${result.converged ? '已收敛' : '未收敛'}；最终最大力 ${n(result.fmax_final_ev_per_A)} eV/Å。`
       : `Perfumer-relax model completed ${steps} steps; QE ${result.converged ? 'converged' : 'not converged'}; final maximum force ${n(result.fmax_final_ev_per_A)} eV/Å.`)+movement;
   }
@@ -168,24 +185,60 @@ export function localizedError(message, language) {
     'The model request failed.': '模型请求失败。',
   };
   if (known[message]) return known[message];
+  // Named causes first: these codes come from the calculation tools and from the model service.
+  for (const [pattern, text] of CODED_ERRORS) if (pattern.test(message)) return text;
   if (/cancel|取消/i.test(message)) return '计算已取消。';
   if (/checkpoint|SHA256/i.test(message)) return '模型文件缺失或校验失败，请查看原始错误记录。';
   if (/verification evidence|final force|structure.*(?:differs|changed)|saved.*geometry/i.test(message)) return '结构或 QE 收敛证据未通过校验，已停止使用该结果。';
   if (/QE.*(?:not.*converg|convergence.*not)/i.test(message)) return 'QE 尚未通过收敛验证，后续能带预测已停止。';
   if (/pseudopotential/i.test(message)) return 'QE 赝势配置或校验失败，请查看原始错误记录。';
-  if (/Cannot reach (?:the )?local (?:Ollama|model)|LLM_CONNECTION_ERROR|Ollama.*(?:fetch failed|ECONN)/i.test(message)) return '无法连接本地 LLM 服务（127.0.0.1:8262）。请重新运行桌面的启动快捷方式以恢复服务，再发送任务。';
+  // The bundled local model (portable installs) has its own restart advice; any other service is the user's endpoint.
+  if (/Cannot reach (?:the )?local (?:Ollama|model)|Ollama.*(?:fetch failed|ECONN)/i.test(message)) return '无法连接本地 LLM 服务（127.0.0.1:8262）。请重新运行桌面的启动快捷方式以恢复服务，再发送任务。';
+  if (/LLM_CONNECTION_ERROR/.test(message)) return '无法连接模型服务。请在“模型接入”中检查接口地址和服务是否在运行，然后重新发送。';
   if (/SHELL_NETWORK_BLOCKED|本轮用户没有明确要求联网|请使用本轮已授权的 web_search|current user request did not explicitly authorize online access|Do not bypass them with bash/i.test(message)) return '联网操作已停止。只有本轮明确要求联网时才启用网页查询，请通过专用联网工具读取公开网页。';
   if (/repeated.*(?:tool|result)|tool.*(?:repeated|loop)|no.progress|连续得到.*相同结果|未取得进展/i.test(message)) return '工具连续返回相同结果，已停止重复尝试。请检查运行记录中的地址或输入条件。';
   if (/timed? out|timeout/i.test(message)) return '请求或计算超时。请查看原始数据中的执行阶段和错误详情后重试。';
-  if (/connect|ECONN|not responding|fetch failed/i.test(message)) return '无法连接计算服务，请检查本地服务状态后重试。';
+  if (/ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|fetch failed|not responding|connection (?:refused|reset|error|failed)|network error|socket hang up/i.test(message)) return '无法连接模型服务，请检查接口地址、网络和服务状态后重试。';
   if (/上下文|当前请求|请先在设置/.test(message) && !/[a-z]{4,}\s+[a-z]{4,}/i.test(message)) return message;
-  return '请求执行失败，原始错误已保存在结果数据中。';
+  // An unknown cause is shown as it was reported instead of being hidden behind a general sentence.
+  const original = message.replace(/\s+/g, ' ').trim().slice(0, 240);
+  return '请求执行失败' + (original ? '：' + original : '，原始错误已保存在结果数据中。');
 }
+
+const CODED_ERRORS = [
+  [/QE_NOT_INSTALLED/, '这台电脑尚未安装 Quantum ESPRESSO，无法进行结构弛豫。请在“设置 > 依赖与模型”中安装；不弛豫也可以直接预测能带。'],
+  [/QE_LAUNCH_FAILED/, 'Quantum ESPRESSO 没有启动，或在第一步之前停止。请在“设置 > 依赖与模型”中检查安装。'],
+  [/BAND_CELL_TOO_SMALL/, '这个晶胞的价电子少于 12 个（占据带不足 6 条），能带模型无法预测；可以改用更大的晶胞（超胞）。'],
+  [/PARTIAL_OCCUPANCY/, '结构中有部分占位（无序）的位点。请提供每个位点只有一个完整原子的有序结构或超胞。'],
+  [/ATOMS_OVERLAP/, '结构中有原子位置重叠。请检查坐标是否为分数坐标，以及晶格矢量的单位是否为 Å。'],
+  [/XYZ_NO_LATTICE/, 'XYZ 文件没有晶格信息。请使用带 Lattice= 的扩展 XYZ，或提供 CIF / POSCAR。'],
+  [/STRUCTURE_NOT_FOUND/, '没有找到这个结构文件。请上传结构文件，或通过材料库检索。'],
+  [/STRUCTURE_FILE|STRUCTURE_JSON|QE_INPUT/, '结构文件无法读取。支持 CIF、POSCAR/CONTCAR、带晶格的扩展 XYZ、XSF、Quantum ESPRESSO 输入或输出，以及 JSON。'],
+  [/HETERO_LATTICE/, '各层的面内晶格在允许的应变范围内无法匹配，未能堆叠。'],
+  [/HETERO_LAYER/, '所给结构不是二维层或层状晶体，无法用于堆叠。'],
+  [/HETERO_/, '异质结堆叠参数有误，详情见运行过程中的错误记录。'],
+  [/KPATH/, 'k 点路径无法识别。可以写成 Γ-M-K-Γ、带分数坐标的点，或 Quantum ESPRESSO 的 K_POINTS crystal_b 块。'],
+  [/SUPERCELL/, '超胞参数有误：repeat 需要三个 1–8 的整数，例如 [2, 2, 1]。'],
+  [/Insufficient available memory/, '可用内存不足，计算没有启动。请关闭其他占用内存的程序后重试；这与结构大小无关。'],
+  [/Scientific resource wait|Scientific queue is full/, '另一项计算仍在运行，本次计算等待超时。请等它结束后再试。'],
+  [/LLM_CONTEXT_TOO_SMALL|context length .*(?:too small|below)/i, '上下文长度设置过小，请在“模型接入”中调大后重试。'],
+  [/\b401\b|invalid.{0,12}api.?key|incorrect api key|unauthorized|authentication (?:failed|error)/i, '模型服务拒绝了请求（401）：请检查 API 密钥。'],
+  [/\b403\b|\bforbidden\b/i, '模型服务拒绝了请求（403）：当前密钥没有访问该模型的权限。'],
+  [/\b404\b|model.{0,24}(?:not found|does not exist)|no such model/i, '模型服务返回 404：请检查模型名称和接口地址。'],
+  [/\b429\b|rate.?limit|quota|insufficient.{0,10}(?:balance|credit|quota)/i, '模型服务返回 429：请求过于频繁或额度不足，请稍后重试或检查账户额度。'],
+  [/\b(?:500|502|503|504|529)\b|overloaded|service unavailable|bad gateway/i, '模型服务暂时不可用，请稍后重试。'],
+];
 
 const fileText = {
   'prepared_monolayer.cif': ['Prepared monolayer CIF (before relaxation)', 'Crystal structure for VESTA, ASE and other crystallographic tools'],
   'prepared_monolayer.vasp': ['Prepared monolayer POSCAR (before relaxation)', 'VASP 5 POSCAR format with fractional coordinates; rename to POSCAR for VASP'],
   'prepared_monolayer.json': ['Prepared monolayer JSON (before relaxation)', 'Cell, coordinates and periodicity flags for importing into the agent'],
+  'heterostructure.cif': ['Stacked heterostructure CIF (before relaxation)', 'Crystal structure for VESTA, ASE and other crystallographic tools'],
+  'heterostructure.vasp': ['Stacked heterostructure POSCAR (before relaxation)', 'VASP 5 POSCAR format with fractional coordinates; rename to POSCAR for VASP'],
+  'heterostructure.json': ['Stacked heterostructure JSON (before relaxation)', 'Cell, coordinates, layers and stacking for importing into the agent'],
+  'supercell.cif': ['Supercell CIF', 'Crystal structure for VESTA, ASE and other crystallographic tools'],
+  'supercell.vasp': ['Supercell POSCAR', 'VASP 5 POSCAR format with fractional coordinates; rename to POSCAR for VASP'],
+  'supercell.json': ['Supercell JSON', 'Cell, coordinates and periodicity flags for importing into the agent'],
   'qe_relaxed_structure.cif': ['Final QE-relaxed structure CIF', 'Crystal structure for VESTA, ASE and other crystallographic tools'],
   'qe_relaxed_structure.vasp': ['Final QE-relaxed structure POSCAR', 'VASP 5 POSCAR format with fractional coordinates; rename to POSCAR for VASP'],
   'qe_relaxed_structure.json': ['Final QE-relaxed structure JSON', 'Cell, coordinates and periodicity flags for importing into the agent'],
@@ -210,6 +263,12 @@ const fileTextZh = {
   'prepared_monolayer.cif': ['制备后的单层结构 CIF（弛豫前）', '可用于 VESTA、ASE 等工具的晶体结构'],
   'prepared_monolayer.vasp': ['制备后的单层结构 POSCAR（弛豫前）', 'VASP 5 分数坐标格式；用于 VASP 时请将文件名改为 POSCAR'],
   'prepared_monolayer.json': ['制备后的单层结构 JSON（弛豫前）', '晶胞、坐标和周期性设置，可重新导入'],
+  'heterostructure.cif': ['堆叠后的异质结 CIF（弛豫前）', '可用于 VESTA、ASE 等工具的晶体结构'],
+  'heterostructure.vasp': ['堆叠后的异质结 POSCAR（弛豫前）', 'VASP 5 分数坐标格式；用于 VASP 时请将文件名改为 POSCAR'],
+  'heterostructure.json': ['堆叠后的异质结 JSON（弛豫前）', '晶胞、坐标、各层与堆叠方式，可重新导入'],
+  'supercell.cif': ['超胞 CIF', '可用于 VESTA、ASE 等工具的晶体结构'],
+  'supercell.vasp': ['超胞 POSCAR', 'VASP 5 分数坐标格式；用于 VASP 时请将文件名改为 POSCAR'],
+  'supercell.json': ['超胞 JSON', '晶胞、坐标和周期性设置，可重新导入'],
   'qe_relaxed_structure.cif': ['QE 弛豫后的最终结构 CIF', '可用于 VESTA、ASE 等工具的晶体结构'],
   'qe_relaxed_structure.vasp': ['QE 弛豫后的最终结构 POSCAR', 'VASP 5 分数坐标格式；用于 VASP 时请将文件名改为 POSCAR'],
   'qe_relaxed_structure.json': ['QE 弛豫后的最终结构 JSON', '晶胞、坐标和周期性设置，可重新导入'],

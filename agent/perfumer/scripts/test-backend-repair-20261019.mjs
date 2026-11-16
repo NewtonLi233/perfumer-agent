@@ -148,7 +148,8 @@ try{
   for(const call of calls){const result=results.find(item=>item.call_id===call.call_id);assert(result);assert.equal(result.run_id,call.run_id);assert.equal(result.status,'completed');}
   assert.equal(events.at(-1).status,'completed');
   events=await eventsOf(await startChat({session:'parallel',message:'TOOLS MISSING read both.'}));
-  assert.equal(events.at(-1).status,'failed');
+  // One read failed and the assistant went on to answer: the tool row is marked failed, the run is complete.
+  assert.equal(events.at(-1).status,'completed');
   assert.equal(events.find(item=>item.type==='tool_result'&&item.call_id==='read-one').status,'completed');
   assert.equal(events.find(item=>item.type==='tool_result'&&item.call_id==='read-two').status,'failed');
   events=await eventsOf(await startChat({session:'truncated',message:'TRUNCATE'}));assert.equal(events.at(-1).status,'failed');

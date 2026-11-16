@@ -494,7 +494,8 @@ def load_material_library_structure(record_id, workspace, library_dir=None):
     with path.open('x', encoding='utf-8') as output:
         json.dump(structure, output, ensure_ascii=False, allow_nan=False)
     return {**_candidate_summary(row, value), 'status': 'loaded',
-            'structure_path': str(path), 'qe_verified': False,
+            # Relative to the conversation workspace, like every other structure_path a tool returns.
+            'structure_path': path.name, 'qe_verified': False,
             'geometry_source': 'material library input (MP/VASP; not locally QE-verified)',
             'usage': 'Use structure_path for inspect_structure or predict_band_structure. '
                      'For a specific archived configuration also pass this record_id as library_record_id. '

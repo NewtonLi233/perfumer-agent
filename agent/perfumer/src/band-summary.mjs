@@ -58,10 +58,12 @@ export function bandToolText(result = {}, label = 'Perfumer-band model') {
     direct_gap_wavelength_nm: analysis.direct_absorption_edge_nm && analysis.gap_type === 'indirect' ? Math.round(analysis.direct_absorption_edge_nm) : undefined,
     occupied_bands: analysis.occupied_bands, spin_channels: analysis.n_spin,
     most_dispersive_band: analysis.most_dispersive_band, most_dispersive_width_ev: rounded(analysis.most_dispersive_width_ev)};
-  const material = [structure.formula, atoms ? `${atoms} atoms` : null, result.geometry_source].filter(Boolean).join(', ');
+  const material = [structure.reduced_formula || structure.formula, atoms ? `${atoms} atoms` : null, result.geometry_source].filter(Boolean).join(', ');
+  const userPath = result.calculation_parameters?.kpath_source === 'path given by the user';
   return `${label}${material ? ` for ${material}` : ''}. ${core.summary(analysis, 'en')} ` +
     `Energy zero: ${analysis.energy_reference === 'fermi_level' ? 'Fermi level' : 'valence band maximum'}. ` +
-    (path ? `Path: ${path}${points ? ` (${points} k points)` : ''}. ` : '') +
+    (path ? `Path${userPath ? ' (as given by the user)' : ''}: ${path}${points ? ` (${points} k points)` : ''}. ` : '') +
+    (result.geometry_note ? result.geometry_note + ' ' : '') +
     `Key values: ${JSON.stringify(key)}. The band plot is shown in Results.`;
 }
 export const describeBandLocation = (at, language = 'en') => core.describeLocation(at, language === 'zh');

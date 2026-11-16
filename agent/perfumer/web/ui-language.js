@@ -19,7 +19,7 @@
     bandSpin:['自旋通道','Spin channel'],
     structureHelp:['拖动旋转，滚轮缩放。原子颜色遵循 CPK 约定。','Drag to rotate and scroll to zoom. Atom colours follow the CPK convention.'],
     relaxHelp:['能量变化分别来自 Perfumer-relax model 和 Quantum ESPRESSO。各阶段以自身起始能量为零点，两个模型的绝对能量不可直接比较。','Energy changes from Perfumer-relax model and Quantum ESPRESSO. Each phase uses its own starting energy as zero; their absolute energy references are not comparable.'],
-    settingsHelp:['使用本地 27B Q4 模型，或接入你的 OpenAI 兼容接口。','Use the local 27B Q4 model or connect your own OpenAI-compatible endpoint.'],
+    settingsHelp:['接入你的 OpenAI 兼容接口，或本机运行的模型服务。','Connect your own OpenAI-compatible endpoint or a model service running on this computer.'],
     builtin:['本机模型','Local model'],baseURL:['接口地址','Base URL'],apiKey:['接口密钥','API key'],model:['模型名称','Model name'],
     provider:['服务商','Provider'],customProvider:['自定义 / OpenAI 兼容','Custom / OpenAI-compatible'],
     about:['关于 Perfumer','About Perfumer'],firstSetup:['首次配置','First-time setup'],testConnection:['测试连接','Test connection'],
@@ -55,7 +55,7 @@
     for(const [selector,attribute,zh,en] of [
       ['#sbCollapse','title','收起侧栏','Hide sidebar'],['#sbToggle','title','显示或隐藏侧栏（Ctrl+B）','Show or hide the sidebar (Ctrl+B)'],['#hdrNew','title','新对话（Ctrl+N）','New chat (Ctrl+N)'],
       ['#panelReopen','title','显示计算结果（Ctrl+.）','Show results (Ctrl+.)'],['#panelClose','title','隐藏计算结果（Ctrl+.）','Hide results (Ctrl+.)'],
-      ['#btnAttach','title','上传结构文件（JSON、CIF、POSCAR、XYZ），也可拖入聊天区','Upload a structure file (JSON, CIF, POSCAR, XYZ), or drop it into the chat'],
+      ['#btnAttach','title','上传结构文件（CIF、POSCAR、XYZ、XSF、QE 输入/输出、JSON），也可拖入聊天区','Upload a structure file (CIF, POSCAR, XYZ, XSF, QE input or output, JSON), or drop it into the chat'],
       ['#cf_model','placeholder','输入服务商提供的模型 ID','Enter your provider’s model ID'],
       ['#inp','placeholder','描述计算需求，或上传晶体结构…','Describe a calculation or upload a structure…'],
     ]){const node=document.querySelector(selector);node?.setAttribute(attribute,pick(zh,en));if(attribute==='title')node?.setAttribute('aria-label',pick(zh,en));}
@@ -110,6 +110,14 @@
     if(event.name==='web_search')return pick(`找到 ${(r.details||r).results?.length??0} 条网页来源。`,`Found ${(r.details||r).results?.length??0} web sources.`);
     if(event.name==='fetch_web_page')return pick('已读取网页，来源见详情。','Web page read; source is in the details.');
     const relaxLabel=brandText(r.model?.model_version||r.phases?.[0]?.name||'Perfumer-relax model');
+    if(event.name==='build_heterostructure'){const h=r.heterostructure||{},first=h.interfaces?.[0]||{};
+      return pick(`已堆叠 ${h.label||''}（${h.stacking||''} 堆叠）：${h.n_atoms??'?'} 个原子，层间距 ${number(first.interlayer_distance_A)} Å。`,
+        `Stacked ${h.label||''} (${h.stacking||''} stacking): ${h.n_atoms??'?'} atoms, interlayer distance ${number(first.interlayer_distance_A)} Å.`);}
+    if(event.name==='make_supercell')return pick(`已建立 ${(r.preparation?.repeat||[]).join('×')} 超胞：${r.n_atoms??'?'} 个原子。`,`Built a ${(r.preparation?.repeat||[]).join('×')} supercell: ${r.n_atoms??'?'} atoms.`);
+    // Quantum ESPRESSO starts only after the model phase reaches its force target.
+    if(['relax_structure','continue_relax'].includes(event.name)&&r.refinement_run===false)return pick(
+      `${relaxLabel}：${r.phases?.[0]?.steps??0} 步，尚未达到受力目标；Quantum ESPRESSO 尚未运行。`,
+      `${relaxLabel}: ${r.phases?.[0]?.steps??0} steps without reaching its force target; Quantum ESPRESSO has not run.`);
     if(['relax_structure','continue_relax'].includes(event.name))return pick(
       `${relaxLabel}：${r.phases?.[0]?.steps??0} 步；Quantum ESPRESSO ${r.qe&&r.converged?'已收敛':'未收敛'}；最大力 ${number(r.fmax_final_ev_per_A)} eV/Å。`,
       `${relaxLabel}: ${r.phases?.[0]?.steps??0} steps; Quantum ESPRESSO ${r.qe&&r.converged?'converged':'not converged'}; maximum force ${number(r.fmax_final_ev_per_A)} eV/Å.`);
@@ -119,7 +127,9 @@
       if(!core)return model+pick('：能带预测已完成。',': band prediction complete.');
       return model+pick('：',': ')+core.summary(core.fromResult(r),uiLanguage==='zh'?'zh':'en');
     }
-    if(event.name==='inspect_structure')return pick(`${r.formula||''}：${r.n_atoms??'?'} 个原子；${r.layer_count??'?'} 层。`,`${r.formula||''}: ${r.n_atoms??'?'} atoms; ${r.layer_count??'?'} layers.`);
+    if(event.name==='inspect_structure'){const formula=r.reduced_formula||r.formula||'';
+      return r.layer_count==null?pick(`${formula}：晶胞内 ${r.n_atoms??'?'} 个原子；三维晶体（非层状）。`,`${formula}: ${r.n_atoms??'?'} atoms in the cell; three-dimensional crystal (not layered).`)
+        :pick(`${formula}：晶胞内 ${r.n_atoms??'?'} 个原子；${r.layer_count} 个二维层。`,`${formula}: ${r.n_atoms??'?'} atoms in the cell; ${r.layer_count} two-dimensional layer${r.layer_count===1?'':'s'}.`);}
     if(event.name==='prepare_structure')return pick(`单层制备：${r.preparation?.source_atoms??'?'} → ${r.preparation?.result_atoms??'?'} 个原子。`,`Monolayer prepared: ${r.preparation?.source_atoms??'?'} → ${r.preparation?.result_atoms??'?'} atoms.`);
     return pick('已完成；展开查看记录。','Completed; expand to view the record.');
   }

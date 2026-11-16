@@ -3,7 +3,8 @@
  * empty bands (energy zero at the valence band maximum); a fermi window is split
  * at the Fermi level. Band numbers are the window's global band indices, and
  * locations are named on the sampled path. Loaded as a browser script
- * (window.PerfumerBandAnalysis) and from Node through require().
+ * (window.PerfumerBandAnalysis); the local service evaluates this same file with
+ * node:vm (src/band-summary.mjs), because the package is an ES module.
  */
 (function (root, factory) {
   const api = factory();
@@ -61,26 +62,30 @@
 
   const bandNumber = (ranks, spin, column) => ranks ? ranks[spin][column] : column + 1;
 
-  function gapped(p, split, ranks, path) {
+  /* `splits` is one number, or one per spin channel when the channels hold different numbers of occupied
+     bands: the gap is then the lowest empty level of either channel minus the highest occupied level of either. */
+  function gapped(p, splits, ranks, path) {
+    splits = Array.isArray(splits) ? splits : p.map(() => splits);
     let vbm = -Infinity, cbm = Infinity, sv = 0, kv = 0, cv = 0, sc = 0, kc = 0, cc = 0;
     p.forEach((rows, s) => rows.forEach((row, k) => {
-      for (let c = 0; c < split; c++) if (row[c] > vbm) { vbm = row[c]; sv = s; kv = k; cv = c; }
-      for (let c = split; c < 12; c++) if (row[c] < cbm) { cbm = row[c]; sc = s; kc = k; cc = c; }
+      for (let c = 0; c < splits[s]; c++) if (row[c] > vbm) { vbm = row[c]; sv = s; kv = k; cv = c; }
+      for (let c = splits[s]; c < 12; c++) if (row[c] < cbm) { cbm = row[c]; sc = s; kc = k; cc = c; }
     }));
-    const top = row => Math.max(...row.slice(0, split)), bottom = row => Math.min(...row.slice(split));
+    const topOf = s => row => Math.max(...row.slice(0, splits[s])), bottomOf = s => row => Math.min(...row.slice(splits[s]));
     const ties = (rows, test) => rows.map((row, k) => test(row) ? k : -1).filter(k => k >= 0);
     const edge = (spin, column, k, value, tied) => ({energy_ev: value, band: bandNumber(ranks, spin, column), spin,
       ...path.where(k), ...(tied.length > 1 ? {also_at: tied} : {})});
     const gap = cbm - vbm;
-    const out = {vbm_ev: vbm, cbm_ev: cbm, band_edge_separation_ev: gap, occupied_bands: bandNumber(ranks, sv, split - 1),
-      vbm: edge(sv, cv, kv, vbm, path.points(ties(p[sv], row => top(row) >= vbm - TIE_EV))),
-      cbm: edge(sc, cc, kc, cbm, path.points(ties(p[sc], row => bottom(row) <= cbm + TIE_EV)))};
+    const out = {vbm_ev: vbm, cbm_ev: cbm, band_edge_separation_ev: gap, occupied_bands: bandNumber(ranks, sv, splits[sv] - 1),
+      vbm: edge(sv, cv, kv, vbm, path.points(ties(p[sv], row => topOf(sv)(row) >= vbm - TIE_EV))),
+      cbm: edge(sc, cc, kc, cbm, path.points(ties(p[sc], row => bottomOf(sc)(row) <= cbm + TIE_EV)))};
+    if (new Set(splits).size > 1) out.occupied_bands_by_spin = splits.map((n, s) => bandNumber(ranks, s, n - 1));
     if (gap > ZERO_EV) Object.assign(out, {band_gap_ev: gap, band_overlap_ev: null, is_metallic_by_prediction: false, absorption_edge_nm: HC_EV_NM / gap});
     else Object.assign(out, {band_gap_ev: 0, band_overlap_ev: Math.max(0, -gap), is_metallic_by_prediction: true, absorption_edge_nm: null});
     out.electronic_character = gapClass(gap);
     let direct = Infinity, sd = 0, kd = 0;
-    p.forEach((rows, s) => rows.forEach((row, k) => { const value = bottom(row) - top(row); if (value < direct) { direct = value; sd = s; kd = k; } }));
-    const row = p[sd][kd];
+    p.forEach((rows, s) => rows.forEach((row, k) => { const value = bottomOf(s)(row) - topOf(s)(row); if (value < direct) { direct = value; sd = s; kd = k; } }));
+    const row = p[sd][kd], split = splits[sd];
     let vc = 0, ec = split;
     for (let c = 1; c < split; c++) if (row[c] > row[vc]) vc = c;
     for (let c = split + 1; c < 12; c++) if (row[c] < row[ec]) ec = c;
@@ -112,7 +117,7 @@
       if (crossing.length) Object.assign(out, {band_gap_ev: 0, is_metallic_by_prediction: true, electronic_character: 'metal'});
       else {
         const below = p.map(rows => Array.from({length: 12}, (_, b) => b).filter(b => Math.max(...rows.map(row => row[b])) < 0).length);
-        if (new Set(below).size === 1 && below[0] > 0 && below[0] < 12) Object.assign(out, gapped(p, below[0], ranks, path));
+        if (below.every(count => count > 0 && count < 12)) Object.assign(out, gapped(p, below, ranks, path));
       }
     }
     out.eligible_for_gap_target = finite(out.band_gap_ev);

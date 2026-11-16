@@ -72,8 +72,10 @@ class DiscoveryTests(unittest.TestCase):
         second = library.load_material_library_structure(1, workspace, self.folder)
         self.assertNotEqual(first['structure_path'], second['structure_path'])
         for result in [first, second]:
-            path = Path(result['structure_path'])
-            self.assertEqual(path.parent, workspace.resolve())
+            # Relative to the conversation workspace, like every other structure_path a tool returns.
+            self.assertEqual(Path(result['structure_path']).name, result['structure_path'])
+            path = workspace.resolve() / result['structure_path']
+            self.assertTrue(path.is_file())
             loaded = load_structure(str(path))
             self.assertEqual(loaded, library.normalize_structure(value['structure']))
             self.assertEqual(set(loaded), {'lattice', 'pbc', 'sites'})

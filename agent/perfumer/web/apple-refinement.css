@@ -91,6 +91,9 @@ html[data-desktop-shell=workspace] #btnNew::after{content:'Ctrl N'/'';margin-lef
 .md pre{background:#1d1d1f;border-radius:12px}
 .md th{background:#f5f5f7}
 .tool-detail .targs{background:#f5f5f7;border-radius:10px}
+.app-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:80;max-width:min(560px,calc(100vw - 48px));padding:11px 18px;border-radius:14px;font-size:14px;line-height:1.5;color:#fff;background:rgba(29,29,31,.92);box-shadow:0 8px 28px rgba(0,0,0,.22)}
+.tool-detail .tool-error-label{margin-top:10px;color:#b42318}
+.tool-detail .tool-error{margin:4px 0 0;padding:9px 11px;font:12px/1.6 var(--mono,ui-monospace,Menlo,Consolas,monospace);white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;color:#8a1c14;background:#fff5f4;border-radius:10px}
 .attachment-chip{border:0;border-radius:12px;background:var(--fill)}
 
 /* Welcome: the mark, one question, and three ways to begin. */

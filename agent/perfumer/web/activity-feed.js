@@ -5,7 +5,7 @@
   const words=(language,zh,en)=>language==='zh'?zh:en;
   const active=status=>['queued','running','cancelling'].includes(status);
   const search=new Set(['web_search','fetch_web_page','search_material_library','load_material_library_structure','search_materials_project','import_materials_project_structure','memory_search']);
-  const calculation=new Set(['inspect_structure','prepare_structure','relax_structure','continue_relax','predict_band_structure','generate_material_candidates','screen_material_candidates']);
+  const calculation=new Set(['inspect_structure','prepare_structure','build_heterostructure','make_supercell','relax_structure','continue_relax','predict_band_structure','generate_material_candidates','screen_material_candidates']);
   const category=name=>search.has(name)?'search':calculation.has(name)?'calculation':'other';
   function node(tag,className,text){const value=document.createElement(tag);value.className=className;if(text)value.textContent=text;return value;}
   function state(container){

@@ -174,6 +174,9 @@ export function safeUploadName(originalName) {
   name = name.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '_').replace(/[. ]+$/g, '');
   if (!name || name === '.' || name === '..') name = 'upload.bin';
   if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(name)) name = '_' + name;
+  // The file tools refuse Windows short-name aliases and calculation control names; store a readable equivalent.
+  name = name.replace(/~(?=\d)/g, '_');
+  if (/^(?:\.perfumer-jobs|job-.*\.json|result-.*\.json|cancel-.*)$/i.test(name)) name = 'upload-' + name;
   const ext = Array.from(path.extname(name)).slice(0, 24).join('');
   const stem = path.extname(name) ? name.slice(0, -path.extname(name).length) : name;
   return Array.from(stem).slice(0, 120 - Array.from(ext).length).join('') + ext;
