@@ -1,6 +1,6 @@
 /* Bounded model context; the saved transcript remains complete and unchanged. */
 import {conservativeTextTokens,createTextTokenCounter} from './token-counting.mjs';
-import {bandAnalysisForResult,bandAnalysisSummary} from './band-summary.mjs';
+import {bandAnalysisForResult,bandToolText} from './band-summary.mjs';
 const RESERVED_TOKENS = 4096; // pi-ai 0.85.1 buildBaseOptions safety reserve.
 const EMPTY_USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
@@ -37,8 +37,8 @@ const SUMMARY_FIELDS = ['formula', 'n_atoms', 'layer_count', 'periodic_dimension
   'structure_path', 'cif_path', 'converged', 'ai_converged', 'refinement_run',
   'ai_steps_requested', 'ai_step_mode', 'fmax_final_ev_per_A', 'energy_change_ev',
   'ai_energy_change_ev', 'qe_energy_change_ev', 'geometry_source', 'band_engine',
-  'band_gap_ev', 'band_overlap_ev', 'nominal_indirect_gap_ev', 'classification', 'analysis_source',
-  'energy_reference', 'n_channels_crossing_model_zero', 'is_metallic_by_prediction', 'n_bands_crossing_fermi', 'error'];
+  'band_gap_ev', 'band_overlap_ev', 'gap_type', 'direct_gap_ev', 'electronic_character',
+  'energy_reference', 'is_metallic_by_prediction', 'occupied_bands', 'error'];
 
 function smallToolSummary(message) {
   const text = textContent(message);
@@ -67,11 +67,9 @@ function refreshHistoricalBands(messages,language){
     if(message.role!=='toolResult'||message.toolName!=='predict_band_structure'||message.isError)return message;
     let data=message.details;
     if(!data){const text=textContent(message);if(text.length<262144)try{data=JSON.parse(text);}catch{}}
-    if(!data||typeof data!=='object'||data.analysis?.schema_version==='perfumer-band-analysis-v3')return message;
+    if(!data||typeof data!=='object'||data.analysis?.schema_version==='perfumer-band-analysis-v4')return message;
     const analysis=bandAnalysisForResult(data),result={...data,analysis};
-    const geometry=data.material_library?.reused?'input geometry':data.geometry_source;
-    const text=bandAnalysisSummary(result,language)+` Analysis: ${JSON.stringify(analysis)}.`
-      +(geometry?` Geometry: ${geometry}.`:'')+(data.model_version?` Model: ${data.model_version}.`:'');
+    const text=bandToolText(result,data.model_version||'Perfumer-band model');
     changed=true;
     return {...message,details:result,content:[{type:'text',text},...(Array.isArray(message.content)?message.content.filter(block=>block.type!=='text'):[])]};
   });

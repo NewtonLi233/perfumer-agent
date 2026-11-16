@@ -12,6 +12,9 @@ import torch
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / 'python'))
 import band_infer as bi
+# The fixtures below are small Si cells standing in for mocked predictions; the
+# six-occupied-band check has its own test in test-band-analysis.py.
+bi.require_six_occupied = lambda structure, conditions=None: (None, 6)
 from band_input_v2 import ordered_structure
 from band_autoselect import initial_request, chemical_electrons, boundary_separation, constraint_reference, assumed_electrons
 from structures import fingerprint

@@ -97,7 +97,7 @@ export function writeWorkspaceFile(workspace, supplied, content, {maxBytes=2*102
 
 /** Snapshot geometry inputs before a worker parses them. Library assets use their separate fixed configuration. */
 export function snapshotStructureInput(workspace, spec, jobDirectory) {
-  if(spec===undefined || ['Si','GeSi','Al'].includes(spec)) return spec;
+  if(spec===undefined || ['Si','GeSi','Al','GaAs'].includes(spec)) return spec;
   if(spec && typeof spec==='object' && !Array.isArray(spec)) return structuredClone(spec);
   if(typeof spec!=='string') fail('structure_spec must be a structure object, example name or workspace file.');
   if(spec.trimStart().startsWith('{')) { JSON.parse(spec); return spec; }

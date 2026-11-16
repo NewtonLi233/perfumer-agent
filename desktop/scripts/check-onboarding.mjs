@@ -19,6 +19,8 @@ async function launch(){
 }
 async function setup(){const page=await until(()=>app.windows().find(page=>page.url().endsWith('/setup.html')),'setup');await page.locator('#model-cards .model-card').first().waitFor({state:'attached'});return page;}
 async function visibleWindows(){return app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().filter(win=>win.isVisible()).map(win=>win.webContents.getURL()));}
+async function settingsWindow(){const page=await until(()=>app.windows().find(page=>page.url().includes('view=settings')),'settings window');await page.locator('#modal').waitFor({state:'visible'});return page;}
+async function closed(){await until(async()=>!(await visibleWindows()).some(url=>url.includes('view=settings')),'settings window closed');}
 async function stop(){if(app){await app.close();app=null;}}
 try{
   let workspace=await launch();let guide=await setup();
@@ -44,22 +46,24 @@ try{
   pass('Chinese synchronizes across web, desktop titlebar, native menus, setup and restricted About');
   await about.screenshot({path:path.join(output,'about-zh.png')});await about.locator('#desktop-chrome [data-action="close"]').click();
   await guide.locator('#language').selectOption('en');await workspace.waitForFunction(()=>document.documentElement.lang==='en');
-  await workspace.locator('#btnCfg').click();await workspace.locator('details').filter({has:workspace.locator('#cf_ui_language')}).locator('summary').click();await workspace.locator('#cf_ui_language').selectOption('zh');
+  await workspace.evaluate(()=>openSettings('connection',document.getElementById('btnCfg')));await workspace.locator('details').filter({has:workspace.locator('#cf_ui_language')}).locator('summary').click();await workspace.locator('#cf_ui_language').selectOption('zh');
   await guide.waitForFunction(()=>document.documentElement.lang==='zh');
   await workspace.locator('#cfCancel').click();await guide.waitForFunction(()=>document.documentElement.lang==='en');
   assert.equal(JSON.parse(fs.readFileSync(path.join(profile,'data','config.json'))).ui_language,'en');
   assert.equal(await workspace.locator('#desktop-chrome [data-menu="file"]').innerText(),'File');
   pass('Web language preview and Cancel synchronize without persisting the preview');
   await guide.locator('#step-2').click();await guide.locator('#chat-api').click();
-  await workspace.locator('#modal').waitFor({state:'visible'});
+  // The connection action opens Settings in its own window.
+  let settings=await settingsWindow();
   assert.ok(!(await visibleWindows()).some(url=>url.endsWith('/setup.html')));
   assert.equal(JSON.parse(fs.readFileSync(onboardingFile)).status,'deferred');
   assert.equal(JSON.parse(fs.readFileSync(onboardingFile)).step,2);
-  pass('Connection action focuses workspace settings and persists deferred step without blocking');
-  await workspace.locator('#cfCancel').click();
+  pass('Connection action opens the Settings window and persists deferred step without blocking');
+  await settings.locator('#cfCancel').click();await closed();
   await workspace.evaluate(()=>window.perfumerDesktop.openSetup({onboarding:true}));
-  await guide.locator('#context-open').click();await workspace.locator('#modal').waitFor({state:'visible'});
-  await workspace.locator('#cfCancel').click();
+  await guide.locator('#context-open').click();settings=await settingsWindow();
+  assert.equal(await settings.evaluate(()=>document.querySelector('#settingsTabs [aria-selected=true]')?.id),'settings-tab-context');
+  await settings.locator('#cfCancel').click();await closed();
   await workspace.evaluate(()=>window.perfumerDesktop.openSetup({onboarding:true}));
   await guide.screenshot({path:path.join(output,'guide-en.png')});
   await guide.locator('#guide-later').click();

@@ -31,7 +31,7 @@ const onboarding=createOnboarding(path.join(profile,'desktop-onboarding.json'));
 // Existing profiles have already entered their connection settings. Introduce
 // onboarding only on a new profile; the File menu always permits re-entry.
 if(fs.existsSync(configFile)&&!fs.existsSync(path.join(profile,'desktop-onboarding.json')))onboarding.defer();
-let mainWindow,setupWindow,aboutWindow,backend,origin,closing=false,exiting=false,backendExit,backendQEConfig,setupGuide=false,migrating=false;
+let mainWindow,setupWindow,aboutWindow,settingsWindow=null,backend,origin,closing=false,exiting=false,backendExit,backendQEConfig,setupGuide=false,migrating=false;
 let language='en',modelUpdater,relaxModelUpdater;
 try{language=I.language(JSON.parse(fs.readFileSync(configFile,'utf8')).ui_language);}catch{}
 const t=(key,values)=>I.t(key,language,values);
@@ -69,14 +69,15 @@ function trusted(event,kind){
   const url=event.senderFrame.url;
   if(kind==='about')return win===aboutWindow&&url===aboutURL;
   if(kind==='main')return win===mainWindow&&allowedMainURL(url);
-  return win===setupWindow?url===setupURL:win===aboutWindow?url===aboutURL:win===mainWindow&&allowedMainURL(url);
+  if(kind==='settings')return win===settingsWindow&&allowedSettingsURL(url);
+  return win===setupWindow?url===setupURL:win===aboutWindow?url===aboutURL:win===settingsWindow?allowedSettingsURL(url):win===mainWindow&&allowedMainURL(url);
 }
 function broadcastLanguage(value,{exclude}={}){
   if(!['en','zh'].includes(value))return;
   language=value;buildMenu();
   setupWindow?.setTitle('Perfumer — '+t(setupGuide?'guide':'setup'));
   aboutWindow?.setTitle(t('about'));
-  for(const win of [mainWindow,setupWindow,aboutWindow])if(win&&win!==exclude&&!win.isDestroyed())win.webContents.send('desktop:language',{language});
+  for(const win of [mainWindow,setupWindow,aboutWindow,settingsWindow])if(win&&win!==exclude&&!win.isDestroyed())win.webContents.send('desktop:language',{language});
 }
 function publicError(error){
   log(error.stack||error.message||String(error));
@@ -89,6 +90,25 @@ function showAbout(){
   if(aboutWindow&&!aboutWindow.isDestroyed()){aboutWindow.show();aboutWindow.focus();return;}
   aboutWindow=new BrowserWindow({...placeChild({width:1080,height:900,minWidth:800,minHeight:650}),title:'Perfumer',frame:false,roundedCorners:true,accentColor:false,backgroundColor:'#fff',parent:mainWindow,webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
   aboutWindow.setMenu(null);secure(aboutWindow,url=>url===aboutURL);aboutWindow.on('closed',()=>{aboutWindow=null;});void aboutWindow.loadURL(aboutURL);
+}
+const SETTINGS_SECTIONS=['connection','context','web','calculation','language','data','memory','archives','import','dependencies'];
+function allowedSettingsURL(url){
+  try{const parsed=new URL(url);return !!origin&&parsed.origin===origin&&parsed.pathname==='/'&&parsed.searchParams.get('view')==='settings'&&!parsed.hash;}catch{return false;}
+}
+// Settings opens beside the workspace like Dependencies & models: its own frame, traffic lights and title.
+function showSettings(options={}){
+  if(migrating||!origin||!mainWindow)return;
+  const section=SETTINGS_SECTIONS.includes(options.section)?options.section:'connection';
+  const session=/^[A-Za-z0-9_-]{1,120}$/.test(options.session||'')?options.session:undefined;
+  const service=options.service==='local'?'local':undefined;
+  if(settingsWindow&&!settingsWindow.isDestroyed()){settingsWindow.webContents.send('desktop:settings-open',{section,session,service});settingsWindow.show();settingsWindow.focus();return;}
+  const query=new URLSearchParams({view:'settings',section});if(session)query.set('session',session);if(service)query.set('service',service);
+  settingsWindow=new BrowserWindow({...placeChild({width:980,height:760,minWidth:560,minHeight:520}),title:'Perfumer',
+    frame:false,roundedCorners:true,accentColor:false,backgroundColor:'#ffffff',parent:mainWindow,webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  settingsWindow.setMenu(null);secure(settingsWindow,allowedSettingsURL);
+  settingsWindow.webContents.on('page-title-updated',(event,title)=>{event.preventDefault();settingsWindow?.setTitle('Perfumer — '+String(title||'').replace(/[\x00-\x1f]/g,' ').slice(0,80));});
+  settingsWindow.on('closed',()=>{settingsWindow=null;});
+  void settingsWindow.loadURL(origin+'/?'+query);
 }
 function placeChild(size){const bounds=mainWindow.getBounds();return childBounds(bounds,screen.getDisplayMatching(bounds).workArea,size);}
 function broadcastStorage(value){for(const win of [mainWindow,setupWindow])if(win&&!win.isDestroyed())win.webContents.send('desktop:data-folder',value);}
@@ -163,6 +183,13 @@ ipcMain.on('desktop:web-language',(event,value)=>{if(trusted(event,'main')&&['en
 ipcMain.handle('desktop:about-info',event=>{if(!trusted(event,'about'))throw Error('Unauthorized about request.');return {version:app.getVersion(),language};});
 ipcMain.handle('desktop:open-about',event=>{if(!trusted(event))throw Error('Unauthorized desktop request.');showAbout();});
 ipcMain.handle('desktop:open-setup',(event,options)=>{if(!trusted(event))throw Error('Unauthorized desktop request.');showSetup({onboarding:options?.onboarding===true});});
+ipcMain.handle('desktop:open-settings',(event,options)=>{if(!trusted(event,'main'))throw Error('Unauthorized desktop request.');showSettings(options||{});});
+ipcMain.on('desktop:settings-changed',(event,detail)=>{
+  if(!trusted(event,'settings')||!mainWindow||mainWindow.isDestroyed())return;
+  const kind=['config','open-session'].includes(detail?.kind)?detail.kind:null;if(!kind)return;
+  const session=/^[A-Za-z0-9_-]{1,120}$/.test(detail?.session||'')?detail.session:undefined;
+  mainWindow.webContents.send('desktop:settings-changed',{kind,session});
+});
 ipcMain.handle('desktop:data-folder',event=>{if(!trusted(event))throw Error('Unauthorized desktop request.');return storage.info();});
 ipcMain.handle('desktop:open-data-folder',event=>{if(!trusted(event))throw Error('Unauthorized desktop request.');return shell.openPath(profile);});
 ipcMain.handle('desktop:change-data-folder',event=>{if(!trusted(event))throw Error('Unauthorized desktop request.');showSetup();if(setupWindow.webContents.isLoading())setupWindow.webContents.once('did-finish-load',()=>setupWindow?.webContents.send('desktop:storage-open'));else setupWindow.webContents.send('desktop:storage-open');return storage.info();});
@@ -179,7 +206,7 @@ ipcMain.on('chrome:menu',(event,selection)=>{
   const index={file:0,edit:1,view:2,help:3}[selection?.key];
   if(index===undefined||!Number.isFinite(selection.x))return;
   const width=win.getContentBounds().width;
-  Menu.getApplicationMenu()?.items[index]?.submenu?.popup({window:win,x:Math.max(0,Math.min(width-1,Math.round(selection.x))),y:44});
+  Menu.getApplicationMenu()?.items[index]?.submenu?.popup({window:win,x:Math.max(0,Math.min(width-1,Math.round(selection.x))),y:38});
 });
 async function status(){
   const saved=S.read(settingsFile), config=Object.fromEntries(Object.entries(saved).filter(([key])=>Object.hasOwn(S.optionalFields,key))), checks={};
@@ -337,7 +364,7 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
       if(new URL(details.url).origin===origin)details.requestHeaders['x-perfumer-desktop-token']=desktopToken;
       callback({requestHeaders:details.requestHeaders});
     });
-    mainWindow=new BrowserWindow({width:1440,height:960,minWidth:1024,minHeight:700,title:'Perfumer',backgroundColor:'#fff',frame:false,accentColor:false,
+    mainWindow=new BrowserWindow({width:1440,height:960,minWidth:1024,minHeight:700,title:'Perfumer',backgroundColor:'#fff',frame:false,roundedCorners:true,accentColor:false,
       webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
     secure(mainWindow,allowedMainURL);
     mainWindow.on('close',event=>{if(!exiting){event.preventDefault();void quit();}});

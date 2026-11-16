@@ -20,6 +20,9 @@ sys.path.insert(0, str(ROOT / 'python'))
 import torch
 from unittest.mock import patch
 import band_infer as bi
+# The fixtures below are small Si cells standing in for mocked predictions; the
+# six-occupied-band check has its own test in test-band-analysis.py.
+bi.require_six_occupied = lambda structure, conditions=None: (None, 6)
 from result_exports import export_result
 from band_analysis import analyse_bands
 
@@ -72,7 +75,7 @@ class BandSamplePreservationTests(unittest.TestCase):
         self.assertEqual(requested['eigenvalues_ev'], plain['eigenvalues_ev'])
         self.assertEqual(requested['raw_eigenvalues_ev'], plain['eigenvalues_ev'])
         self.assertEqual(requested['analysis'], plain['analysis'])
-        self.assertEqual(requested['analysis'], analyse_bands(raw, 'vb', fixed_ranks=[list(range(1,13))]*raw.shape[0]))
+        self.assertEqual(requested['analysis'], analyse_bands(raw, 'vb', fixed_ranks=[list(range(1,13))]*raw.shape[0], kpath={'labels': requested['highsym_labels'], 'x': requested['kpath_x'], 'breaks': requested['segment_breaks'], 'kpoints': requested['kpoints_frac']}))
         self.assertFalse(plain['display_smoothing']['requested'])
         self.assertTrue(requested['display_smoothing']['requested'])
         self.assertNotIn('raw_eigenvalues_ev', plain)

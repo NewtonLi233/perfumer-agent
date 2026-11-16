@@ -23,7 +23,8 @@ from model_assets import verified_asset, torch_load_asset
 from band_input_v2 import build_request, ordered_structure
 from resource_budget import check_cancelled, budget_bytes, GIB, count_neighbors, geometry_plan
 from band_analysis import analyse_bands
-from band_autoselect import initial_request, update_window_metadata, pilot_step, boundary_separation, MAX_PILOT_PASSES, ZERO_TOLERANCE_EV
+from band_autoselect import (initial_request, update_window_metadata, pilot_step, boundary_separation,
+                             require_six_occupied, MAX_PILOT_PASSES, ZERO_TOLERANCE_EV)
 from copy import deepcopy
 from structures import fingerprint
 
@@ -127,6 +128,8 @@ def prepare_band_input(structure, convention=None, n_kpoints=60, kpath_frac=None
     convention, requested_band_indices, n_spin, resolution = initial_request(structure, q,
         convention=convention, requested_band_indices=requested_band_indices, n_spin=n_spin,
         physical_conditions=physical_conditions, archived=archived, selection_context=selection_context)
+    # After input validation, so malformed conditions report their own error.
+    require_six_occupied(structure, archived.get('physical_conditions') if archived is not None else physical_conditions)
     request = build_request(structure, q, breaks, labels, convention=convention,
         requested_band_indices=requested_band_indices, n_spin=n_spin, physical_conditions=physical_conditions, archived=archived,
         resolution=resolution)
@@ -222,15 +225,14 @@ def predict_bands(structure, convention=None, n_kpoints=60, kpath_frac=None, n_s
             resolution['pilot']['estimated_boundary_separation_ev'] = gap
             if resolution['clipped_low_rank_window']:
                 resolution['resolution_status'] = 'estimated_uncertain'
-                resolution['pilot']['reference_reason'] = 'Clipped edge window differs from the trained six-plus-six boundary; retain the filling-based reference estimate.'
-                resolution['assumptions'].append('Fewer than six estimated occupied bands: lowest twelve ranks are shown, and their predicted separation does not override the reference prior.')
+                resolution['pilot']['reference_reason'] = 'Fewer than six occupied bands; the lowest twelve bands are used.'
             elif gap is None or gap <= ZERO_TOLERANCE_EV:
                 request['band_request']['energy_reference'] = 'fermi_zero'
                 resolution['reference_source'] = 'constraint_and_model_overlap_estimate'
-                resolution['pilot']['reference_reason'] = 'Estimated occupied-boundary separation is closed, overlapping, or unavailable.'
+                resolution['pilot']['reference_reason'] = 'Valence and conduction bands meet or overlap; the Fermi level is the energy zero.'
             else:
                 resolution['resolution_status'] = 'estimated'
-                resolution['pilot']['reference_reason'] = 'Positive predicted separation at the electron-derived boundary; the vb prior is retained.'
+                resolution['pilot']['reference_reason'] = 'Valence and conduction bands are separated; the valence band maximum is the energy zero.'
         if request['band_request']['energy_reference'] == 'fermi_zero':
             seen, candidates = set(), []
             for _ in range(MAX_PILOT_PASSES):
@@ -253,15 +255,12 @@ def predict_bands(structure, convention=None, n_kpoints=60, kpath_frac=None, n_s
             resolution['pilot']['anchor_agrees_with_electron_boundary'] = agrees
             resolution['pilot']['selected_model_anchor_per_channel'] = anchors
             resolution['resolution_status'] = 'estimated' if not chosen_score[0] and agrees else 'estimated_uncertain'
-            if resolution['resolution_status'] == 'estimated_uncertain':
-                resolution['assumptions'].append('Pilot anchor was unbracketed or disagreed with the electron-derived boundary; selection remains uncertain.')
             if resolution['pilot']['can_change_ranks']:
                 nominal_counts = resolution['electron_boundary_per_channel']
                 resolution['boundary_per_channel'] = [n if n < 6 else row[5] for n, row in
                     zip(nominal_counts, request['band_request']['requested_band_indices'])]
                 resolution['rank_source'] = 'constrained_model_fermi_anchor_estimate'
         resolution['estimated'] = True
-        resolution['assumptions'].append('Reference and first-point ranks were estimated with a reference-conditioned model; this is not an independent metallicity or occupation measurement.')
     else:
         pred = forward(request)
     resolution['provisional'] = False
@@ -278,7 +277,8 @@ def predict_bands(structure, convention=None, n_kpoints=60, kpath_frac=None, n_s
     labels = {}
     for label in kg.get('labels', []):
         labels.setdefault(label['label'], []).append(label['index'])
-    analysis = analyse_bands(pred, convention, fixed_ranks=br['requested_band_indices'])
+    analysis = analyse_bands(pred, convention, fixed_ranks=br['requested_band_indices'],
+        kpath={'labels': labels, 'x': axis, 'breaks': np.flatnonzero(mask)[1:].tolist(), 'kpoints': q.tolist()})
     from ase import Atoms
     structure['formula'] = Atoms([s['element'] for s in structure['sites']]).get_chemical_formula()
     return {'model_version': MODEL_VERSION, 'model_provenance': {**state['provenance'], 'query_chunk': plan['query_chunk']},
@@ -293,7 +293,7 @@ def predict_bands(structure, convention=None, n_kpoints=60, kpath_frac=None, n_s
         'segment_breaks': np.flatnonzero(mask)[1:].tolist(), 'highsym_labels': labels,
         'eigenvalues_ev': pred.tolist(), 'analysis': analysis,
         **({'analysis_by_spin': analysis['spin_channels']} if n_spin == 2 else {}),
-        'analysis_source': 'raw fixed-rank Hermitian predictions at the original sampled k-points',
+        'analysis_source': 'model output at the sampled k points',
         'smoothed': False, 'display_smoothing': {'requested': bool(smooth), 'applied': False, 'method': 'none',
             'sample_values_unchanged': True, 'max_change_ev': 0.0, 'requested_renderer': 'frontend_interpolation'},
         **({'raw_eigenvalues_ev': pred.tolist()} if smooth else {}),
@@ -302,10 +302,9 @@ def predict_bands(structure, convention=None, n_kpoints=60, kpath_frac=None, n_s
             'kpath_source': 'archived input path' if archived is not None else 'ASE automatic' if kpath_frac is None else 'explicit fractional k-points',
             'condition_protocol': 'fixed_global_rank_6plus6_v1', 'cutoff_A': 5.0,
             'physical_conditions': request['physical_conditions'], 'explicit_SOC': False,
-            'production_support': 'scalar or collinear fixed-rank spectrum; no SOC or magnetic ground-state search'},
+            'spin_treatment': 'scalar or collinear, without spin-orbit coupling'},
         'model_input': request,
-        **({'library_model_input': request} if library_input is not None else {}),
-        'note': '12 requested one-based global energy ranks per channel. The Hermitian matrix is a learned latent representation, not a Kohn-Sham Hamiltonian; no wavefunction, orbital or Berry interpretation.'}
+        **({'library_model_input': request} if library_input is not None else {})}
 
 def auto_kpath_labelled(lattice: np.ndarray, npoints: int = 60, pbc=(True, True, True)):
     """ASE standard high-symmetry path + per-point labels where available."""

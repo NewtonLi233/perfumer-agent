@@ -65,7 +65,7 @@
           const candidateId=String(candidate.candidate_id||'candidate-'+index),prefix=String(candidate.structure_path||'').replace(/\.json$/i,'');
           const downloads=(r.downloads||[]).filter(file=>prefix&&(file.path===prefix+'.json'||file.path?.startsWith(prefix+'-')||file.path===prefix+'.cif'||file.path===prefix+'.vasp'));
           const prediction=candidate.prediction||candidate.band_result||{};
-          const data={...candidate,...prediction,structure:candidate.structure,input_structure:prediction.input_structure||candidate.structure,downloads,material_name:[candidate.formula,candidateId].filter(Boolean).join(' · ')};
+          const data={...candidate,...prediction,structure:candidate.structure,input_structure:prediction.input_structure||candidate.structure,downloads,material_name:candidate.formula||candidateId};
           const candidateStatus=failedStatus(candidate.screen_status)||pendingStatus(candidate.screen_status)?candidate.screen_status:event.status;
           const record=add({...event,run_id:event.run_id||call?.runId,call_id:String(callId||call?.key||event.seq||'legacy')+':'+candidateId,name:'candidate',status:candidateStatus,result:data});
           if(record){record.name=data.material_name;record.tool=event.name;record.band=usableBands(prediction)?prediction:null;record.bandUrl=downloads.find(file=>file.path===prefix+'-bands.json')?.url||null;record.candidateId=candidateId;record.source=String(candidate.structure_path||call?.args.structure_spec||'');last=record;if(!failedStatus(record.status))lastUsable=record;}

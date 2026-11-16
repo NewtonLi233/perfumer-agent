@@ -60,12 +60,6 @@ Git Bash, Ollama, chat LLM weights (including the 27B model), private material c
 
 The optional managed QE setup downloads Ubuntu Base 24.04.5, micromamba 2.9.0, a pinned conda-forge QE 7.5 dependency environment, and SSSP 1.3.0 PBE efficiency pseudopotentials separately. These downloads retain their own package licenses and source/provenance records. Setup retains SSSP's license and README, package license files, and download notices in the managed environment. This download feature does not change their licenses or grant unrestricted redistribution of a combined Linux image or pseudopotential bundle.
 
-## About-page artwork
-
-At the user's request, the private desktop build includes the Arknights **Perfumer / 调香师 — Species Plantarum / 植物种志** illustration as a subdued background on its About page. The original image is unchanged; CSS applies grayscale, opacity and a white overlay. The illustration was retrieved on 2026-10-16 from the [BWiki character page](https://wiki.biligame.com/arknights/%E8%B0%83%E9%A6%99%E5%B8%88). Its source URL and SHA256 are recorded in `desktop/assets/ARTWORK-NOTICE.json` inside the application.
-
-Arknights artwork belongs to Hypergryph / Yostar and its respective rights holders. Perfumer is independent of Arknights; no affiliation or endorsement is implied. This repository does not grant a redistribution license for that artwork. No AI-generated illustration is used.
-
 ## About-page institutional identifiers
 
 At the user's request, About names the Institute of Advanced Energy (IAE), Kyoto University, and the College of Computer Science, Sichuan University, as the development units. The IAE mark and Sichuan University logotype were obtained from their official institutional websites on 2026-10-16. The university logotype is paired with the college name; it is not a separate college emblem. Source URLs and SHA256 hashes are retained in `desktop/assets/INSTITUTION-NOTICE.json`.

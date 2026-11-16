@@ -8,7 +8,7 @@
     webSearch:['Google Search（使用 Google API）','Google Search (using the Google API)'],googleKey:['Google API 密钥','Google API key'],googleClear:['删除已保存的 Google API 密钥','Remove saved Google API key'],googleAdvanced:['Google Search 模型','Google Search model'],googleModel:['Gemini 模型 ID','Gemini model ID'],webFetch:['读取公开网页','Read public web pages'],
     webPermission:['启用后，助手可在对话研究中调用对应服务。Google Search 使用单独的 API 密钥，可能产生费用。保存不会发起网络测试；当前请求明确要求离线时不联网。','Enabling a service permits research during chats. Google Search uses its own API key and may incur charges. Saving does not send a network test; an explicit offline request stays offline.'],
     newChat:['新对话','New chat'],memory:['记忆与文件','Memory and files'],import:['导入会话','Import conversation'],
-    settings:['设置','Settings'],
+    settings:['设置','Settings'],dependencies:['依赖与模型','Dependencies & models'],
     workspace:['材料计算工作台','MATERIALS WORKSPACE'],provenance:['模型与结构来源','Model and geometry provenance'],
     llmSettings:['模型接入','LLM connection'],conversationSettings:['上下文与会话记忆','Context and conversation memory'],
     calculationSettings:['计算协议','Calculation settings'],languageSettings:['语言','Language'],plotDisplay:['曲线显示','Plot display'],
@@ -53,8 +53,8 @@
       const value=labels[node.getAttribute('data-ui')];if(value)node.textContent=pick(...value);
     });
     for(const [selector,attribute,zh,en] of [
-      ['#sbCollapse','title','收起侧栏','Hide sidebar'],['#sbToggle','title','会话列表','Conversations'],
-      ['#panelReopen','title','显示计算结果','Show results'],['#panelClose','title','隐藏计算结果','Hide results'],
+      ['#sbCollapse','title','收起侧栏','Hide sidebar'],['#sbToggle','title','显示或隐藏侧栏（Ctrl+B）','Show or hide the sidebar (Ctrl+B)'],['#hdrNew','title','新对话（Ctrl+N）','New chat (Ctrl+N)'],
+      ['#panelReopen','title','显示计算结果（Ctrl+.）','Show results (Ctrl+.)'],['#panelClose','title','隐藏计算结果（Ctrl+.）','Hide results (Ctrl+.)'],
       ['#btnAttach','title','上传结构文件（JSON、CIF、POSCAR、XYZ），也可拖入聊天区','Upload a structure file (JSON, CIF, POSCAR, XYZ), or drop it into the chat'],
       ['#cf_model','placeholder','输入服务商提供的模型 ID','Enter your provider’s model ID'],
       ['#inp','placeholder','描述计算需求，或上传晶体结构…','Describe a calculation or upload a structure…'],
@@ -111,19 +111,13 @@
     if(event.name==='fetch_web_page')return pick('已读取网页，来源见详情。','Web page read; source is in the details.');
     const relaxLabel=brandText(r.model?.model_version||r.phases?.[0]?.name||'Perfumer-relax model');
     if(['relax_structure','continue_relax'].includes(event.name))return pick(
-      `${relaxLabel}：${r.phases?.[0]?.steps??0} 步；Quantum ESPRESSO ${r.qe&&r.converged?'已收敛':'尚未通过收敛验证'}；最大力 ${number(r.fmax_final_ev_per_A)} eV/Å。`,
-      `${relaxLabel}: ${r.phases?.[0]?.steps??0} steps; Quantum ESPRESSO ${r.qe&&r.converged?'converged':'convergence unverified'}; maximum force ${number(r.fmax_final_ev_per_A)} eV/Å.`);
+      `${relaxLabel}：${r.phases?.[0]?.steps??0} 步；Quantum ESPRESSO ${r.qe&&r.converged?'已收敛':'未收敛'}；最大力 ${number(r.fmax_final_ev_per_A)} eV/Å。`,
+      `${relaxLabel}: ${r.phases?.[0]?.steps??0} steps; Quantum ESPRESSO ${r.qe&&r.converged?'converged':'not converged'}; maximum force ${number(r.fmax_final_ev_per_A)} eV/Å.`);
     if(event.name==='predict_band_structure'){
       const model=brandText(r.model_version||r.model_provenance?.model_version||r.provenance?.model_version||'Perfumer-band model');
-      const assessment=window.PerfumerBandDisplay?.assess(r);
-      const saved=assessment?.source==='saved_analysis'&&r.smoothed===true;
-      const prefix=model+(saved?pick('（已保存结果）：',' (saved result): '):pick('：',': '));
-      if(assessment?.requestedGroupSeparation&&Number.isFinite(assessment.nominalGap))return prefix+pick(`模型能带间隔 ${number(assessment.nominalGap)} eV。`,`Model band separation: ${number(assessment.nominalGap)} eV.`);
-      if(Number.isFinite(assessment?.bandGap))return prefix+pick(`预测带隙 ${number(assessment.bandGap)} eV。`,`Predicted band gap: ${number(assessment.bandGap)} eV.`);
-      if(Number.isFinite(assessment?.bandOverlap))return prefix+pick(`预测带组重叠 ${number(assessment.bandOverlap)} eV。`,`Predicted band-group overlap: ${number(assessment.bandOverlap)} eV.`);
-      if(Number.isFinite(assessment?.nominalGap))return prefix+pick(`预测带组间隔 ${number(assessment.nominalGap)} eV（近零）。`,`Predicted band-group separation: ${number(assessment.nominalGap)} eV (near zero).`);
-      if(Number.isFinite(assessment?.crossings))return prefix+pick(`${number(assessment.crossings)} 条预测曲线穿过模型参考零点。`,`${number(assessment.crossings)} predicted channels cross the model reference zero.`);
-      return prefix+pick('能带预测已完成。','Band prediction complete.');
+      const core=window.PerfumerBandAnalysis;
+      if(!core)return model+pick('：能带预测已完成。',': band prediction complete.');
+      return model+pick('：',': ')+core.summary(core.fromResult(r),uiLanguage==='zh'?'zh':'en');
     }
     if(event.name==='inspect_structure')return pick(`${r.formula||''}：${r.n_atoms??'?'} 个原子；${r.layer_count??'?'} 层。`,`${r.formula||''}: ${r.n_atoms??'?'} atoms; ${r.layer_count??'?'} layers.`);
     if(event.name==='prepare_structure')return pick(`单层制备：${r.preparation?.source_atoms??'?'} → ${r.preparation?.result_atoms??'?'} 个原子。`,`Monolayer prepared: ${r.preparation?.source_atoms??'?'} → ${r.preparation?.result_atoms??'?'} atoms.`);

@@ -1,158 +1,113 @@
-/** Band-group analysis and historical summaries; no inference or network calls. */
+/** Band-gap analysis, summaries and the assistant-facing band text; no inference or network calls. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {test} from 'node:test';
-import {bandAnalysisForResult, bandAnalysisSummary} from '../src/band-summary.mjs';
+import {bandAnalysisForResult, bandAnalysisSummary, bandToolText, bandPathText} from '../src/band-summary.mjs';
 
+// The workspace loads the same file as a classic script.
 const context = vm.createContext({window: {}});
-vm.runInContext(fs.readFileSync(new URL('../web/band-display.js', import.meta.url), 'utf8'), context);
-const assess = result => JSON.parse(JSON.stringify(context.window.PerfumerBandDisplay.assess(result)));
-const result = () => ({convention: 'vb', eigenvalues_ev: [[
-  [-5, -4, -3, -2, 0, -1, 1, 3, 2, 4, 5, 6],
-  [-4, -3, -2, -1, 0, -.5, 2, 4, 3, 5, 6, 7]
-]]});
-const compare = source => {
-  const a = bandAnalysisForResult(source), view = assess(source);
-  assert.equal(a.nominal_indirect_gap_ev, view.nominalGap);
-  assert.equal(a.band_gap_ev, view.bandGap ?? null);
-  assert.equal(a.band_overlap_ev, view.bandOverlap ?? null);
-  assert.equal(a.n_channels_crossing_model_zero, view.crossings);
-  assert.equal(a.rank_order.adjacent_violation_count, view.violations);
-  return a;
-};
+vm.runInContext(fs.readFileSync(new URL('../web/band-analysis.js', import.meta.url), 'utf8'), context);
+const browser = context.window.PerfumerBandAnalysis;
 
-test('inverted columns retain a positive all-six gap and candidate eligibility', () => {
-  const source = result(), before = JSON.stringify(source), a = compare(source);
-  assert.equal(a.rank_order.adjacent_violation_count, 4);
-  assert.equal(a.validity.status, 'predicted');
-  assert.equal(a.band_gap_ev, 1); assert.equal(a.eligible_for_gap_target, true);
-  assert.equal(a.rank_order.affects_band_group_analysis, false);
-  assert.equal(a.is_metallic_by_prediction, null);
-  assert.equal(bandAnalysisSummary(source, 'zh'), '预测带隙 1 eV。');
+/** Five k points G-X-L; VBM at G (band 12), CBM halfway between X and L (band 13). */
+function pathBands() {
+  return [[[0, 2.0], [-.4, 1.6], [-.5, 1.3], [-.6, 1.0], [-.3, 1.4]].map(([top, bottom]) =>
+    [top - 5, top - 4, top - 3, top - 2, top - 1, top, bottom, bottom + 1, bottom + 2, bottom + 3, bottom + 4, bottom + 5])];
+}
+const result = (extra = {}) => ({convention: 'vb', eigenvalues_ev: pathBands(), requested_band_indices: [Array.from({length: 12}, (_, i) => i + 7)],
+  highsym_labels: {G: [0], X: [2], L: [4]}, kpath_x: [0, .5, 1, 1.5, 2], segment_breaks: [],
+  kpoints_frac: [[0, 0, 0], [.25, 0, .25], [.5, 0, .5], [.5, .25, .5], [.5, .5, .5]], ...extra});
+
+test('an indirect gap names its bands, k points and the smallest direct gap', () => {
+  const source = result(), before = JSON.stringify(source), a = bandAnalysisForResult(source);
+  assert.equal(a.schema_version, 'perfumer-band-analysis-v4');
+  assert(Math.abs(a.band_gap_ev - 1) < 1e-12); assert.equal(a.gap_type, 'indirect');
+  assert.equal(a.vbm.band, 12); assert.equal(a.vbm.point, 'Γ');
+  assert.equal(a.cbm.band, 13); assert.deepEqual(a.cbm.between, ['X', 'L']); assert.equal(a.cbm.fraction, .5);
+  assert(Math.abs(a.direct_gap_ev - 1.6) < 1e-12); assert.equal(a.direct_gap_at.k_index, 3);
+  assert.equal(a.electronic_character, 'semiconductor'); assert.equal(a.eligible_for_gap_target, true);
+  assert.equal(bandAnalysisSummary(source, 'zh'), '带隙 1.000 eV，间接带隙（半导体）。价带顶：第 12 条带，Γ 点；导带底：第 13 条带，X–L 之间（自 X 起 50%）。最小直接带隙 1.600 eV，位于 X–L 之间（自 X 起 50%）（第 12→13 条带）。');
+  assert.match(bandAnalysisSummary(source), /^Band gap 1\.000 eV, indirect \(semiconductor\)\. Valence band maximum: band 12, Γ; conduction band minimum: band 13, between X and L \(50% of the way from X\)\./);
   assert.equal(JSON.stringify(source), before);
 });
 
-test('group overlap replaces an old fixed-column gap without modifying history', () => {
-  const source = result(); source.eigenvalues_ev[0][1][4] = 1.25;
-  source.analysis = {band_gap_ev: 1.5, is_metallic_by_prediction: false};
-  const before = JSON.stringify(source), a = compare(source);
-  assert.equal(a.nominal_indirect_gap_ev, -.25);
-  assert.equal(a.band_gap_ev, null); assert.equal(a.band_overlap_ev, .25);
-  assert.equal(a.eligible_for_gap_target, false); assert.equal(a.is_metallic_by_prediction, null);
-  assert.equal(bandAnalysisSummary(source), 'Predicted band-group overlap: 0.25 eV.');
-  assert.equal(JSON.stringify(source), before);
+test('browser and service share one implementation', () => {
+  assert(browser, 'web/band-analysis.js defines PerfumerBandAnalysis as a classic script');
+  const source = result();
+  assert.deepEqual(JSON.parse(JSON.stringify(browser.fromResult(source))), JSON.parse(JSON.stringify(bandAnalysisForResult(source))));
+  assert.equal(browser.summary(browser.fromResult(source), 'en'), bandAnalysisSummary(source));
 });
 
-test('old v2 rank-inconsistent analysis is normalized with or without arrays', () => {
-  const analysis = {schema_version: 'perfumer-band-analysis-v2', band_gap_ev: null,
-    nominal_indirect_gap_ev: 1, validity: {status: 'rank_inconsistent'}, rank_order: {observed_consistent: false}};
-  for (const source of [{analysis}, {...result(), analysis}]) {
-    const before = JSON.stringify(source), a = bandAnalysisForResult(source);
-    assert.equal(a.band_gap_ev, 1); assert.equal(a.eligible_for_gap_target, true);
-    assert.equal(bandAnalysisSummary(source), 'Predicted band gap: 1 eV.');
-    assert.equal(JSON.stringify(source), before);
-  }
+test('direct gaps, overlap and spin channels', () => {
+  const direct = result(); direct.eigenvalues_ev[0][0][6] = .5;
+  const d = bandAnalysisForResult(direct);
+  assert.equal(d.gap_type, 'direct'); assert.equal(d.cbm.point, 'Γ'); assert.equal(d.electronic_character, 'semiconductor');
+  const overlap = result(); overlap.eigenvalues_ev[0][3][6] = -.2;
+  const o = bandAnalysisForResult(overlap);
+  assert.equal(o.band_gap_ev, 0); assert(Math.abs(o.band_overlap_ev - .2) < 1e-12);
+  assert.equal(o.is_metallic_by_prediction, true); assert.equal(o.gap_type, null);
+  assert.match(bandAnalysisSummary(overlap), /overlap by 0\.200 eV: no band gap \(semimetal or metal\)/);
+  const spins = result({eigenvalues_ev: [pathBands()[0], pathBands()[0].map(row => row.map(value => value + .5))],
+    requested_band_indices: [Array.from({length: 12}, (_, i) => i + 7), Array.from({length: 12}, (_, i) => i + 7)]});
+  const s = bandAnalysisForResult(spins);
+  assert(Math.abs(s.band_gap_ev - .5) < 1e-12); assert.deepEqual([s.vbm.spin, s.cbm.spin], [1, 0]);
+  assert.deepEqual(s.spin_channels.map(channel => Number(channel.band_gap_ev.toFixed(6))), [1, 1]);
+  assert.match(bandAnalysisSummary(spins, 'zh'), /自旋向下/);
 });
 
-test('all supplied spins determine aggregate extrema while retaining per-spin gaps', () => {
-  const source = result(); source.eigenvalues_ev.push(source.eigenvalues_ev[0].map(row => row.map(value => value + 2)));
-  const a = compare(source);
-  assert.equal(a.nominal_indirect_gap_ev, -1);
-  assert.deepEqual(a.spin_channels.map(channel => channel.band_gap_ev), [1, 1]);
+test('fermi windows list the bands crossing the Fermi level', () => {
+  const metal = result({convention: 'fermi'});
+  metal.eigenvalues_ev = [metal.eigenvalues_ev[0].map(row => row.map((value, column) => value - .1 - (column === 6 ? 1.8 : 0)))];
+  const m = bandAnalysisForResult(metal);
+  assert.deepEqual(m.bands_crossing_fermi, [13]); assert.equal(m.electronic_character, 'metal');
+  assert.equal(bandAnalysisSummary(metal), 'Metal: band 13 crosses the Fermi level.');
+  assert.equal(bandAnalysisSummary(metal, 'zh'), '金属：第 13 条带穿过费米能级。');
 });
 
-test('fermi convention reports crossings even with rank inversions and never a VB gap', () => {
-  const source = result(); source.convention = 'fermi';
-  source.eigenvalues_ev[0][1][5] = .5;
-  source.analysis = {band_gap_ev: 99, is_metallic_by_prediction: true};
-  const a = compare(source);
-  assert.equal(a.band_gap_ev, null); assert.equal(a.is_metallic_by_prediction, null);
-  assert.equal(a.n_channels_crossing_model_zero, 2);
-  assert.match(bandAnalysisSummary(source), /^2 predicted channels cross the model reference zero\.$/);
+test('saved analyses without sampled energies keep their numbers', () => {
+  const legacy = {convention: 'vb', smoothed: true, eigenvalues_ev: pathBands(), analysis: {nominal_indirect_gap_ev: .7}};
+  const a = bandAnalysisForResult(legacy);
+  assert.equal(a.analysis_source, 'saved_analysis'); assert.equal(a.band_gap_ev, .7); assert.equal(a.electronic_character, 'semiconductor');
+  assert.equal(bandAnalysisSummary({analysis: {nominal_indirect_gap_ev: -.4}, convention: 'vb'}), 'Valence and conduction bands overlap by 0.400 eV: no band gap (semimetal or metal).');
+  const fermi = bandAnalysisForResult({convention: 'fermi', analysis: {n_channels_crossing_model_zero: 2}});
+  assert.equal(fermi.electronic_character, 'metal');
 });
 
-test('vbm historical alias is compatible and near-zero separation keeps its sign', () => {
-  for (const gap of [-5e-7, 0, 5e-7]) {
-    const source = result(); source.convention = 'vbm'; source.eigenvalues_ev[0][0][6] = gap;
-    const a = compare(source);
-    assert.equal(a.nominal_indirect_gap_ev, gap); assert.equal(a.band_gap_ev, null);
-    assert.equal(a.classification, 'predicted_near_zero');
-    assert(bandAnalysisSummary(source).includes(String(gap)));
-  }
-});
-
-test('raw samples take priority and legacy smoothing without raw uses saved analysis', () => {
-  const source = result(); source.smoothed = true;
-  source.analysis = {band_gap_ev: .125};
-  assert.equal(bandAnalysisForResult(source).analysis_source, 'saved_analysis');
-  assert.equal(assess(source).bandGap, .125);
-  assert.equal(bandAnalysisSummary(source), 'Saved result: Predicted band gap: 0.125 eV.');
-  source.raw_eigenvalues_ev = structuredClone(source.eigenvalues_ev);
-  source.eigenvalues_ev[0][0][6] = 999;
-  const before = JSON.stringify(source);
-  assert.equal(compare(source).band_gap_ev, 1);
-  assert.equal(JSON.stringify(source), before);
-});
-
-test('saved Fermi results never inherit historical gap-zero or metallicity assertions', () => {
-  const analysis = {band_gap_ev: 0, nominal_indirect_gap_ev: .2, is_metallic_by_prediction: true,
-    n_channels_crossing_model_zero: 2};
-  for (const source of [{convention: 'fermi', analysis}, {...result(), convention: 'fermi', smoothed: true, analysis}]) {
-    const before = JSON.stringify(source), a = bandAnalysisForResult(source), view = assess(source);
-    assert.equal(a.band_gap_ev, null); assert.equal(a.is_metallic_by_prediction, null);
-    assert.equal(a.nominal_indirect_gap_ev, undefined); assert.equal(view.bandGap, undefined);
-    assert.equal(a.n_channels_crossing_model_zero, 2); assert.equal(view.crossings, 2);
-    assert.match(bandAnalysisSummary(source), /2 predicted channels cross the model reference zero/);
-    assert(!bandAnalysisSummary(source).includes('gap'));
-    assert.equal(JSON.stringify(source), before);
-  }
-  const unknown = {convention: 'unknown', analysis};
-  assert.equal(bandAnalysisForResult(unknown).validity.status, 'unavailable');
-  assert.equal(assess(unknown).status, 'unavailable');
-});
-
-test('malformed samples and unknown conventions do not revive stale gap numbers', () => {
+test('malformed samples and unknown conventions do not invent numbers', () => {
   for (const source of [
     {convention: 'vb', eigenvalues_ev: [[]], analysis: {band_gap_ev: 99}},
     {convention: 'vb', eigenvalues_ev: [[[NaN]]], analysis: {band_gap_ev: 99}},
-    {...result(), convention: 'unknown'},
-    {...result(), eigenvalues_ev: [...result().eigenvalues_ev, []]},
+    result({convention: 'unknown'}),
   ]) {
-    assert.equal(bandAnalysisForResult(source).validity.status, 'unavailable');
-    assert.equal(assess(source).status, 'unavailable');
+    assert.equal(bandAnalysisForResult(source).analysis_source, 'unavailable');
     assert.equal(bandAnalysisSummary(source), 'Band prediction complete.');
   }
 });
 
-test('agent delegates routine v2 selection while saved v1 summaries retain their semantics', () => {
-  const prompt = fs.readFileSync(new URL('../src/agent.mjs', import.meta.url), 'utf8');
-  assert(!prompt.includes('inconsistent ordering makes the gap indeterminate'));
-  assert.match(prompt,/ordinary material-to-band-plot request, omit requested_band_indices and convention/);
-  assert.match(prompt,/Automatic selection is not independent occupation evidence/);
-  assert.match(prompt,/distinguish recorded training inputs from estimates/);
-  assert.doesNotMatch(prompt,/Ask for the missing window\/reference|Require a window\/reference for screening|Require explicit convention and fixed ranks/);
-  assert(prompt.includes('Hermitian eigenvalues are ordered by construction'));
-  assert(prompt.includes('A normal successful answer states what Perfumer-band model produced'));
-  assert(prompt.includes('Keep protocol assumptions, validity and provenance in expandable details'));
-  assert.doesNotMatch(prompt,/Distinguish QE-relaxed geometry from ML-predicted bands; the bands are not QE\/DFT bands/);
-  for (const language of ['en', 'zh']) for (const source of [result(), {analysis: {nominal_indirect_gap_ev: -.4}}])
-    assert(!/inconsistent|indeterminate|unverified|冲突|无法确定|未验证/.test(bandAnalysisSummary(source, language)));
+test('raw samples take priority over display values', () => {
+  const source = result(); source.raw_eigenvalues_ev = structuredClone(source.eigenvalues_ev);
+  source.eigenvalues_ev[0][0][6] = 999;
+  assert(Math.abs(bandAnalysisForResult(source).band_gap_ev - 1) < 1e-12);
 });
 
-test('fixed-rank windows never become occupied-band gaps during summaries or per-spin recomputation', () => {
-  const source={...result(),band_axis_semantics:'fixed_global_energy_rank',energy_reference:'shared_vbm_zero',
-    requested_band_indices:[Array.from({length:12},(_,i)=>i+7)]};
-  const analysis=bandAnalysisForResult(source);
-  assert.equal(analysis.band_gap_ev,null);
-  assert.equal(analysis.eligible_for_gap_target,false);
-  assert.equal(analysis.classification,'requested_group_separation');
-  assert.equal(analysis.rank_order.architecturally_enforced,true);
-  assert.match(bandAnalysisSummary(source),/Model band separation/);
-  assert.match(bandAnalysisSummary(analysis),/Model band separation/);
-  assert.match(bandAnalysisSummary(source,'zh'),/模型能带间隔/);
-  assert.doesNotMatch(bandAnalysisSummary(source),/not verified|unverified|physical gap|SOC|DFT/);
-  const both=bandAnalysisForResult({...source,eigenvalues_ev:[source.eigenvalues_ev[0],source.eigenvalues_ev[0]],
-    requested_band_indices:[source.requested_band_indices[0],source.requested_band_indices[0]]});
-  assert(both.spin_channels.every(channel=>channel.band_gap_ev===null&&!channel.eligible_for_gap_target));
+test('the assistant reads one summary with the key numbers and no caveats', () => {
+  const text = bandToolText(result({input_structure: {formula: 'GaAs', sites: [{}, {}]}, geometry_source: 'unrelaxed input'}));
+  assert.match(text, /^Perfumer-band model for GaAs, 2 atoms, unrelaxed input\. Band gap 1\.000 eV, indirect/);
+  assert.match(text, /Path: Γ–X–L \(5 k points\)/);
+  const key = JSON.parse(text.match(/Key values: (\{.*\})\. The band plot/)[1]);
+  assert.equal(key.vbm.band, 12); assert.equal(key.cbm.band, 13); assert.equal(key.gap_type, 'indirect');
+  assert.equal(key.gap_wavelength_nm, 1240);
+  assert.doesNotMatch(text, /not verified|unverified|not independent|does not establish|physical gap|eligible/i);
+  assert.equal(bandPathText({highsym_labels: {G: [0, 9], X: [3], U: [6], K: [5]}, segment_breaks: [6]}), 'Γ–X–K|U–Γ');
+});
+
+test('the system prompt asks for the gap, its type, the band edges and properties', () => {
+  const source = fs.readFileSync(new URL('../src/agent.mjs', import.meta.url), 'utf8');
+  const prompt = source.slice(source.indexOf('const SYSTEM_PROMPT'), source.indexOf('export function createPerfumerAgent'));
+  for (const phrase of ['Band gap in eV and whether it is direct or indirect', 'Valence band maximum and conduction band minimum',
+    'Possible properties', 'BAND_CELL_TOO_SMALL', 'without requested_band_indices, convention or physical_conditions'])
+    assert(prompt.includes(phrase), phrase);
+  assert.doesNotMatch(prompt, /not independent occupation evidence|model band separation|defensive paragraphs|does not verify/i);
+  assert((prompt.match(/\b(not|never|no)\b/gi) || []).length <= 6);
 });

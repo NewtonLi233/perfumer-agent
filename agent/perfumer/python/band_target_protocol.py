@@ -172,9 +172,7 @@ def resolve_target_protocol(structure,n_spin,resolution,physical_conditions=None
         'crystal_system':crystal_evidence,'input_geometry_pbc':list(structure.get('pbc',[True]*3)),
         'model_condition_pbc':pc.get('calculation_pbc'),
         'default_recipe':'PAW/PBE; 520 eV; Gaussian .01 eV; SCF 5e-5 eV per site; scalar/collinear as requested',
-        'smearing_selection':'Within the 520 eV/3D training family, .01 eV is the overall mode and the Fermi-reference mode (25665 versus 8892 at .001 eV); retain this protocol when the reference pilot changes its reference.',
-        'limitations':['Default conditions specify the model target protocol; they are not measured conditions or QE settings.',
-            'The periodic-supercell training convention does not change the supplied geometry or its graph periodicity.']}
+        'smearing_selection':'Within the 520 eV/3D training family, .01 eV is the overall mode and the Fermi-reference mode (25665 versus 8892 at .001 eV); retain this protocol when the reference pilot changes its reference.'}
     resolution['target_protocol']=metadata
     resolution['model_condition_policy']=policy
     resolution['electron_count']['encoded_as_target']=_child(pc['known_mask'],'electron_count') is True

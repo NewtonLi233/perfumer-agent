@@ -134,8 +134,8 @@ export function localizedToolSummary(name, result, language, fallback, isError =
     const displacement=result.atomic_motion?.stages?.find(stage=>stage.id==='total')?.summary;
     const movement=displacement?(zh?` 最大原子净位移 ${n(displacement.max_displacement_A)} Å，均方根 ${n(displacement.rms_displacement_A)} Å。`:
       ` Maximum atomic net displacement ${n(displacement.max_displacement_A)} Å; RMS ${n(displacement.rms_displacement_A)} Å.`):'';
-    return (zh ? `Perfumer-relax model 已运行 ${steps} 步；QE ${result.converged ? '已收敛' : '尚未通过收敛验证'}；最终最大力 ${n(result.fmax_final_ev_per_A)} eV/Å。`
-      : `Perfumer-relax model completed ${steps} steps; QE ${result.converged ? 'converged' : 'convergence not verified'}; final maximum force ${n(result.fmax_final_ev_per_A)} eV/Å.`)+movement;
+    return (zh ? `Perfumer-relax model 已运行 ${steps} 步；QE ${result.converged ? '已收敛' : '未收敛'}；最终最大力 ${n(result.fmax_final_ev_per_A)} eV/Å。`
+      : `Perfumer-relax model completed ${steps} steps; QE ${result.converged ? 'converged' : 'not converged'}; final maximum force ${n(result.fmax_final_ev_per_A)} eV/Å.`)+movement;
   }
   if (name === 'predict_band_structure') {
     return recordedBandLabel(result.model_version)+(zh?'：':': ')+bandAnalysisSummary(result,language);
@@ -189,9 +189,9 @@ const fileText = {
   'qe_relaxed_structure.cif': ['Final QE-relaxed structure CIF', 'Crystal structure for VESTA, ASE and other crystallographic tools'],
   'qe_relaxed_structure.vasp': ['Final QE-relaxed structure POSCAR', 'VASP 5 POSCAR format with fractional coordinates; rename to POSCAR for VASP'],
   'qe_relaxed_structure.json': ['Final QE-relaxed structure JSON', 'Cell, coordinates and periodicity flags for importing into the agent'],
-  'unverified_candidate_structure.cif': ['Candidate structure CIF (QE convergence unverified)', 'Recorded candidate crystal geometry'],
-  'unverified_candidate_structure.vasp': ['Candidate structure POSCAR (QE convergence unverified)', 'Recorded candidate geometry in VASP 5 POSCAR format'],
-  'unverified_candidate_structure.json': ['Candidate structure JSON (QE convergence unverified)', 'Cell, coordinates and periodicity flags'],
+  'unverified_candidate_structure.cif': ['Relaxed structure CIF (QE not converged)', 'Last recorded crystal geometry'],
+  'unverified_candidate_structure.vasp': ['Relaxed structure POSCAR (QE not converged)', 'Last recorded geometry in VASP 5 POSCAR format'],
+  'unverified_candidate_structure.json': ['Relaxed structure JSON (QE not converged)', 'Cell, coordinates and periodicity flags'],
   'relaxation_trajectory.csv': ['Relaxation trajectory CSV', 'Recorded energies and maximum atomic forces for each phase'],
   'relaxation_result.json': ['Complete relaxation result JSON', 'Convergence, settings, trajectories and structures'],
   'atomic_displacements.csv': ['Atomic displacement vectors CSV', 'Per-atom endpoint positions, minimum-image Cartesian displacement, distance and unit direction for each recorded phase'],
@@ -213,9 +213,9 @@ const fileTextZh = {
   'qe_relaxed_structure.cif': ['QE 弛豫后的最终结构 CIF', '可用于 VESTA、ASE 等工具的晶体结构'],
   'qe_relaxed_structure.vasp': ['QE 弛豫后的最终结构 POSCAR', 'VASP 5 分数坐标格式；用于 VASP 时请将文件名改为 POSCAR'],
   'qe_relaxed_structure.json': ['QE 弛豫后的最终结构 JSON', '晶胞、坐标和周期性设置，可重新导入'],
-  'unverified_candidate_structure.cif': ['候选结构 CIF（QE 收敛未验证）', '已记录的候选晶体结构'],
-  'unverified_candidate_structure.vasp': ['候选结构 POSCAR（QE 收敛未验证）', '以 VASP 5 格式记录的候选结构'],
-  'unverified_candidate_structure.json': ['候选结构 JSON（QE 收敛未验证）', '晶胞、坐标和周期性设置'],
+  'unverified_candidate_structure.cif': ['弛豫结构 CIF（QE 未收敛）', '最后记录的晶体结构'],
+  'unverified_candidate_structure.vasp': ['弛豫结构 POSCAR（QE 未收敛）', '以 VASP 5 格式记录的最后结构'],
+  'unverified_candidate_structure.json': ['弛豫结构 JSON（QE 未收敛）', '晶胞、坐标和周期性设置'],
   'relaxation_trajectory.csv': ['弛豫轨迹 CSV', '各计算阶段逐步记录的能量与最大原子力'],
   'relaxation_result.json': ['完整弛豫结果 JSON', '收敛状态、计算设置、轨迹和结构'],
   'atomic_displacements.csv': ['原子位移向量 CSV', '各阶段每个原子的端点位置、最小镜像笛卡尔位移、距离和单位方向'],

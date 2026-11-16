@@ -99,8 +99,10 @@
   });
 
   window.addEventListener('perfumer:open-connection',async event=>{
+    const section=['context','web'].includes(event.detail?.section)?event.detail.section:'connection';
+    if(window.PerfumerSettingsWindow?.open){window.PerfumerSettingsWindow.open(section,{service:event.detail?.service});return;}
     if(document.getElementById('cfCancel').disabled)return;
-    const opened=await openSettings(['context','web'].includes(event.detail?.section)?event.detail.section:'connection',document.getElementById('btnCfg'));
+    const opened=await openSettings(['context','web'].includes(event.detail?.section)?event.detail.section:'connection',document.getElementById('btnCfg'),{service:event.detail?.service});
     if(opened===true&&event.detail?.service==='local'&&document.getElementById('modal').style.display==='flex')document.getElementById('cfLocalService').click();
   });
   window.addEventListener('perfumer:language-sync',event=>{

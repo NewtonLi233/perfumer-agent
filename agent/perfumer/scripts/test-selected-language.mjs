@@ -110,7 +110,7 @@ try {
       assert.doesNotMatch(file.description,/not a QE|not molecular|not a dynamics|no reference|no explicit SOC|不是 QE|不是分子动力学|不含参考答案|不含显式 SOC/);
     }
     const incomplete=localizeDownload({filename:'unverified_candidate_structure.json'},language);
-    assert.match(incomplete.label,language==='zh'?/收敛未验证/:/convergence unverified/);
+    assert.match(incomplete.label,language==='zh'?/QE 未收敛/:/QE not converged/);
     assert.match(localizedToolSummary('predict_band_structure',{},language,'',true),language==='zh'?/执行失败/:/failed/);
   }
   const mockPort = await listen(mock);

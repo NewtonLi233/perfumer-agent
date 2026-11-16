@@ -53,11 +53,15 @@
   const boundsKey='perfumer.settings.bounds';let bounds=read(boundsKey),dialogDrag=null;
   function clampBounds(value){
     const margin=12,top=window.perfumerDesktop?44:12,maxWidth=Math.max(1,innerWidth-2*margin),maxHeight=Math.max(1,innerHeight-top-margin);
-    const width=clamp(Number.isFinite(value?.width)?value.width:720,Math.min(340,maxWidth),maxWidth);
+    const width=clamp(Number.isFinite(value?.width)?value.width:900,Math.min(340,maxWidth),maxWidth);
     const height=clamp(Number.isFinite(value?.height)?value.height:Math.min(800,innerHeight-70),Math.min(300,maxHeight),maxHeight);
     return {width,height,x:clamp(Number.isFinite(value?.x)?value.x:(innerWidth-width)/2,margin,innerWidth-margin-width),y:clamp(Number.isFinite(value?.y)?value.y:top+(maxHeight-height)/2,top,innerHeight-margin-height)};
   }
-  function applyBounds(value=bounds){bounds=clampBounds(value);Object.assign(card.style,{left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px'});}
+  function applyBounds(value=bounds){
+    bounds=clampBounds(value);Object.assign(card.style,{left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px'});
+    // Below this width the category sidebar would squeeze the fields; categories move above the content.
+    card.classList.toggle('settings-compact',bounds.width<640);window.PerfumerSettingsTabs?.orient();
+  }
   const persistBounds=()=>save(boundsKey,bounds);
   function beginDrag(event,mode){
     if(event.button!==0||mode==='move'&&event.target.closest('button,input,select,a'))return;

@@ -4,10 +4,10 @@ let setupCategory='models';
 const setupCategories={models:{labels:['模型与运行','Models and runtime'],sections:['workspace-section','science-section','qe-section','materials-section']},connection:{labels:['模型接入与搜索','Connection and search'],sections:['connection-section','web-section']},updates:{labels:['模型更新','Model updates'],sections:['updates-section','relax-updates-section']},data:{labels:['个人数据','Personal data'],sections:['data-section']},advanced:{labels:['高级','Advanced'],sections:['advanced-section']}};
 function paintSetupTabs(){
   const nav=element('setup-tabs');nav.hidden=guide;nav.setAttribute('aria-label',language==='zh'?'设置分类':'Settings categories');nav.replaceChildren();
-  for(const [id,category] of Object.entries(setupCategories)){const button=document.createElement('button');button.type='button';button.id='setup-tab-'+id;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(id===setupCategory));button.tabIndex=id===setupCategory?0:-1;button.textContent=category.labels[language==='zh'?0:1];button.onclick=()=>{setupCategory=id;paintGuide();document.getElementById(button.id).focus({preventScroll:true});};nav.append(button);}
+  for(const [id,category] of Object.entries(setupCategories)){const button=document.createElement('button');button.type='button';button.id='setup-tab-'+id;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(id===setupCategory));button.tabIndex=id===setupCategory?0:-1;button.textContent=category.labels[language==='zh'?0:1];button.onclick=()=>{setupCategory=id;paintGuide();element('setup-content').scrollTop=0;document.getElementById(button.id).focus({preventScroll:true});};nav.append(button);}
   if(!guide)for(const [id,category] of Object.entries(setupCategories))for(const section of category.sections){element(section).hidden=id!==setupCategory;element(section).setAttribute('aria-labelledby','setup-tab-'+id);}
 }
-element('setup-tabs').addEventListener('keydown',event=>{const tabs=[...element('setup-tabs').children],index=tabs.indexOf(document.activeElement);let next;if(event.key==='ArrowRight')next=tabs[(index+1)%tabs.length];if(event.key==='ArrowLeft')next=tabs[(index+tabs.length-1)%tabs.length];if(event.key==='Home')next=tabs[0];if(event.key==='End')next=tabs.at(-1);if(next){event.preventDefault();next.click();}});
+element('setup-tabs').addEventListener('keydown',event=>{const tabs=[...element('setup-tabs').children],index=tabs.indexOf(document.activeElement);let next;if(['ArrowRight','ArrowDown'].includes(event.key))next=tabs[(index+1)%tabs.length];if(['ArrowLeft','ArrowUp'].includes(event.key))next=tabs[(index+tabs.length-1)%tabs.length];if(event.key==='Home')next=tabs[0];if(event.key==='End')next=tabs.at(-1);if(next){event.preventDefault();next.click();}});
 const t=(key,values)=>PerfumerI18n.t(key,language,values);
 function message(key){lastMessage=key;element('output').hidden=!key;element('output').textContent=key?t(key):'';}
 function paintLanguage(){
@@ -41,7 +41,7 @@ function paintQE(value){
   const phase={prerequisites:'qePrerequisites','wsl-check':'wslCheck','wsl-elevation':'wslElevation','wsl-install':'wslInstall','wsl-features':'wslFeatures','wsl-verify':'wslVerify','restart-required':'wslRestart','distribution-check':'qeDistributionCheck','distribution-start':'qeDistributionStart',download:'qeDownload',pseudopotentials:'qePseudos',prepare:'qePrepare',import:'qeImport',packages:'qePackages',verify:'qeChecking'};
   const windowsBusy=busy&&String(s.phase||'').startsWith('wsl-');
   const key=busy?(phase[s.phase]||'working'):{prerequisite:'qePrerequisiteHint','restart-required':'wslRestart','wsl-ready':'wslReady',ready:'qeReady',failed:'qeFailed',cancelled:'qeCancelled',interrupted:'qeCancelled',unavailable:'qeUnavailable'}[s.state]||'qeIdle';
-  element('qe-status').textContent=t(key);
+  element('qe-status').textContent=t(key);element('qe-duration').hidden=ready||s.state==='unavailable';
   element('qe-section').dataset.state=busy?'working':s.state||'idle';
   element('qe-install').disabled=!!busy||ready||['unavailable','restart-required'].includes(s.state);element('qe-install').textContent=t(['cancelled','interrupted','failed','prerequisite','wsl-ready'].includes(s.state)?'qeResume':'qeInstall');
   element('qe-cancel').hidden=!busy||windowsBusy;element('qe-cancel').disabled=pending.has('qe-cancel');element('qe-verify').hidden=!ready;element('qe-verify').disabled=!!busy;
@@ -106,6 +106,7 @@ function paintRelaxUpdates(value){
 }
 function watchRelaxUpdates(){if(relaxUpdateTimer)return;relaxUpdateTimer=setInterval(async()=>{try{const s=await window.setup.relaxModelUpdates.status();paintRelaxUpdates(s);if(!s.running){clearInterval(relaxUpdateTimer);relaxUpdateTimer=null;}}catch{clearInterval(relaxUpdateTimer);relaxUpdateTimer=null;message('updateFailed');}},750);}
 function paintGuide(){
+  document.body.classList.toggle('guide',guide);
   element('onboarding').hidden=!guide;element('workspace-section').hidden=guide;
   for(const node of document.querySelectorAll('[data-step]'))node.hidden=guide?Number(node.dataset.step)!==step:node.id==='ready-section';
   for(const id of ['updates-section','relax-updates-section','materials-section','advanced-section','data-section'])element(id).hidden=guide;
@@ -142,7 +143,7 @@ function paintStorage(value){
   const progress=element('storage-progress');progress.hidden=!busy;if(m.total){progress.max=m.total;progress.value=m.bytes;}else progress.removeAttribute('value');
   document.body.classList.toggle('storage-busy',busy);for(const node of document.querySelectorAll('button,input,select'))if(!node.closest('#data-section')){if(busy){if(!node.disabled)node.dataset.storageEnabled='true';node.disabled=true;}else if(node.dataset.storageEnabled){node.disabled=false;delete node.dataset.storageEnabled;}}
 }
-async function moveStep(value){step=value;state.onboarding=await window.setup.onboarding({action:'step',step});paintGuide();window.scrollTo({top:0,behavior:'smooth'});}
+async function moveStep(value){step=value;state.onboarding=await window.setup.onboarding({action:'step',step});paintGuide();element('setup-content').scrollTo({top:0,behavior:'smooth'});}
 async function loadStatus(){
   const inputs=Object.fromEntries([...document.querySelectorAll('.field input')].map(input=>[input.id,input.value]));
   state=await window.setup.status();language=state.language;guide=state.onboarding.visible;step=state.onboarding.step;

@@ -35,16 +35,15 @@ test('v2 global ranks remain specific to each spin; legacy IDs remain available'
   assert.deepEqual(ids({requested_band_indices:[[-1,0,1]]},0,3),['1','2','3']);
 });
 
-test('fixed-rank windows report signed group separation without asserting occupations or a gap',()=>{
-  const assess=result=>JSON.parse(JSON.stringify(context.window.PerfumerBandDisplay.assess(result)));
+test('fixed-rank windows report the band gap from the shared analysis',()=>{
+  const shared={window:{}};vm.runInNewContext(fs.readFileSync(path.join(root,'web/band-analysis.js'),'utf8'),shared);
+  const analysis=result=>JSON.parse(JSON.stringify(shared.window.PerfumerBandAnalysis.fromResult(result)));
   const row=Array.from({length:12},(_,i)=>i),source={convention:'vb',band_axis_semantics:'fixed_global_energy_rank',eigenvalues_ev:[[row,row]]};
-  const positive=assess(source);assert.equal(positive.nominalGap,1);assert.equal(positive.bandGap,null);
-  assert.equal(positive.bandOverlap,null);assert.equal(positive.requestedGroupSeparation,true);
-  const overlap=assess({...source,eigenvalues_ev:[[row,row.map(value=>value+3)]]});
-  assert.equal(overlap.nominalGap,-2);assert.equal(overlap.bandGap,null);assert.equal(overlap.bandOverlap,null);
-  const saved=assess({...source,eigenvalues_ev:undefined,analysis:{band_gap_ev:99}});assert.equal(saved.bandGap,undefined);
-  const known=assess({...source,eigenvalues_ev:undefined,analysis:{nominal_indirect_gap_ev:2,band_gap_ev:99}});
-  assert.equal(known.nominalGap,2);assert.equal(known.bandGap,null);
+  const positive=analysis(source);assert.equal(positive.band_gap_ev,1);assert.equal(positive.gap_type,'direct');
+  const overlap=analysis({...source,eigenvalues_ev:[[row,row.map(value=>value+3)]]});
+  assert.equal(overlap.band_edge_separation_ev,-2);assert.equal(overlap.band_gap_ev,0);assert.equal(overlap.band_overlap_ev,2);
+  const known=analysis({...source,eigenvalues_ev:undefined,analysis:{nominal_indirect_gap_ev:2,band_gap_ev:99}});
+  assert.equal(known.band_gap_ev,2);
 });
 
 test('curves pass through every exact noisy sample; no sample is denoised or adjusted', () => {

@@ -12,7 +12,7 @@ ZERO_ATOL_A = 1e-12
 NOTES = [
     'Atoms are matched by their original order; indices are one-based. Same-element exchanges cannot be identified from endpoints alone.',
     'Vectors are net minimum-image displacements in the fixed cell, not cumulative path lengths. Nonperiodic directions are not wrapped.',
-    'Zero displacement has unit_direction_cart=[0,0,0]. AI endpoints and unconverged QE endpoints are candidates, not verified QE geometry.',
+    'Zero displacement has unit_direction_cart=[0,0,0]. Endpoints of the AI phase and of an unconverged QE run are marked as such.',
     'Trend steps are local to each phase: actual AI optimizer snapshots and parsed QE energy/force evaluations only; no interpolation.',
 ]
 

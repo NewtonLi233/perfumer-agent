@@ -458,7 +458,7 @@ test('memory panel creates a conversation, shows safe file links, saves pinned n
   assert.equal(memory.notes,'Updated pinned constraint');assert.equal(memory.enabled,false);
   assert(h.$('#memoryError').textContent.includes('已保存'));
   h.$('#memoryQuery').value='claim';await h.$('#memorySearch').click();
-  assert(h.$('#memoryResults').textContent.includes('助手历史陈述（未验证）'));
+  assert(h.$('#memoryResults').textContent.includes('助手历史陈述'));
   assert(h.$('#memoryResults').textContent.includes('<img src=x>'));
   assert.equal(h.$('#memoryResults').innerHTML,'');
   assert.equal(h.run('sessionAction'),false);

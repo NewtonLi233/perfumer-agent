@@ -1,3 +1,30 @@
+# 1.5.4 — 2026-11-16 — Band-gap reporting and Settings window
+
+- Settings opens in its own window like Dependencies & models, with window controls at the upper left: categories with icons on the left, content on the right; saving applies the settings and closes the window. Memory & files, Archived conversations, Import conversation and Dependencies & models moved from the sidebar footer into Settings.
+- Band analysis (`perfumer-band-analysis-v4`, shared by the worker, service and workspace): band gap, direct or indirect, band number and k point of the VBM and CBM, smallest direct gap and its location, gap wavelength and electronic character; metals list the bands crossing the Fermi level. Candidate screening ranks against gap and metallicity targets again.
+- Cells with fewer than 12 valence electrons (six occupied bands) are not predicted and the message says why; such cells previously returned a window starting at band 1 whose separation was not the gap. Add a GaAs example; the start page uses GaAs instead of Si.
+- Assistant: a shorter system prompt with a fixed answer order (gap and type, band edges, character, possible properties); tool results carry one summary sentence and key numbers; caveat sentences removed from the prompt, tool descriptions, result files, Results and the start-page examples.
+- Results: band key figures above the plot, VBM and CBM marked on their bands, shorter calculation details; generated candidates are named by their chemical formula only (`Ga₂AsP`).
+- In a conversation the composer shares the message column's edges instead of centring between the messages and the task status.
+- About Perfumer: illustrations for the four workflow steps, links to the Kazunari Matsuda group (Kyoto University) and the Jiancheng Lv group (Sichuan University); the character artwork and its notice were removed.
+- Scientific models and stored data are unchanged.
+
+# 1.5.3 — 2026-11-13 — Interface refresh
+
+- Redraw the window frame in the macOS convention: leading close, minimize and zoom controls, a compact application menu, a centred title on secondary windows, and a workspace toolbar that shares the controls' row with the sidebar running the full height.
+- Add an Apple-style visual layer for the workspace (`apple-refinement.css`): cool neutral surfaces, hairline edges, continuous corners, frosted dialog backdrops and menus, capsule tabs and a floating composer. Sizes covered by regression checks are unchanged.
+- Results: name calculations by typeset reduced formula and source (`Ga4P4 · InP_COD9008846.cif` reads `GaP · InP_COD9008846 — Band prediction · Completed`), with a status badge and the cell contents beside the source; stored record identities are unchanged.
+- Crystal structure: draw the cell as uniform tubes with labelled a, b and c vectors, repeat atoms lying on a cell face on the opposite face, always fit the whole cell, add an element key and views along each axis, and list cell lengths, angles, volume and lattice vectors.
+- Band structure: show the key figures (the same gap or separation wording as the provenance entry, band and k-point counts, and the path), a framed plot with guides at every high-symmetry point and a dashed 0 eV reference, one restrained colour family, and isolation of a band on hover. Plotted values are unchanged.
+- Relaxation: one card per phase with its step count and force and energy change, linear or logarithmic force axis, the last value marked on the curve, and a table of every recorded step with rows at or below the force target marked.
+- Centre the start view on the mark, the question and three described examples, and show a single prompt to connect a chat model while none is configured.
+- Add a toolbar New chat button while the sidebar is hidden, a sidebar entry for Dependencies & models, and shortcuts: Ctrl+N new chat, Ctrl+B sidebar, Ctrl+. results, `/` focus the composer.
+- Rebuild Dependencies & models as a category sidebar beside grouped cards; categories and the frame stay in place while content scrolls. Getting started uses a segmented three-step control.
+- Settings uses the same arrangement: categories with icons in a sidebar on the left, content on the right, each category opening with a heading; arrow keys move up and down the list. A dialog narrower than 640 px places the categories above the content. The default dialog width is now 900 px.
+- Installer: add a welcome page, keep a notice that building the scientific environment may take ten minutes or more in the install page header and progress log, describe the first launch on the finish page, render at the display's resolution with current system fonts, and add Perfumer sidebar and header artwork (`generate-installer-art.py`).
+- Show the same ten-minute guidance beside the optional QE environment, and a longer-first-launch hint on the startup screen.
+- Scientific models, calculations and stored data are unchanged.
+
 # 1.5.1 — 2026-10-31 — Automatic band setup and upper usage panel
 
 - Restore ordinary material-to-plot requests without asking users to choose band indices or `vb`/`fermi`.

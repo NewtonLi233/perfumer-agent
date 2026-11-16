@@ -30,8 +30,7 @@ for(const language of ['en','zh'])for(const gap of [1.37,-0.24]){
   const result={model_version:'Perfumer-band model',analysis:{classification:'requested_group_separation',
     nominal_indirect_gap_ev:gap,band_gap_ev:null,eligible_for_gap_target:false,rank_order:{intended:'fixed_global_energy_rank'}}};
   const answer=localizedToolSummary('predict_band_structure',result,language,'');
-  assert.match(answer,language==='zh'?/Perfumer-band model：模型能带间隔/:/Perfumer-band model: Model band separation/);
-  assert(answer.includes(String(gap)));assert.doesNotMatch(answer,/not verified|unverified|SOC|DFT|未经|未验证|不是/);
+  assert.match(answer,gap>0?(language==='zh'?/Perfumer-band model：带隙 1.370 eV/:/Perfumer-band model: Band gap 1.370 eV/):(language==='zh'?/Perfumer-band model：价带与导带重叠 0.240 eV/:/Perfumer-band model: Valence and conduction bands overlap by 0.240 eV/));assert.doesNotMatch(answer,/not verified|unverified|SOC|DFT|未经|未验证|不是/);
   const publicMessage=publicAssistantMessage({role:'assistant',content:[{type:'text',text:answer}]});
   scope.answer=publicMessage.content[0].text;vm.runInContext('agentEl=null;handleEvent({type:"llm_delta",text:answer})',scope);
   assert.equal(shown,answer);assert.equal(result.analysis.band_gap_ev,null);assert.equal(result.analysis.eligible_for_gap_target,false);

@@ -14,7 +14,8 @@ const app=await electron.launch({executablePath:path.join(desktop,'node_modules/
 try{
   const page=await app.firstWindow();await page.waitForLoadState('load');
   assert.equal(await page.title(),'About Perfumer');
-  assert.equal(await page.locator('.character').evaluate(img=>img.complete&&img.naturalWidth===2048),true);
+  assert.equal(await page.locator('.character, img[src*="arknights"]').count(),0);
+  assert.equal(await page.locator('.component .illustration svg').count(),4);
   assert.equal(await page.locator('#version').innerText(),`v${version}`);
   assert.equal(await page.locator('.component').count(),4);
   assert.equal(await page.locator('body').evaluate(node=>/[\u4e00-\u9fff]/.test(node.innerText)),false);
