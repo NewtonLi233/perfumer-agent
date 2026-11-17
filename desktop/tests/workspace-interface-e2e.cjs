@@ -125,13 +125,21 @@ const colour=(locator,property='color')=>locator.evaluate((node,property)=>getCo
  await test('a running step shows a spinner, its elapsed time and its live progress, closed and opened',async()=>{
   await page.evaluate(()=>{newChat();msgs.replaceChildren();addUser('Relax the stretched layer.');const now=Date.now();
    handleEvent({type:'run_status',run:{id:'live',status:'running',started_at:now-42000,ended_at:null}});
-   handleEvent({type:'tool_call',name:'inspect_structure',call_id:'live-inspect',arguments:'{"structure_spec":"uploads/MoS2_stretched.json"}',timestamp:now-42000});
-   handleEvent({type:'tool_result',name:'inspect_structure',call_id:'live-inspect',result:{formula:'MoS2',reduced_formula:'MoS2',n_atoms:3,layer_count:1},timestamp:now-40000});
-   handleEvent({type:'tool_call',name:'relax_structure',call_id:'live-relax',arguments:'{"structure_spec":"uploads/MoS2_stretched.json"}',timestamp:now-39000});
+   // The structure was fetched from the web: the service stores it under an identifier that is not part of its name.
+   handleEvent({type:'tool_call',name:'inspect_structure',call_id:'live-inspect',arguments:'{"structure_spec":"web_sources/b886c655-2a3e-4703-ac75-268c55f3d40b-hBN_parent.cif"}',timestamp:now-42000});
+   handleEvent({type:'tool_result',name:'inspect_structure',call_id:'live-inspect',result:{formula:'B2N2',reduced_formula:'BN',n_atoms:4,layer_count:2},timestamp:now-40000});
+   handleEvent({type:'tool_call',name:'relax_structure',call_id:'live-relax',arguments:'{"structure_spec":"web_sources/b886c655-2a3e-4703-ac75-268c55f3d40b-hBN_parent.cif"}',timestamp:now-39000});
    handleEvent({type:'status',call_id:'live-relax',text:'QE ionic evaluation 3: !    total energy              =    -185.53724416 Ry'});});
   const live=page.locator('.activity-current');assert.equal(await live.count(),1);assert.equal(await live.getAttribute('data-latest-call-id'),'live-relax');
   assert((await live.getAttribute('class')).includes('working'));assert.equal(await page.locator('.activity-label').innerText(),'Activity');
-  assert.equal(await live.locator('.activity-current-title').innerText(),'Perfumer-relax model → Quantum ESPRESSO · MoS2_stretched');
+  assert.equal(await live.locator('.activity-current-title').innerText(),'Perfumer-relax model → Quantum ESPRESSO · hBN_parent','The title names the file, without the identifier it is stored under');
+  // In a wide conversation the messages form a centred column; the run process is part of that column.
+  await page.setViewportSize({width:1700,height:900});await page.waitForTimeout(400);
+  const column=await page.evaluate(()=>{const edges=selector=>{const box=document.querySelector(selector).getBoundingClientRect();return [Math.round(box.left),Math.round(box.right)];};
+   return {divider:edges('#msgs .conversation-divider'),group:edges('#msgs .activity-process'),pill:edges('#msgs .activity-heading')[0],card:edges('#msgs .activity-latest'),messages:edges('#msgs')};});
+  assert.deepEqual(column.group,column.divider,'The run-process group has the edges of the message column');assert.deepEqual(column.card,column.divider);assert.equal(column.pill,column.divider[0]);
+  assert(column.divider[0]-column.messages[0]>150,'The column is centred, well inside the conversation: '+JSON.stringify(column));await shot('running-wide-en.png');
+  await page.setViewportSize({width:1280,height:800});await page.waitForTimeout(400);
   assert.match(await live.locator('.activity-current-time').innerText(),/^(39|4\d) s$/);
   assert.equal(await live.locator('.activity-current-status').innerText(),'Quantum ESPRESSO: energy evaluation 3, -185.53724416 Ry.');
   assert.equal(await live.locator('.activity-mark').evaluate(node=>getComputedStyle(node,'::after').animationName),'spin');await shot('running-en.png');
@@ -140,11 +148,13 @@ const colour=(locator,property='color')=>locator.evaluate((node,property)=>getCo
   await page.locator('.activity-summary').click();assert.equal(await page.locator('.activity-current:visible').count(),0);
   const running=rowOf('live-relax');assert((await running.locator('.stepline').getAttribute('class')).includes('working'));
   assert.equal(await running.locator('.tsum').innerText(),'Quantum ESPRESSO: energy evaluation 3, -185.53724416 Ry.');assert.match(await running.locator('.tdur').innerText(),/^4\d s$/);
-  assert.equal(await rowOf('live-inspect').locator('.tdur').innerText(),'2 s');assert.equal(await rowOf('live-inspect').locator('.tname').innerText(),'Inspect actual atoms and layers · MoS₂');await shot('running-open-en.png');
-  await page.evaluate(()=>{const now=Date.now();handleEvent({type:'tool_result',name:'relax_structure',call_id:'live-relax',result:{converged:false,refinement_run:false,ai_converged:false,phases:[{id:'ai',steps:30}],input_structure:{formula:'MoS2'}},timestamp:now});
+  assert.equal(await rowOf('live-inspect').locator('.tdur').innerText(),'2 s');assert.equal(await rowOf('live-inspect').locator('.tname').innerText(),'Inspect actual atoms and layers · BN');await shot('running-open-en.png');
+  await page.evaluate(()=>{const now=Date.now();handleEvent({type:'tool_result',name:'relax_structure',call_id:'live-relax',result:{converged:false,refinement_run:false,ai_converged:false,phases:[{id:'ai',steps:30}],input_structure:{formula:'B2N2'}},timestamp:now});
    handleEvent({type:'llm_delta',text:'The model phase has not reached its force target.'});handleEvent({type:'done',run:{id:'live',status:'completed',started_at:now-42000,ended_at:now,elapsed_ms:42000}});});
   assert.equal(await running.getAttribute('data-outcome'),'unconverged');assert.equal(await running.locator('.tick').textContent(),'!');assert.equal(await colour(running.locator('.tick'),'backgroundColor'),'rgb(255, 159, 10)');
   assert.equal(await page.locator('.working').count(),0);assert.equal(await page.locator('.activity-label').innerText(),'View activity');
+  assert.equal(await running.locator('.tname').textContent(),'Perfumer-relax model → Quantum ESPRESSO · BN');
+  assert.deepEqual(await page.evaluate(()=>['#msgs .activity-process','#msgs .msg.agent','#msgs .conversation-divider'].map(selector=>Math.round(document.querySelector(selector).getBoundingClientRect().left))).then(edges=>new Set(edges).size),1,'The group, the answer and the divider start at the same edge');
   await page.evaluate(()=>{busy=false;updateRun(null);return loadSession('interface');});await page.waitForFunction(()=>curSession==='interface'&&!document.querySelector('#msgs').classList.contains('replay'));return true;
  });
  await test('the result picker names every calculation in one scheme, in both languages',async()=>{

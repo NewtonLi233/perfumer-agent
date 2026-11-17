@@ -755,7 +755,11 @@ function toolTarget(args,result){
   const known=[r.reduced_formula,r.formula,r.input_structure?.formula,r.structure?.formula,r.relaxed_structure?.formula].find(value=>typeof value==='string'&&value.trim());
   if(known)return formula(known.trim());
   let input={};try{input=typeof args==='string'?JSON.parse(args||'{}'):args||{};}catch{}
-  const label=spec=>typeof spec==='string'&&spec.trim()&&!/^[{[]/.test(spec.trim())?formula(spec.trim().replaceAll('\\','/').split('/').at(-1).replace(/\.(?:json|cif|vasp|poscar|xyz|xsf|in|pwi|out|pwo)$/i,'')):'';
+  // A file is named without its folder, its extension and the identifier the service stores it under
+  // ("web_sources/<uuid>-hBN_parent.cif" -> "hBN_parent", "materials_project/mp-149-<uuid>.json" -> "mp-149").
+  const stored=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  const label=spec=>typeof spec==='string'&&spec.trim()&&!/^[{[]/.test(spec.trim())?formula(spec.trim().replaceAll('\\','/').split('/').at(-1).split(/[?#]/)[0]
+    .replace(/\.(?:json|cif|vasp|poscar|xyz|xsf|in|pwi|out|pwo)$/i,'').replace(new RegExp('^'+stored.source+'[-_](?=.)','i'),'').replace(new RegExp('^(mp-\\d+)-'+stored.source+'$','i'),'$1')):'';
   if(Array.isArray(input?.layers))return input.layers.map(label).filter(Boolean).join('/');
   return label(input?.structure_spec??input?.structure_path??input?.material_id??input?.formula??input?.query);
 }

@@ -2,7 +2,8 @@
    Closed, the group is a pill ("View activity · 3 steps"); while the turn runs it also shows the newest step of
    each kind with its live progress. Open, every step is a row of the timeline: a status dot, a title that names
    the material, the time the step took, and its result in full. */
-#msgs .activity-process{min-width:0;margin:0;animation:none;color:var(--dim);font-size:13px;}
+/* The group keeps the message column's own width and centring (#msgs>*), so it lines up with the answers. */
+#msgs .activity-process{min-width:0;animation:none;color:var(--dim);font-size:13px;}
 .activity-summary{display:block;list-style:none;cursor:pointer;user-select:none;min-width:0;}
 .activity-summary::-webkit-details-marker{display:none;}
 .activity-heading{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:28px;padding:3px 12px;border-radius:14px;background:rgba(118,118,128,.1);font-size:13px;line-height:20px;color:var(--ink2);}

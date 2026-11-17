@@ -20,6 +20,31 @@ ROOT = Path(__file__).resolve().parent.parent
 UNITS = create_units('2006')
 RY = UNITS['Rydberg']; BOHR = UNITS['Bohr']
 
+def console_text(data):
+    """Text of what the QE launcher wrote. The Linux side writes UTF-8. wsl.exe writes its own messages in
+    UTF-16LE when it is too old to honour WSL_UTF8=1, and both can appear in one log, so each line is read in
+    the encoding it was written in: a line with a zero byte, or one that is not valid UTF-8, is UTF-16LE."""
+    if b'\x00' not in data:
+        return data.decode('utf-8-sig', errors='replace')
+    text, start, size = [], 2 if data[:2] == b'\xff\xfe' else 0, len(data)
+    while start < size:
+        newline = data.find(b'\n', start)
+        end = size if newline < 0 else newline + 1
+        line = data[start:end]
+        if b'\x00' not in line:
+            try:
+                text.append(line.decode('utf-8')); start = end
+                continue
+            except UnicodeDecodeError:
+                pass
+        # A UTF-16LE line ends with the two bytes of its own newline; a 0x0A inside a character does not end it.
+        end = start
+        while end + 1 < size and data[end:end + 2] != b'\n\x00':
+            end += 2
+        end = min(size, end + 2)
+        text.append(data[start:end - (end - start) % 2].decode('utf-16-le', errors='replace')); start = end
+    return ''.join(text)
+
 def linux_path(path):
     if os.name != 'nt':
         return str(Path(path).resolve())
@@ -124,18 +149,24 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
     command = (['wsl.exe', '-d', config['wsl_distribution'], '--exec', 'python3', linux_path(helper), linux_path(folder)]
                if os.name == 'nt' else ['python3', str(helper), str(folder)])
     try:
+        # The output is read as bytes: the Linux side writes UTF-8, wsl.exe writes its own messages (a missing
+        # distribution, a stopped service) in UTF-16LE unless it honours WSL_UTF8=1.
         proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, encoding='utf-8', errors='replace',
+                                env={**os.environ, 'WSL_UTF8': '1'},
                                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     except OSError as error:
         raise RuntimeError(f'QE_LAUNCH_FAILED: Quantum ESPRESSO could not be started ({command[0]}: {error.strerror or error}). '
                            'Check the installation in Settings > Dependencies and models.') from None
-    with (folder / 'launcher.log').open('w', encoding='utf-8') as log:
+    log_file = folder / 'launcher.log'
+    with log_file.open('wb') as log:
         for line in proc.stdout:
             log.write(line); log.flush()
-            if line.startswith('{"progress":'):
-                print(line.rstrip(), flush=True)
+            if line.startswith(b'{"progress":'):
+                print(line.decode('utf-8', errors='replace').rstrip(), flush=True)
     returncode = proc.wait()
+    # Keep the log as readable UTF-8 text whichever encoding the launcher wrote.
+    launcher_output = console_text(log_file.read_bytes())
+    log_file.write_text(launcher_output, encoding='utf-8', newline='')
     output = (folder / 'qe.out').read_text(encoding='utf-8', errors='replace') if (folder / 'qe.out').exists() else ''
     status_file = folder / 'runner-status.json'
     runner = json.loads(status_file.read_text()) if status_file.exists() else {}
@@ -148,8 +179,7 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
     if (not frames and not runner.get('cancelled') and not runner.get('timed_out') and not runner.get('memory_limit_exceeded')
             and (not status_file.exists() or returncode != 0 or runner.get('returncode') not in (0, None))):
         # pw.x never produced a geometry: this is a start-up failure, not an unconverged relaxation.
-        log_file = folder / 'launcher.log'
-        tail = log_file.read_text(encoding='utf-8', errors='replace')[-1200:] if log_file.exists() else ''
+        tail = ' '.join(launcher_output[-1200:].split())
         raise RuntimeError('QE_LAUNCH_FAILED: Quantum ESPRESSO stopped before its first ionic step (the WSL distribution, pw.x or '
                            'mpirun did not start, or the first SCF failed). Check the installation in Settings > Dependencies and '
                            'models. Last output: ' + ((output[-600:] + ' ' + tail).strip() or 'none'))

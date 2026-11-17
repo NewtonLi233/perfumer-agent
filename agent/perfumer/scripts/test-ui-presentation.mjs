@@ -370,6 +370,13 @@ test('a step of the run process names its material, the time it took and its who
   assert.equal(h.run("toolTarget('{\"layers\":[\"a.json\",\"b.json\"]}',stack)"),'MoSe₂/WSe₂');
   assert.equal(h.run("toolTarget('{\"layers\":[\"uploads/MoSe2.cif\",\"uploads/WSe2.cif\"]}',null)"),'MoSe₂/WSe₂');
   assert.equal(h.run("toolTarget('{\"structure_spec\":\"{\\\\\"lattice\\\\\":[]}\"}',null)"),'','An inline structure has no name before its result');
+  // A stored file is named without the identifier the service keeps it under.
+  const target=spec=>{h.context.spec=JSON.stringify({structure_spec:spec});return h.run('toolTarget(spec,null)');};
+  assert.equal(target('web_sources/b886c655-2a3e-4703-ac75-268c55f3d40b-hBN_parent.cif'),'hBN_parent');
+  assert.equal(target('uploads\\00000000-0000-0000-0000-000000000000_GaAs.vasp'),'GaAs');
+  assert.equal(target('materials_project/mp-149-00000000-0000-0000-0000-000000000000.json'),'mp-149');
+  assert.equal(target('uploads/b886c655-2a3e-4703-ac75-268c55f3d40b.cif'),'b886c655-2a3e-4703-ac75-268c55f3d40b','A file whose whole name is an identifier keeps it');
+  assert.equal(target('uploads/Mose2-scf.in'),'Mose2-scf');
   h.event({type:'tool_call',name:'web_search',call_id:'w',arguments:'{"query":"GaAs band gap"}'});
   assert.equal(h.$('#msgs').children.at(-1).querySelector('.tname').textContent,'Google Search');
 });
