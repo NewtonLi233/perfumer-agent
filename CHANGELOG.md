@@ -1,3 +1,10 @@
+# 1.5.7 — 2026-11-17 — Run-process alignment and readable QE start-up errors
+
+- The run process (the "View activity" pill and its card) lines up with the answers again. In 1.5.6 it sat at the left edge of a wide conversation, away from the message column.
+- A step title names a stored file without the identifier the service keeps it under: `hBN_parent` instead of `b886c655-…-hBN_parent`, and `mp-149` for a Materials Project structure.
+- When Quantum ESPRESSO cannot start, the message of `wsl.exe` (for example a missing distribution) is readable in the step's "Raw message"; it was shown as unreadable characters because `wsl.exe` writes UTF-16. The saved `launcher.log` is UTF-8 text.
+- Scientific models, calculations and stored data are unchanged.
+
 # 1.5.6 — 2026-11-17 — Workspace interface: run timeline, band headline and result naming
 
 - Run process: the tool calls of a turn are one timeline card. Each step has a status dot, a title that names the material (`Perfumer-band model · GaAs`), the time it took (`12 s`) and its result in full; while a step runs the card shows its elapsed time and live progress.
