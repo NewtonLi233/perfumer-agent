@@ -218,9 +218,36 @@
     return text;
   }
 
-  /** Label/value pairs for the Results key figures. */
-  function facts(analysis = {}, language = 'en') {
+  /** The headline of a result: its main figure and the words that classify it, e.g.
+   *  {value: '1.447 eV', tags: ['直接带隙', '半导体']}. Null when the analysis states neither a gap nor a metal. */
+  function headline(analysis = {}, language = 'en') {
+    const zh = language === 'zh';
+    if (analysis.electronic_character === 'metal') {
+      const bands = analysis.bands_crossing_fermi, some = Array.isArray(bands) && bands.length > 0;
+      return {value: zh ? '金属' : 'Metal', tags: some ? [zh ? `第 ${bands.join('、')} 条带穿过费米能级`
+        : `band${bands.length > 1 ? 's' : ''} ${bands.join(', ')} cross${bands.length > 1 ? '' : 'es'} the Fermi level`] : []};
+    }
+    if ((finite(analysis.band_overlap_ev) && analysis.band_overlap_ev > 0) || analysis.electronic_character === 'semimetal_or_metal')
+      return {value: zh ? '无带隙' : 'No band gap', tags: [character('semimetal_or_metal', zh),
+        finite(analysis.band_overlap_ev) && analysis.band_overlap_ev > 0 ? (zh ? '能带重叠 ' : 'bands overlap by ') + ev(analysis.band_overlap_ev) : null].filter(Boolean)};
+    if (!finite(analysis.band_gap_ev)) return null;
+    const type = analysis.gap_type === 'direct' ? (zh ? '直接带隙' : 'direct gap') : analysis.gap_type === 'indirect' ? (zh ? '间接带隙' : 'indirect gap') : null;
+    return {value: ev(analysis.band_gap_ev), tags: [type, character(analysis.electronic_character, zh)].filter(Boolean)};
+  }
+
+  /** Label/value pairs for the Results key figures. With `beyondHeadline`, only those the headline does not state. */
+  function facts(analysis = {}, language = 'en', {beyondHeadline = false} = {}) {
     const zh = language === 'zh', out = [];
+    if (beyondHeadline && headline(analysis, language)) {
+      if (analysis.electronic_character === 'metal' || !finite(analysis.band_gap_ev) || !(analysis.band_gap_ev > 0)) return out;
+      const vbm = bandEdge(analysis.vbm, analysis, zh), cbm = bandEdge(analysis.cbm, analysis, zh);
+      if (vbm) out.push([zh ? '价带顶' : 'VBM', vbm]);
+      if (cbm) out.push([zh ? '导带底' : 'CBM', cbm]);
+      if (analysis.gap_type === 'indirect' && finite(analysis.direct_gap_ev))
+        out.push([zh ? '最小直接带隙' : 'Smallest direct gap', `${ev(analysis.direct_gap_ev)}${analysis.direct_gap_at ? ' · ' + describeLocation(analysis.direct_gap_at, zh) : ''}`]);
+      if (finite(analysis.absorption_edge_nm)) out.push([zh ? '对应波长' : 'Gap wavelength', `${Math.round(analysis.absorption_edge_nm)} nm`]);
+      return out;
+    }
     if (analysis.electronic_character === 'metal') out.push([zh ? '电子性质' : 'Character', zh ? '金属' : 'Metal']);
     else if (finite(analysis.band_overlap_ev) && analysis.band_overlap_ev > 0)
       out.push([zh ? '能带重叠' : 'Band overlap', ev(analysis.band_overlap_ev)], [zh ? '电子性质' : 'Character', character('semimetal_or_metal', zh)]);
@@ -239,5 +266,5 @@
     return out;
   }
 
-  return Object.freeze({SCHEMA, analyse, fromResult, fromSaved, summary, facts, describeLocation, gapClass});
+  return Object.freeze({SCHEMA, analyse, fromResult, fromSaved, summary, headline, facts, describeLocation, gapClass});
 });

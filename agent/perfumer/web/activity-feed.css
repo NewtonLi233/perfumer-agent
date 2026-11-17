@@ -1,22 +1,78 @@
-#msgs .activity-process{min-width:0;animation:none;color:var(--dim);font-size:12.5px;}
+/* Run process: the tool calls of one turn as one timeline card.
+   Closed, the group is a pill ("View activity · 3 steps"); while the turn runs it also shows the newest step of
+   each kind with its live progress. Open, every step is a row of the timeline: a status dot, a title that names
+   the material, the time the step took, and its result in full. */
+#msgs .activity-process{min-width:0;margin:0;animation:none;color:var(--dim);font-size:13px;}
 .activity-summary{display:block;list-style:none;cursor:pointer;user-select:none;min-width:0;}
 .activity-summary::-webkit-details-marker{display:none;}
-.activity-heading{display:flex;align-items:center;gap:8px;min-height:24px;font-size:12px;line-height:1.5;color:var(--dim);}
-.activity-label{font-weight:500;}
-.activity-count{color:var(--faint);font-variant-numeric:tabular-nums;}
-.activity-chevron{font-size:18px;line-height:1;transform:rotate(0);transition:transform .15s;}
-.activity-process[open]>.activity-summary .activity-chevron{transform:rotate(90deg);}
-.activity-latest{display:flex;flex-direction:column;gap:7px;margin-top:7px;min-width:0;}
-.activity-latest:empty{display:none;}
-.activity-current{display:flex;align-items:center;gap:8px;min-width:0;min-height:28px;line-height:1.5;}
-.activity-category{flex:none;color:var(--ink2);font-weight:500;min-width:68px;}
-.activity-current-status{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dim);}
-.activity-pending{flex:none;color:var(--faint);font-size:11px;}
-.activity-mark{width:15px;height:15px;flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--faint);font-size:11px;}
-.activity-current.working .activity-mark::after{content:'';width:9px;height:9px;border:1.5px solid var(--line2);border-top-color:var(--ink2);border-radius:50%;animation:spin 1s linear infinite;}
-.activity-history{display:flex;flex-direction:column;gap:12px;margin-top:12px;padding:0 0 2px 12px;border-left:1px solid var(--line);min-width:0;}
-.activity-history>.msg{min-width:0;max-width:100%;}
-.activity-process[open]>.activity-summary .activity-latest{display:none;}
+.activity-heading{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:28px;padding:3px 12px;border-radius:14px;background:rgba(118,118,128,.1);font-size:13px;line-height:20px;color:var(--ink2);}
+.activity-summary:hover .activity-heading{background:rgba(118,118,128,.17);}
+.activity-label{font-weight:500;min-width:0;word-break:keep-all;text-wrap:balance;}
 .activity-summary:hover .activity-label{color:var(--ink);}
-.activity-summary:focus-visible{outline:2px solid var(--acc);outline-offset:4px;border-radius:4px;}
-@media(max-width:600px){.activity-current{flex-wrap:wrap;gap:5px 7px}.activity-current-status{flex-basis:calc(100% - 100px)}.activity-pending{margin-left:22px}.activity-category{min-width:62px}.activity-history{padding-left:8px}.activity-heading{font-size:11.5px}}
+.activity-count{color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.activity-chevron{font-size:17px;line-height:1;color:var(--faint);transform:rotate(0);transition:transform .15s;}
+.activity-process[open]>.activity-summary .activity-chevron{transform:rotate(90deg);}
+.activity-summary:focus-visible{outline:2px solid var(--acc);outline-offset:4px;border-radius:14px;}
+
+/* The card: live rows while running, every step once opened. */
+.activity-latest,.activity-history{display:flex;flex-direction:column;gap:0;min-width:0;margin-top:8px;padding:2px 14px;border:0;border-radius:14px;background:#fff;box-shadow:0 0 0 1px var(--line);}
+.activity-latest:empty{display:none;}
+.activity-process[open]>.activity-summary .activity-latest{display:none;}
+.activity-history>.msg{min-width:0;max-width:100%;}
+
+/* A live row: spinner or outcome, the kind of work, its title, the time so far, then the progress text. */
+.activity-current{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;row-gap:1px;align-items:baseline;min-width:0;padding:11px 0 11px 32px;border-top:1px solid #f0f0f3;line-height:1.5;}
+.activity-current:first-child{border-top:0;}
+.activity-mark{position:absolute;left:0;top:11px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--ink);color:#fff;font:700 11px/1 var(--sans);}
+.activity-current[data-outcome=failed] .activity-mark,.activity-current[data-outcome=interrupted] .activity-mark{background:#d70015;}
+.activity-current[data-outcome=unconverged] .activity-mark{background:#ff9f0a;}
+.activity-current[data-outcome=cancelled] .activity-mark{background:#8e8e93;}
+.activity-current.working .activity-mark{background:transparent;}
+.activity-current.working .activity-mark::after{content:'';width:15px;height:15px;border:2px solid #e3e3e8;border-top-color:var(--ink2);border-radius:50%;animation:spin .9s linear infinite;}
+.activity-category{grid-column:1;grid-row:1;min-width:0;font:500 12.5px/1.6 var(--sans);color:var(--faint);white-space:nowrap;}
+.activity-current-title{grid-column:2;grid-row:1;min-width:0;font:600 14.5px/1.5 var(--sans);color:var(--ink);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+.activity-current-time{grid-column:3;grid-row:1;font:500 12.5px/1.6 var(--sans);font-variant-numeric:tabular-nums;color:var(--faint);white-space:nowrap;}
+.activity-current-status{grid-column:1 / -1;grid-row:2;min-width:0;font:400 13.5px/1.55 var(--sans);color:var(--dim);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+.activity-current-status:empty,.activity-current-time:empty{display:none;}
+.activity-current[data-outcome=failed] .activity-current-status{color:#b42318;}
+.activity-pending{grid-column:1 / -1;grid-row:3;font:400 12.5px/1.5 var(--sans);color:var(--faint);}
+
+/* A step of the timeline. The rail runs behind the dots from the first step to the last. */
+#msgs .activity-history>.msg.tool{position:relative;margin:0!important;padding:11px 0 11px 32px;border-top:1px solid #f0f0f3;}
+#msgs .activity-history>.msg.tool:first-child{border-top:0;}
+.activity-history>.msg.tool::before{content:'';position:absolute;left:9.25px;top:0;bottom:0;width:1.5px;background:#e3e3e8;}
+.activity-history>.msg.tool:first-child::before{top:21px;}
+.activity-history>.msg.tool:last-child::before{bottom:auto;height:21px;}
+.activity-history>.msg.tool:only-child::before{display:none;}
+.activity-history .tool-log>summary::before{content:none;}
+.activity-history .tool-symbol{display:none;}
+.activity-history .stepline{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;column-gap:10px;row-gap:1px;align-items:baseline;min-height:0;padding:0;color:var(--ink);}
+.activity-history .stepline .tick,.activity-history .stepline.working .tick{position:absolute;left:0;top:11px;z-index:1;order:0;flex:none;display:flex;align-items:center;justify-content:center;width:20px;height:20px;overflow:visible;border-radius:50%;background:var(--ink);color:#fff;font:700 11px/1 var(--sans);box-shadow:0 0 0 3px #fff;}
+.activity-history .msg.tool[data-outcome=failed] .tick,.activity-history .msg.tool[data-outcome=interrupted] .tick{background:#d70015;}
+.activity-history .msg.tool[data-outcome=unconverged] .tick{background:#ff9f0a;}
+.activity-history .msg.tool[data-outcome=cancelled] .tick{background:#8e8e93;}
+.activity-history .stepline.working .tick{background:#fff;color:transparent;}
+.activity-history .stepline.working .tick::after{content:'';position:absolute;inset:2.5px;border:2px solid #e3e3e8;border-top-color:var(--ink2);border-radius:50%;animation:spin .9s linear infinite;}
+.activity-history .stepline .tname{grid-column:1;grid-row:1;min-width:0;max-width:none;flex:none;font:600 14.5px/1.5 var(--sans);color:var(--ink);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;}
+.activity-history .tdur{grid-column:2;grid-row:1;font:500 12.5px/1.6 var(--sans);font-variant-numeric:tabular-nums;color:var(--faint);white-space:nowrap;}
+.activity-history .stepline::after{content:'›';grid-column:3;grid-row:1;justify-self:center;font-size:17px;line-height:1;color:var(--faint);transition:transform .15s;}
+.activity-history .tool-log[open]>.stepline::after{transform:rotate(90deg);}
+.activity-history .stepline:hover::after{color:var(--ink);}
+.activity-history .tool-log .tsum{grid-column:1 / -1;grid-row:2;order:0;flex:none;min-width:0;padding:0;font:400 13.5px/1.55 var(--sans);color:var(--dim);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;}
+.activity-history .tool-log .tsum:empty{display:none;}
+.activity-history .msg.tool[data-outcome=failed] .tsum,.activity-history .msg.tool[data-outcome=interrupted] .tsum{color:#b42318;}
+.activity-history .tnext{grid-column:1 / -1;grid-row:3;min-width:0;font:400 13.5px/1.55 var(--sans);color:var(--ink2);overflow-wrap:anywhere;}
+.activity-history .tnext[hidden]{display:none;}
+
+/* The opened step: its input, recorded progress, downloads and, for a step that did not succeed, the raw message. */
+.activity-history .tool-detail{margin:8px 0 2px;padding:0;border:0;background:transparent;}
+.activity-history .tool-detail .input-label{margin:4px 0;font:600 12px/1.5 var(--sans);letter-spacing:.02em;color:var(--faint);}
+.activity-history .tool-detail .targs{margin:0;padding:9px 11px;border-radius:10px;background:#f5f5f7;}
+.activity-history .tool-detail .status{padding:6px 0 0;font-size:13px;color:var(--dim);}
+.activity-history .research-tool .tool-detail{padding:0;}
+.tool-raw{margin-top:8px;}
+.tool-raw>summary{width:fit-content;font:500 12.5px/1.6 var(--sans);color:var(--dim);cursor:pointer;}
+.tool-raw>summary:hover{color:var(--ink);}
+.tool-raw .tool-error{margin:4px 0 0;padding:9px 11px;font:12px/1.6 var(--mono,ui-monospace,Menlo,Consolas,monospace);white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;color:#8a1c14;background:#fff5f4;border-radius:10px;}
+
+@media(max-width:600px){.activity-latest,.activity-history{padding:2px 10px}.activity-current,#msgs .activity-history>.msg.tool{padding-left:28px}.activity-heading{font-size:12.5px}}

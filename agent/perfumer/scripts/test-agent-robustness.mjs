@@ -175,7 +175,7 @@ test('the relaxation panel recognises the phases the worker writes', () => {
   assert.equal(first.targetForce, 0.15);
 });
 
-test('result names: candidates, stacks, cation-first formulas and twins', () => {
+test('result names follow one scheme: number, material, calculation, what distinguishes it, outcome', () => {
   const sandbox = {};
   vm.runInNewContext(fs.readFileSync(path.join(here, '..', 'web', 'results-view.js'), 'utf8'), sandbox);
   const view = sandbox.PerfumerResultsView, zh = (a, b) => a, en = (a, b) => b;
@@ -184,16 +184,35 @@ test('result names: candidates, stacks, cation-first formulas and twins', () => 
   assert.equal(view.prettyFormula('Se4W2', {order: true}), 'WSe₂');
   assert.equal(view.prettyFormula('Cl4Na4', {order: true}), 'NaCl');
   assert.equal(view.displayLabel('AsGa · GaAs.json'), 'GaAs');
-  const candidate = {sequence: 6, candidateId: 'candidate-03', formula: 'AsGa2P', name: 'AsGa2P'};
+  // A generated candidate is one entry of its batch: its formula and the number of its candidate file.
+  const candidate = {sequence: 6, candidateId: 'candidate-03', formula: 'AsGa2P', name: 'AsGa2P', status: 'completed'};
   assert.equal(view.candidateNumber(candidate), 3);
-  assert.equal(view.materialName(candidate, 'x', zh), 'Ga₂AsP · 候选 3');
-  assert.equal(view.optionLabel(candidate, {identity: 'x', action: 'a', status: 's', ui: en}), '6. Ga₂AsP · Candidate 3');
-  const later = {sequence: 9, name: 'candidate-02', source: 'candidate-runs/candidates-ab/candidate-02.json', structure: {formula: 'AsGa', sites: []}};
-  assert.equal(view.optionLabel(later, {identity: 'x', action: 'a', status: 's', ui: zh}), '9. GaAs · 候选 2');
-  const stack = {sequence: 2, tool: 'predict_band_structure', structure: {formula: 'MoSe4W', heterostructure: {label: 'MoSe2/WSe2', stacking: 'AB'}}};
+  assert.equal(view.materialName(candidate, 'x', zh), 'Ga₂AsP · 候选 03');
+  assert.equal(view.optionLabel(candidate, {identity: 'x', action: 'a', status: 'Completed', ui: en}), '6. Ga₂AsP · Candidate 03');
+  assert.equal(view.optionLabel({...candidate, status: 'failed'}, {identity: 'x', action: 'a', status: '失败', ui: zh}), '6. Ga₂AsP · 候选 03 · 失败');
+  // A later calculation on a candidate's file keeps that name and says what was calculated.
+  const band = (extra = {}) => ({kpath_x: Array(60).fill(0), n_spin: 1, geometry_source: 'unrelaxed input', ...extra});
+  const later = {sequence: 9, name: 'candidate-02', source: 'candidate-runs/candidates-ab/candidate-02.json', structure: {formula: 'AsGa', sites: []}, status: 'completed', band: band()};
+  assert.equal(view.optionLabel(later, {identity: 'x', action: '能带预测', status: '已完成', ui: zh}), '9. GaAs · 候选 02 — 能带预测 · 未弛豫');
+  const stack = {sequence: 2, tool: 'predict_band_structure', status: 'completed', structure: {formula: 'MoSe4W', heterostructure: {label: 'MoSe2/WSe2', stacking: 'AB'}}};
   assert.equal(view.materialName(stack, 'MoSe4W · MoSe2-WSe2_AB', zh), 'MoSe₂/WSe₂ · AB');
-  assert.equal(view.optionLabel(stack, {identity: 'x', action: '能带预测', status: '已完成', ui: zh}), '2. MoSe₂/WSe₂ · AB — 能带预测 · 已完成');
-  const twin = {sequence: 4, band: {kpath_x: Array(60).fill(0), n_spin: 2, geometry_source: 'unrelaxed input'}};
-  assert.equal(view.optionLabel(twin, {identity: 'AsGa · GaAs', action: '能带预测', status: '已完成', ui: zh, distinguish: true}), '4. GaAs — 能带预测 · 已完成 · 60 k · 自旋极化');
-  assert.equal(view.optionLabel(twin, {identity: 'AsGa · GaAs', action: '能带预测', status: '已完成', ui: zh}), '4. GaAs — 能带预测 · 已完成');
+  assert.equal(view.optionLabel(stack, {identity: 'x', action: '能带预测', status: '已完成', ui: zh}), '2. MoSe₂/WSe₂ · AB — 能带预测');
+  // Every band entry states its spin channels and the geometry that was predicted; a completed one needs no status.
+  const label = (record, options = {}) => view.optionLabel(record, {identity: 'AsGa · GaAs', action: options.ui === en ? 'Band prediction' : '能带预测', status: '已完成', ui: zh, ...options});
+  assert.equal(label({sequence: 3, status: 'completed', band: band()}), '3. GaAs — 能带预测 · 未弛豫');
+  assert.equal(label({sequence: 4, status: 'completed', band: band({n_spin: 2})}), '4. GaAs — 能带预测 · 双自旋 · 未弛豫');
+  assert.equal(label({sequence: 4, status: 'completed', band: band({n_spin: 2})}, {distinguish: true}), '4. GaAs — 能带预测 · 双自旋 · 未弛豫 · 60 k', 'The k-point count is added where two records differ only in sampling');
+  assert.equal(label({sequence: 5, status: 'completed', band: band({geometry_source: 'QE-relaxed', calculation_parameters: {kpath_source: 'given by the user'}})}, {ui: en}), '5. GaAs — Band prediction · QE-relaxed · custom path');
+  assert.equal(label({sequence: 6, status: 'completed', band: band({geometry_source: 'material-library input', material_library: {reused: true}})}), '6. GaAs — 能带预测 · 材料库输入');
+  assert.equal(view.qualifier({band: band({n_spin: 2})}, en), 'two spin channels · unrelaxed · 60 k');
+  assert.equal(view.qualifier({band: band({n_spin: 2})}, en, {sampling: false}), 'two spin channels · unrelaxed');
+  assert.equal(view.qualifier({relax: {}}, zh), '', 'Only band calculations have qualifiers');
+  // Any outcome other than completed is stated at the end.
+  assert.equal(view.optionLabel({sequence: 7, status: 'unconverged', relax: {}}, {identity: 'AsGa · GaAs', action: '结构弛豫', status: '未收敛', ui: zh}), '7. GaAs — 结构弛豫 · 未收敛');
+  assert.equal(view.optionLabel({sequence: 8, status: 'completed', relax: {}}, {identity: 'AsGa · GaAs', action: '结构弛豫', status: '已完成', ui: zh}), '8. GaAs — 结构弛豫');
+  // A structure the workers named themselves is shown by its formula.
+  const generated = {sequence: 11, status: 'completed', formula: 'MoS2', name: 'structure_monolayer'};
+  assert.equal(view.materialName(generated, 'structure_monolayer · MoS2_slab.json', zh), 'MoS₂ · MoS2_slab');
+  assert.equal(view.materialName({formula: 'Si16', name: 'structure_2x2x2'}, 'structure_2x2x2', zh), 'Si');
+  assert.equal(view.materialName({formula: 'Si2', name: 'Silicon sample'}, 'Silicon sample · Si.cif', zh), 'Silicon sample · Si', 'A name the user gave is kept');
 });

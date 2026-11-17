@@ -8,6 +8,8 @@ const app=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].find(
 const boot=app.indexOf('/* ---------- boot:');
 const modules=['ui-language','band-analysis','band-display','relax-display','memory','motion'].map(name=>fs.readFileSync(new URL(`../web/${name}.js`,import.meta.url),'utf8'));
 for(const code of [app,...modules])new vm.Script(code);
+// Result naming is loaded by the tests that check step titles; the others run without it, as index.html allows.
+const resultsView=fs.readFileSync(new URL('../web/results-view.js',import.meta.url),'utf8');
 
 function harness({language='en'}={}){
   const nodes=new Map(),all=[],requests=[],charts=[],staticLabels=[],handlers={};
@@ -82,9 +84,10 @@ test('only real tool progress is collapsed and coalesced with a truthful final s
   assert.equal(row.querySelector('.log-lines').children.length,1);
   assert(!/<details[^>]*\bopen\b/.test(row.innerHTML));assert(row.querySelector('.tsum').textContent.includes('100/100 steps'));
   h.event({type:'tool_result',name:'relax_structure',isError:true,result:{error:'failed'}});
-  assert(row.querySelector('.tsum').textContent.startsWith('Failed'));assert.equal(row.querySelector('.stepline').querySelector('.tick').textContent,'×');
+  assert.equal(row.querySelector('.tsum').textContent,'Did not succeed: failed','An unknown cause is shown as the worker reported it');
+  assert.equal(row.querySelector('.stepline').querySelector('.tick').textContent,'×');assert.equal(row.dataset.outcome,'failed');
   h.event({type:'status',text:'Waiting for the final answer…'});assert.equal(h.$('#msgs').children.length,1);
-  assert(row.querySelector('.tsum').textContent.startsWith('Failed'),'An unassociated notice must not overwrite a completed tool outcome');
+  assert.equal(row.querySelector('.tsum').textContent,'Did not succeed: failed','An unassociated notice must not overwrite a completed tool outcome');
 });
 
 test('branding changes assistant prose only, preserving code, links, filenames and input strings',()=>{
@@ -109,14 +112,16 @@ test('public model names are uniform and raw versions remain available in proven
   for(const language of ['en','zh']){
     h.run(`uiLanguage='${language}'`);
     for(const source of [{model_version:'Perfumer-band model v1.1'},{model_provenance:{model_version:'Perfumer-band model v1.1'}},{provenance:{model_version:'Perfumer-band model v1.1'}}]){
+      // The step's title carries the public model name; its summary is the result itself, without versions.
       const summary=api.toolSummary({name:'predict_band_structure',result:{...source,analysis:{band_gap_ev:1.25}}});
-      assert(summary.startsWith('Perfumer-band model'));assert(!summary.includes('v1.0'));
+      assert.equal(h.run("prettyName('predict_band_structure')"),'Perfumer-band model');
+      assert.match(summary,language==='en'?/^Band gap 1\.250 eV/:/^带隙 1\.250 eV/);assert(!/v1\.[01]|Perfumer/.test(summary));
       h.context.versioned=source;assert.equal(h.run('resultModelLabel(versioned)'),'Perfumer-band model');
       h.run('renderBandProvenance(versioned)');
       assert(h.$('#bandProvenanceData').children.some(node=>node.textContent==='Perfumer-band model v1.1'));
       assert.equal(source.model_version||source.model_provenance?.model_version||source.provenance?.model_version,'Perfumer-band model v1.1');
     }
-    assert(api.toolSummary({name:'predict_band_structure',result:{model_version:'pooled_point_lr1e4_final',analysis:{}}}).startsWith('Perfumer-band model'));
+    assert.doesNotMatch(api.toolSummary({name:'predict_band_structure',result:{model_version:'pooled_point_lr1e4_final',analysis:{}}}),/pooled_point/);
     assert(api.toolSummary({name:'relax_structure',result:{model:{model_version:'Perfumer relax model v1.2'},phases:[{steps:2}]}}).startsWith('Perfumer-relax model'));
   }
 });
@@ -193,7 +198,7 @@ test('v2 summaries report the band gap directly while retaining scientific detai
     assert.match(note,language==='en'?/Band gap 1\.000 eV, direct \(semiconductor\)\. Valence band maximum: band 16; conduction band minimum: band 17\./:/带隙 1\.000 eV，直接带隙（半导体）。价带顶：第 16 条带；导带底：第 17 条带。/);
     assert.doesNotMatch(note,/unverified|not independently|未经.*验证|非.*DFT|no.*SOC/i);
     const summary=h.context.window.PerfumerUI.toolSummary({name:'predict_band_structure',result:h.context.res});
-    assert.match(summary,language==='en'?/^Perfumer-band model: Band gap 1\.000 eV, direct/:/^Perfumer-band model：带隙 1\.000 eV，直接带隙/);
+    assert.match(summary,language==='en'?/^Band gap 1\.000 eV, direct/:/^带隙 1\.000 eV，直接带隙/);
     assert.doesNotMatch(summary,/Predicted band gap|预测带隙/);
     const provenance=h.$('#bandProvenanceData').children.map(node=>node.textContent).join(' ');
     assert.match(provenance,/11–22/);assert.doesNotMatch(provenance,/not a physical band gap|不等同于物理带隙|not independently|未经独立验证/);
@@ -206,7 +211,7 @@ test('ordinary candidate summaries are direct and real failures remain visible',
     h.run(`uiLanguage='${language}'`);
     const summary=api.toolSummary({name:'generate_material_candidates',result:{candidate_count:3}});
     assert.match(summary,/3/);assert.doesNotMatch(summary,/unverified|stability|synthesis|未验证|稳定性|可合成/);
-    assert.match(api.toolSummary({name:'predict_band_structure',isError:true,result:{error:'unsupported input'}}),language==='en'?/Failed/:/执行失败/);
+    assert.equal(api.toolSummary({name:'predict_band_structure',isError:true,result:{error:'unsupported input'}}),language==='en'?'Did not succeed: unsupported input':'未成功：unsupported input');
     assert.match(api.toolSummary({name:'relax_structure',result:{qe:{converged:false},converged:false,phases:[{steps:100}]}}),language==='en'?/not converged/:/未收敛/);
   }
 });
@@ -337,4 +342,161 @@ test('titles remain complete within a scrollable header and boot waits for prese
   assert(html.includes('max-height:120px;overflow-y:auto'));assert(!app.includes('textContent=t.slice(0,60)'));
   h.document.readyState='loading';const bootPromise=h.boot();assert.equal(h.requests.length,0);assert.equal(typeof h.handlers.DOMContentLoaded,'function');
   h.handlers.DOMContentLoaded();await bootPromise;assert(h.requests.some(r=>r.url==='/api/config'));
+});
+/* ---------- 1.5.6: run-process timeline, failure explanations, band headline ---------- */
+const vbRows=Array.from({length:12},(_,i)=>i-6),vbResult=()=>({convention:'vb',energy_reference:'shared_vbm_zero',eigenvalues_ev:[[vbRows,vbRows]],kpath_x:[0,1],highsym_labels:{G:[0],X:[1]}});
+
+test('a step of the run process names its material, the time it took and its whole result',()=>{
+  const h=harness({language:'zh'});h.run(resultsView);
+  const started=Date.now()-3000;
+  h.event({type:'tool_call',name:'predict_band_structure',call_id:'gaas',arguments:JSON.stringify({structure_spec:'uploads/GaAs_primitive.cif',use_relaxed:false}),timestamp:started});
+  const row=h.$('#msgs').children.at(-1);
+  assert.equal(row.querySelector('.tname').textContent,'Perfumer-band model · GaAs_primitive','Before the result the title names the file that was given');
+  assert.match(row.querySelector('.tdur').textContent,/^[3-9] 秒$/,'A running step shows the time so far');
+  h.event({type:'tool_result',name:'predict_band_structure',call_id:'gaas',result:{...vbResult(),input_structure:{formula:'As4Ga4'}},timestamp:started+12400});
+  assert.equal(row.querySelector('.tname').textContent,'Perfumer-band model · GaAs','The result names the material: cation first, reduced');
+  assert.equal(row.querySelector('.tdur').textContent,'12 秒');
+  assert.match(row.querySelector('.tsum').textContent,/^带隙 1\.000 eV，直接带隙（半导体）。价带顶：.+；导带底：.+。$/,'The whole result sentence, without the model name the title already carries');
+  assert.equal(row.dataset.outcome,'completed');assert.equal(row.querySelector('.stepline').querySelector('.tick').textContent,'✓');
+  assert.equal(row.querySelector('.tnext').hidden,true);
+  h.run("uiLanguage='en';refreshUILanguage()");
+  assert.equal(row.querySelector('.tname').textContent,'Perfumer-band model · GaAs');assert.equal(row.querySelector('.tdur').textContent,'12 s');
+  assert.match(row.querySelector('.tsum').textContent,/^Band gap 1\.000 eV, direct \(semiconductor\)\./);
+  assert.deepEqual(['toolDuration(400)','toolDuration(59400)','toolDuration(95000)','toolDuration(3723000)'].map(code=>h.run(code)),['under 1 s','59 s','1 min 35 s','1 h 2 min']);
+  h.run("uiLanguage='zh'");
+  assert.deepEqual(['toolDuration(400)','toolDuration(95000)','toolDuration(3723000)'].map(code=>h.run(code)),['不到 1 秒','1 分 35 秒','1 小时 2 分']);
+  // Titles of other tools: stacks by their layers, a relaxation by its formula, searches without a material.
+  h.context.stack={heterostructure:{label:'MoSe2/WSe2'}};
+  assert.equal(h.run("toolTarget('{\"layers\":[\"a.json\",\"b.json\"]}',stack)"),'MoSe₂/WSe₂');
+  assert.equal(h.run("toolTarget('{\"layers\":[\"uploads/MoSe2.cif\",\"uploads/WSe2.cif\"]}',null)"),'MoSe₂/WSe₂');
+  assert.equal(h.run("toolTarget('{\"structure_spec\":\"{\\\\\"lattice\\\\\":[]}\"}',null)"),'','An inline structure has no name before its result');
+  h.event({type:'tool_call',name:'web_search',call_id:'w',arguments:'{"query":"GaAs band gap"}'});
+  assert.equal(h.$('#msgs').children.at(-1).querySelector('.tname').textContent,'Google Search');
+});
+
+test('a result replayed from history is timed by its saved timestamps, and a result without its call has no time',()=>{
+  const h=harness({language:'zh'});h.$('#msgs').classList.add('replay');
+  h.event({type:'tool_call',name:'inspect_structure',call_id:'saved',arguments:'{"structure_spec":"Si"}',timestamp:1000});
+  h.event({type:'tool_result',name:'inspect_structure',call_id:'saved',result:{formula:'Si2',n_atoms:2},timestamp:21000});
+  const timed=h.$('#msgs').children.at(-1);assert.equal(timed.querySelector('.tdur').textContent,'20 秒');
+  h.event({type:'tool_call',name:'inspect_structure',call_id:'untimed',arguments:'{}'});
+  h.event({type:'tool_result',name:'inspect_structure',call_id:'untimed',result:{formula:'Si2',n_atoms:2}});
+  assert.equal(h.$('#msgs').children.at(-1).querySelector('.tdur').textContent,'','Saved events without timestamps show no invented duration');
+  h.event({type:'tool_result',name:'inspect_structure',call_id:'orphan',result:{formula:'Ge2',n_atoms:2},timestamp:5000});
+  assert.equal(h.$('#msgs').children.at(-1).querySelector('.tdur').textContent,'');
+});
+
+test('a step that did not succeed states its cause and the next step; the raw message is folded away',()=>{
+  const h=harness({language:'zh'});h.run(resultsView);
+  const raw='BAND_CELL_TOO_SMALL: this Si2 cell has 8 valence electrons, which fill 4 bands. Perfumer-band model predicts the six highest occupied and six lowest empty bands.';
+  h.event({type:'tool_call',name:'predict_band_structure',call_id:'si',arguments:'{"structure_spec":"Si"}'});
+  h.event({type:'tool_result',name:'predict_band_structure',call_id:'si',isError:true,status:'failed',result:{},summary:'工具执行失败，详情见错误记录。',raw_summary:raw});
+  const row=h.$('#msgs').children.at(-1),folds=()=>row.querySelector('.tool-detail').children.filter(node=>node.className==='tool-raw');
+  assert.equal(row.dataset.outcome,'failed');assert.equal(row.querySelector('.stepline').querySelector('.tick').textContent,'×');
+  assert.equal(row.querySelector('.tsum').textContent,'Si₂ 晶胞只有 8 个价电子，Perfumer-band model 需要至少 12 个（6 条占据带）。');
+  assert.equal(row.querySelector('.tnext').textContent,'下一步：换用原子更多的晶胞，例如 2×2×2 超胞。');assert.equal(row.querySelector('.tnext').hidden,false);
+  assert.equal(folds().at(-1).children[0].textContent,'原始信息');assert.equal(folds().at(-1).children[1].textContent,raw);
+  h.run("uiLanguage='en';refreshUILanguage()");
+  assert.equal(row.querySelector('.tsum').textContent,'The Si₂ cell has 8 valence electrons; Perfumer-band model needs at least 12 (six occupied bands).');
+  assert.equal(row.querySelector('.tnext').textContent,'Next: Use a cell with more atoms, for example a 2×2×2 supercell.');
+  assert.equal(folds().at(-1).children[0].textContent,'Raw message');
+});
+
+test('known error codes are explained in both languages; an unknown one keeps the worker\'s words',()=>{
+  const h=harness(),api=h.context.window.PerfumerUI,fail=(raw_summary,name='relax_structure')=>api.toolFailure({name,isError:true,result:{},raw_summary});
+  const cases=[
+    ['QE_NOT_INSTALLED: Quantum ESPRESSO is not set up on this computer, so relax_structure cannot run.',/尚未安装 Quantum ESPRESSO/,/设置 > 依赖与模型/,/not installed/,/Settings > Dependencies & models/],
+    ['QE_LAUNCH_FAILED: Quantum ESPRESSO stopped before its first ionic step. Last output: \u0000W\u0000s\u0000l',/Quantum ESPRESSO 没有启动成功/,/设置 > 依赖与模型.+重新弛豫/,/did not start/,/Settings > Dependencies & models/],
+    ['STRUCTURE_NOT_FOUND: uploads/missing.cif is not a file in this conversation. Files here: a.cif.',/没有找到结构文件 uploads\/missing\.cif/,/上传结构文件/,/uploads\/missing\.cif was not found/,/Upload the structure file/],
+    ['"MoS2" is a formula or material ID, not a structure file. Find it with search_material_library.',/“MoS2”是化学式或材料编号/,/材料库/,/"MoS2" is a formula or material ID/,/material library/],
+    ['PARTIAL_OCCUPANCY: alloy.cif has sites with fractional occupancy (Si 0.5; Ge 0.5).',/部分占位/,/有序结构或超胞/,/partially occupied/,/ordered structure/],
+    ['ATOMS_OVERLAP: atoms 0 (Ga) and 1 (As) are 0.00 A apart.',/Ga 与 As 相距 0\.00 Å/,/分数坐标/,/Ga and As are 0\.00 Å apart/,/fractional/],
+    ['KPATH: cannot read the path "G-Q".',/k 点路径无法识别/,/Γ-M-K-Γ/,/k path could not be read/,/Γ-M-K-Γ/],
+    ['HETERO_LATTICE: no common cell within 5% strain.',/无法匹配/,/应变/,/do not match/,/strain/],
+    ['Insufficient available memory for this calculation.',/可用内存不足/,/关闭其他占用内存的程序/,/Not enough free memory/,/memory-heavy/],
+  ];
+  for(const [raw,zhCause,zhNext,enCause,enNext] of cases){
+    h.run("uiLanguage='zh'");let failure=fail(raw);assert.match(failure.cause,zhCause,raw);assert.match(failure.next,zhNext,raw);
+    h.run("uiLanguage='en'");failure=fail(raw);assert.match(failure.cause,enCause,raw);assert.match(failure.next,enNext,raw);
+    assert.equal(failure.raw,raw.replace(/\u0000/g,''),'The raw message is kept, without unprintable characters');
+  }
+  const unknown=fail('worker exit 1: Traceback (most recent call last):\n  File "x.py", line 3\nKeyError: \'frac\'');
+  assert.equal(unknown.cause,"Did not succeed: 'frac'");assert.equal(unknown.next,'');assert.match(unknown.raw,/Traceback/);
+  assert.equal(api.toolFailure({name:'predict_band_structure',result:{eigenvalues_ev:[]}}),null,'A successful step has no failure');
+  // Saved by earlier versions: Quantum ESPRESSO was started and returned no step.
+  const stalled={name:'relax_structure',result:{refinement_run:true,converged:false,phases:[{id:'ai',steps:0}],qe:{trajectory:[],error:'QE did not reach verified convergence.'}}};
+  h.run("uiLanguage='zh'");assert.match(api.toolFailure(stalled).cause,/Quantum ESPRESSO 没有启动成功/);assert.match(api.toolSummary(stalled),/Quantum ESPRESSO 没有启动成功/);
+  assert.equal(api.toolFailure({name:'relax_structure',result:{refinement_run:true,converged:false,qe:{trajectory:[{step:0,energy_ev:-1,fmax_ev_per_A:.2}]}}}),null,'A relaxation that ran and stopped early is unconverged, not a start-up failure');
+  assert.equal(api.toolFailure({name:'relax_structure',result:{refinement_run:false,ai_converged:false,phases:[{id:'ai',steps:30}]}}),null);
+  h.event({type:'tool_call',name:'relax_structure',call_id:'old',arguments:'{"structure_spec":"GaAs"}'});h.event({type:'tool_result',call_id:'old',...stalled});
+  const row=h.$('#msgs').children.at(-1);assert.equal(row.dataset.outcome,'failed');assert.equal(row.querySelector('.stepline').querySelector('.tick').textContent,'×');
+  assert.match(row.querySelector('.tnext').textContent,/^下一步：在“设置 > 依赖与模型”中检查/);
+});
+
+test('the band pane states one headline; the other facts, the path and the energy zero follow in one line',()=>{
+  const h=harness({language:'zh'});
+  // The model put the valence band maximum at +0.200 eV: the plot is shifted to it and the facts give the model's value.
+  const rows=vbRows.map(value=>value+1.2),res={...vbResult(),eigenvalues_ev:[[rows,rows.map((value,index)=>index<6?value-.5:value+.5),rows]],kpath_x:[0,1,2],highsym_labels:{G:[0],X:[1],M:[2]}};
+  const before=JSON.stringify(res);h.context.res=res;h.run('drawBand(res)');
+  const [head,facts]=h.$('#bandSummary').children,pairs=()=>h.$('#bandSummary').children.at(-1).children.map(item=>item.children.map(node=>node.textContent));
+  assert.equal(head.className,'band-headline');assert.equal(head.children.map(node=>node.textContent).join(''),'1.000 eV · 直接带隙 · 半导体');
+  assert.equal(facts.className,'band-facts');
+  assert.deepEqual(pairs().map(pair=>pair[0]),['价带顶','导带底','对应波长','路径','能量零点']);
+  assert.deepEqual(pairs().slice(-2),[['路径','Γ–X–M（3 个 k 点）'],['能量零点','价带顶（模型原值 +0.200 eV）']]);
+  let chart=h.charts.at(-1).option;
+  assert.equal(chart.yAxis.name,'E − E{sub|VBM} (eV)');assert.equal(chart.yAxis.nameTextStyle.rich.sub.verticalAlign,'bottom');
+  const edgeMarks=option=>[...option.series].flatMap(series=>[...(series.markPoint?.data||[])]),marks=edgeMarks(chart);
+  assert.deepEqual(marks.map(mark=>[mark.label.formatter,mark.coord[0],+mark.coord[1].toFixed(6)]),[['VBM',0,0],['CBM',0,1]],'Both edges are at the first point of the path; the plot puts the valence edge on zero');
+  assert.deepEqual(marks.map(mark=>[mark.label.position,mark.label.offset[1]>0]),[['right',true],['right',false]],'Edge markers at the start of the path are labelled inside the plot, clear of the axis ticks');
+  assert.equal(JSON.stringify(res),before,'Saved energies stay as predicted');
+  h.run("uiLanguage='en';drawBand(res)");
+  assert.equal(h.$('#bandSummary').children[0].children.map(node=>node.textContent).join(''),'1.000 eV · direct gap · semiconductor');
+  assert.deepEqual(pairs().slice(-2),[['Path','Γ–X–M (3 k-points)'],['Energy zero','VBM (model value +0.200 eV)']]);
+  // Edges in the middle of the path keep their labels below and above; at the end of the path they turn inwards.
+  const middle={...vbResult(),eigenvalues_ev:[[vbRows.map((value,index)=>index<6?value-1:value+1),vbRows,vbRows.map((value,index)=>index<6?value-1:value+1)]],kpath_x:[0,1,2],highsym_labels:{G:[0],X:[1],M:[2]}};
+  h.context.res=middle;h.run('drawBand(res)');
+  assert.deepEqual(edgeMarks(h.charts.at(-1).option).map(mark=>mark.label.position),['bottom','top']);
+  const last={...middle,eigenvalues_ev:[[middle.eigenvalues_ev[0][0],middle.eigenvalues_ev[0][0],vbRows]]};
+  h.context.res=last;h.run('drawBand(res)');
+  assert.deepEqual(edgeMarks(h.charts.at(-1).option).map(mark=>mark.label.position),['left','left']);
+  // A path with a jump is written with "|"; the Fermi convention names the Fermi level; a metal is the headline.
+  const metal={convention:'fermi',eigenvalues_ev:[[vbRows.map(value=>value+.5),vbRows.map(value=>value-.5),vbRows,vbRows]],kpath_x:[0,1,1,2],segment_breaks:[2],highsym_labels:{G:[0],K:[1],U:[2],X:[3]}};
+  h.context.res=metal;h.run("uiLanguage='zh';drawBand(res)");
+  chart=h.charts.at(-1).option;assert.equal(chart.yAxis.name,'E − E{sub|F} (eV)');
+  assert.match(h.$('#bandSummary').children[0].children.map(node=>node.textContent).join(''),/^金属 · 第 .+ 条带穿过费米能级$/);
+  assert.deepEqual(pairs(),[['路径','Γ–K | U–X（4 个 k 点）'],['能量零点','费米能级']]);
+  // Without an analysis there is no headline, only the path.
+  h.context.res={eigenvalues_ev:[[[1,2],[1.5,2.5]]],kpath_x:[0,1]};h.run('drawBand(res)');
+  assert.equal(h.$('#bandSummary').children.length,1);assert.deepEqual(pairs(),[['k 点','2']]);assert.equal(h.charts.at(-1).option.yAxis.name,'E (eV)');
+});
+
+test('with two spin channels the headline covers both and the note describes the channel shown',()=>{
+  const h=harness({language:'zh'}),res={...vbResult(),eigenvalues_ev:[[vbRows,vbRows],[vbRows.map((value,index)=>index<6?value-.4:value),vbRows.map((value,index)=>index<6?value-.4:value)]]};
+  h.context.res=res;h.run('drawBand(res)');
+  const facts=h.$('#bandSummary').children.at(-1).children.map(item=>item.children.map(node=>node.textContent));
+  assert.deepEqual(facts[0],['范围','两个自旋通道合计']);
+  assert.match(h.$('#band-spin-note').textContent,/^自旋向上 ↑：带隙 1\.000 eV，直接带隙（半导体）。/);
+  h.run('bandView.spin=1;drawBand(res)');assert.match(h.$('#band-spin-note').textContent,/^自旋向下 ↓：带隙 1\.400 eV/);
+  h.run("uiLanguage='en';drawBand(res)");assert.match(h.$('#band-spin-note').textContent,/^Spin down ↓: Band gap 1\.400 eV/);
+});
+
+test('the relaxation summary says plainly when Quantum ESPRESSO did not start or has not run yet',()=>{
+  const h=harness({language:'zh'}),point=(step,fmax)=>({step,phase:'ai',energy_ev:-10-step,fmax_ev_per_A:fmax});
+  const base={trajectory:[point(0,.4),point(1,.1)],phases:[{id:'ai',name:'Perfumer-relax model',steps:1,converged:true,fmax_target_ev_per_A:.15}],ai_converged:true,converged:false};
+  const text=()=>h.$('#relaxsummary').children.map(node=>node.textContent),draw=res=>{h.context.res=res;h.run('drawRelax(res)');};
+  draw({...base,refinement_run:true,qe:{trajectory:[],converged:false}});
+  assert.equal(text()[0],'Quantum ESPRESSO 没有启动成功');assert.match(text()[1],/设置 > 依赖与模型/);assert.equal(h.$('#relaxsummary').dataset.state,'failed');
+  h.run("uiLanguage='en'");draw({...base,refinement_run:true,qe:{trajectory:[],converged:false}});
+  assert.equal(text()[0],'Quantum ESPRESSO did not start');assert.match(text()[1],/Settings > Dependencies & models/);
+  // The first phase keeps its own force target line, and the axis has no ticks from rounding noise.
+  const chart=h.charts.at(-1).option;assert.equal(chart.series[0].markLine.data[0].yAxis,.15);
+  h.run("uiLanguage='zh'");draw({...base,trajectory:[point(0,.4),point(1,.3)],ai_converged:false,refinement_run:false,phases:[{...base.phases[0],converged:false}]});
+  assert.equal(text()[0],'Perfumer-relax model 尚未达到受力目标 · Quantum ESPRESSO 尚未运行');assert.match(text()[1],/最大原子力：0\.3 eV\/Å；目标 ≤ 0\.15 eV\/Å/);assert.equal(h.$('#relaxsummary').dataset.state,'open');
+  draw({...base,refinement_run:true,converged:true,fmax_final_ev_per_A:.01,fmax_target_ev_per_A:.05,qe:{converged:true,trajectory:[{step:0,energy_ev:-5,fmax_ev_per_A:.01}]}});
+  assert.equal(text()[0],'QE 已收敛');assert.equal(h.$('#relaxsummary').dataset.state,'converged');
+  // A forces-at-zero record (symmetric cell) still gets a readable axis.
+  draw({...base,trajectory:[{step:0,phase:'ai',energy_ev:-1,fmax_ev_per_A:1.6e-16}],refinement_run:true,qe:{trajectory:[]}});
+  const axis=h.charts.at(-1).option.yAxis,upper=axis.max({max:1.6e-16});assert(upper>=.15&&upper<=.2,String(upper));
+  draw({trajectory:[point(0,.4)],phases:[{name:'AI relaxation',steps:1,converged:true}]});
+  assert.equal(text()[0],'预弛豫记录 · 无 QE 收敛结果','A legacy record without a QE stage keeps its neutral wording');
 });

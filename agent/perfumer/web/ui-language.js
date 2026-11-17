@@ -89,6 +89,8 @@
       return pick(`Perfumer-relax model：${match[1]}/${match[2]} 步，最大力 ${match[3]} eV/Å。`,`Perfumer-relax model: ${match[1]}/${match[2]} steps, maximum force ${match[3]} eV/Å.`);
     if((match=original.match(/QE (?:ionic evaluation |第 )(\d+).*?(?:total energy\s*=|总能量)\s*([\d.eE+-]+)/)))
       return pick(`Quantum ESPRESSO：第 ${match[1]} 次能量评估，${match[2]} Ry。`,`Quantum ESPRESSO: energy evaluation ${match[1]}, ${match[2]} Ry.`);
+    if((match=original.match(/(?:Monolayer prepared|单层制备完成)[:：]\s*(\d+)\s*(?:->|→)\s*(\d+)/)))
+      return pick(`单层制备完成：${match[1]} → ${match[2]} 个原子。`,`Monolayer prepared: ${match[1]} → ${match[2]} atoms.`);
     if(/pre-relaxation started|预弛豫已开始/.test(original))return pick('Perfumer-relax model 已开始。','Perfumer-relax model started.');
     if(/Preparing real QE|正在准备真实 QE/.test(original))return pick('Perfumer-relax model 已收敛，正在准备 Quantum ESPRESSO。','Perfumer-relax model converged; preparing Quantum ESPRESSO.');
     if(/Waiting for local QE|等待本地 QE/.test(original))return pick('正在等待本地 Quantum ESPRESSO 计算资源。','Waiting for local Quantum ESPRESSO resources.');
@@ -96,10 +98,73 @@
     if(/retry|重试|retrying/i.test(original))return pick('连接暂时不可用，正在重试。','The connection is temporarily unavailable; retrying.');
     return pick('任务正在执行。','Task in progress.');
   }
+  /* ---------- a step that did not succeed: its cause in plain words and what to do next ---------- */
+  const SETTINGS=['“设置 > 依赖与模型”','Settings > Dependencies & models'];
+  const typeset=formula=>window.PerfumerResultsView?.prettyFormula(formula,{reduce:false})||formula;
+  // [pattern, match => [[cause zh, cause en], [next zh, next en]]], in order; the first match explains the error.
+  const FAILURES=[
+    [/BAND_CELL_TOO_SMALL(?:: this (\S+) cell has ([\d.]+) valence electrons)?/,m=>[
+      m[1]?[`${typeset(m[1])} 晶胞只有 ${m[2]} 个价电子，Perfumer-band model 需要至少 12 个（6 条占据带）。`,`The ${typeset(m[1])} cell has ${m[2]} valence electrons; Perfumer-band model needs at least 12 (six occupied bands).`]
+        :['这个晶胞的价电子少于 12 个，Perfumer-band model 需要至少 6 条占据带。','This cell has fewer than 12 valence electrons; Perfumer-band model needs at least six occupied bands.'],
+      ['换用原子更多的晶胞，例如 2×2×2 超胞。','Use a cell with more atoms, for example a 2×2×2 supercell.']]],
+    [/QE_NOT_INSTALLED/,()=>[['这台电脑尚未安装 Quantum ESPRESSO，结构弛豫无法进行。','Quantum ESPRESSO is not installed on this computer, so structure relaxation cannot run.'],
+      [`在${SETTINGS[0]}中安装 Quantum ESPRESSO；不弛豫也可以直接预测能带。`,`Install Quantum ESPRESSO in ${SETTINGS[1]}; bands can be predicted without relaxation.`]]],
+    [/QE_LAUNCH_FAILED/,()=>[['Quantum ESPRESSO 没有启动成功，没有得到弛豫结果。','Quantum ESPRESSO did not start, so there is no relaxation result.'],
+      [`在${SETTINGS[0]}中检查 Quantum ESPRESSO 的安装，然后重新弛豫。`,`Check the Quantum ESPRESSO installation in ${SETTINGS[1]}, then relax again.`]]],
+    [/No configured QE pseudopotential for: ([A-Za-z, ]+)/,m=>[[`Quantum ESPRESSO 缺少 ${m[1].trim()} 的赝势。`,`Quantum ESPRESSO has no pseudopotential for ${m[1].trim()}.`],
+      [`在${SETTINGS[0]}中重新安装 Quantum ESPRESSO 的赝势库。`,`Reinstall the Quantum ESPRESSO pseudopotential library in ${SETTINGS[1]}.`]]],
+    [/"([^"]+)" is a formula or material ID, not a structure file/,m=>[[`“${m[1]}”是化学式或材料编号，不是结构文件。`,`"${m[1]}" is a formula or material ID, not a structure file.`],
+      ['上传结构文件，或让助手在材料库中检索这个材料。','Upload the structure file, or ask the assistant to search the material library.']]],
+    [/STRUCTURE_NOT_FOUND(?:: (.+?) is not a file in this conversation)?/,m=>[[m[1]?`没有找到结构文件 ${m[1]}。`:'没有找到这个结构文件。',m[1]?`The structure file ${m[1]} was not found.`:'The structure file was not found.'],
+      ['上传结构文件，或让助手在材料库中检索这个材料。','Upload the structure file, or ask the assistant to search the material library.']]],
+    [/PARTIAL_OCCUPANCY/,()=>[['结构中有部分占位（无序）的位点。','The structure has partially occupied (disordered) sites.'],
+      ['提供每个位点只有一个完整原子的有序结构或超胞。','Provide an ordered structure or supercell with one whole atom on each site.']]],
+    [/ATOMS_OVERLAP(?:: atoms \d+ \((\w+)\) and \d+ \((\w+)\) are ([\d.]+) A)?/,m=>[
+      m[1]?[`结构中有原子位置重叠：${m[1]} 与 ${m[2]} 相距 ${m[3]} Å。`,`Atoms overlap in the structure: ${m[1]} and ${m[2]} are ${m[3]} Å apart.`]:['结构中有原子位置重叠。','Atoms overlap in the structure.'],
+      ['检查坐标是否为分数坐标，以及晶格矢量的单位是否为 Å。','Check that the coordinates are fractional and that the lattice vectors are in Å.']]],
+    [/XYZ_NO_LATTICE/,()=>[['XYZ 文件没有晶格信息。','The XYZ file has no lattice.'],['使用带 Lattice= 的扩展 XYZ，或提供 CIF / POSCAR。','Use extended XYZ with Lattice=, or provide CIF / POSCAR.']]],
+    [/STRUCTURE_FILE|STRUCTURE_JSON|QE_INPUT|Supported structure files are/,()=>[['结构文件无法读取。','The structure file could not be read.'],
+      ['可读取 CIF、POSCAR/CONTCAR、带晶格的扩展 XYZ、XSF、Quantum ESPRESSO 输入或输出，以及 JSON。','Readable formats: CIF, POSCAR/CONTCAR, extended XYZ with a lattice, XSF, Quantum ESPRESSO input or output, and JSON.']]],
+    [/HETERO_LATTICE/,()=>[['各层的面内晶格在允许的应变范围内无法匹配，未能堆叠。','The in-plane lattices of the layers do not match within the allowed strain, so they were not stacked.'],
+      ['调大允许的应变，或换用晶格更接近的层。','Allow more strain, or use layers with closer lattices.']]],
+    [/HETERO_LAYER/,()=>[['所给结构不是二维层或层状晶体，无法用于堆叠。','A given structure is neither a 2D layer nor a layered crystal, so it cannot be stacked.'],
+      ['提供单层结构或层状晶体。','Provide monolayers or layered crystals.']]],
+    [/HETERO_/,()=>[['异质结堆叠参数有误。','The heterostructure settings are invalid.'],['','']]],
+    [/KPATH/,()=>[['k 点路径无法识别。','The k path could not be read.'],
+      ['可以写成 Γ-M-K-Γ、带分数坐标的点，或 Quantum ESPRESSO 的 K_POINTS crystal_b 块。','Write it as Γ-M-K-Γ, as points with fractional coordinates, or as a Quantum ESPRESSO K_POINTS crystal_b block.']]],
+    [/SUPERCELL/,()=>[['超胞参数有误。','The supercell setting is invalid.'],['repeat 需要三个 1–8 的整数，例如 [2, 2, 1]。','repeat takes three integers from 1 to 8, for example [2, 2, 1].']]],
+    [/Insufficient available memory/,()=>[['可用内存不足，计算没有启动。','Not enough free memory, so the calculation did not start.'],
+      ['关闭其他占用内存的程序后重试；这与结构大小无关。','Close other memory-heavy programs and try again; this is unrelated to the size of the structure.']]],
+    [/Scientific resource wait|Scientific queue is full/,()=>[['另一项计算仍在运行，这一步等待超时。','Another calculation is still running, and this step timed out waiting for it.'],['等它结束后再试。','Try again after it finishes.']]],
+    [/No verified QE-relaxed structure|Run relax_structure first|QE has not converged|QE relaxation has not converged/,()=>[['这个结构还没有通过 QE 弛豫，无法按弛豫后的结构预测。','This structure has no verified QE relaxation, so bands of the relaxed geometry cannot be predicted.'],
+      ['可以直接预测输入结构；需要弛豫后的能带时先完成弛豫。','Predict the input structure directly, or complete a relaxation first.']]],
+    [/Cannot identify separate 2D bonded layers/,()=>[['这个结构不是层状结构，无法提取单层。','The structure is not layered, so no monolayer can be extracted.'],['按体相结构直接计算。','Calculate it as a bulk crystal.']]],
+  ];
+  const readable=value=>String(value??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f�]+/g,'').trim();
+  /* {cause, next, raw} for a tool result that did not succeed, otherwise null. `raw` is the worker's own message. */
+  function toolFailure(event){
+    const result=event?.result||{};
+    // Saved by earlier versions: the Quantum ESPRESSO stage was started and returned no step at all.
+    if(['relax_structure','continue_relax'].includes(event?.name)&&!event.isError&&result.refinement_run===true&&!result.qe?.trajectory?.length
+      &&!result.qe?.runner?.cancelled&&!result.qe?.runner?.timed_out){
+      const [cause,next]=FAILURES.find(([pattern])=>pattern.test('QE_LAUNCH_FAILED'))[1]([]);
+      return {cause:pick(...cause),next:pick(...next),raw:readable(result.qe?.error||result.advice)};
+    }
+    if(!event?.isError)return null;
+    const raw=readable(event.raw_summary||result.error||'');
+    for(const [pattern,build] of FAILURES){
+      const match=raw.match(pattern);if(!match)continue;
+      const [cause,next]=build(match);return {cause:pick(...cause),next:pick(...next),raw};
+    }
+    // An unknown cause is shown as the worker reported it.
+    const line=(raw.split(/\r?\n/).map(text=>text.trim()).filter(Boolean).at(-1)||'').replace(/^worker exit \d+:\s*/,'').replace(/^(?:[\w.]+\.)?\w*(?:Error|Exception):\s*/,'');
+    const message=line.length>240?line.slice(0,240)+'…':line;
+    return {cause:message?pick('未成功：','Did not succeed: ')+message:pick('这一步没有成功。','This step did not succeed.'),next:'',raw:raw===message?'':raw};
+  }
   function toolSummary(event){
     if(event.status==='cancelled')return pick('已取消。','Cancelled.');
     if(event.status==='interrupted')return pick('已中断；未获得完整结果。','Interrupted; no complete result.');
-    if(event.isError)return pick('执行失败；展开查看记录。','Failed; expand to view the record.');
+    if(event.isError)return toolFailure(event).cause;
     const r=event.result||{},number=value=>Number.isFinite(value)?Number(value.toPrecision(6)):pick('未获得','unavailable');
     if(event.name==='generate_material_candidates')return pick(`已生成 ${r.candidate_count??r.candidates?.length??r.count??0} 个候选结构。`,`Generated ${r.candidate_count??r.candidates?.length??r.count??0} candidate structures.`);
     if(event.name==='screen_material_candidates')return pick('候选能带比较已完成，结果见记录。','Candidate band comparison completed; see the results.');
@@ -118,14 +183,16 @@
     if(['relax_structure','continue_relax'].includes(event.name)&&r.refinement_run===false)return pick(
       `${relaxLabel}：${r.phases?.[0]?.steps??0} 步，尚未达到受力目标；Quantum ESPRESSO 尚未运行。`,
       `${relaxLabel}: ${r.phases?.[0]?.steps??0} steps without reaching its force target; Quantum ESPRESSO has not run.`);
+    // Quantum ESPRESSO was started and returned nothing (saved by earlier versions): say that, not "not converged".
+    if(['relax_structure','continue_relax'].includes(event.name)&&toolFailure(event))return toolFailure(event).cause;
     if(['relax_structure','continue_relax'].includes(event.name))return pick(
       `${relaxLabel}：${r.phases?.[0]?.steps??0} 步；Quantum ESPRESSO ${r.qe&&r.converged?'已收敛':'未收敛'}；最大力 ${number(r.fmax_final_ev_per_A)} eV/Å。`,
       `${relaxLabel}: ${r.phases?.[0]?.steps??0} steps; Quantum ESPRESSO ${r.qe&&r.converged?'converged':'not converged'}; maximum force ${number(r.fmax_final_ev_per_A)} eV/Å.`);
     if(event.name==='predict_band_structure'){
-      const model=brandText(r.model_version||r.model_provenance?.model_version||r.provenance?.model_version||'Perfumer-band model');
+      // The step's title names the model; the summary is the result itself.
       const core=window.PerfumerBandAnalysis;
-      if(!core)return model+pick('：能带预测已完成。',': band prediction complete.');
-      return model+pick('：',': ')+core.summary(core.fromResult(r),uiLanguage==='zh'?'zh':'en');
+      if(!core)return pick('能带预测已完成。','Band prediction complete.');
+      return core.summary(core.fromResult(r),uiLanguage==='zh'?'zh':'en');
     }
     if(event.name==='inspect_structure'){const formula=r.reduced_formula||r.formula||'';
       return r.layer_count==null?pick(`${formula}：晶胞内 ${r.n_atoms??'?'} 个原子；三维晶体（非层状）。`,`${formula}: ${r.n_atoms??'?'} atoms in the cell; three-dimensional crystal (not layered).`)
@@ -133,6 +200,6 @@
     if(event.name==='prepare_structure')return pick(`单层制备：${r.preparation?.source_atoms??'?'} → ${r.preparation?.result_atoms??'?'} 个原子。`,`Monolayer prepared: ${r.preparation?.source_atoms??'?'} → ${r.preparation?.result_atoms??'?'} atoms.`);
     return pick('已完成；展开查看记录。','Completed; expand to view the record.');
   }
-  window.PerfumerUI={apply,brandText,brandAssistant,progress,toolSummary};
+  window.PerfumerUI={apply,brandText,brandAssistant,progress,toolSummary,toolFailure};
   apply();
 })();

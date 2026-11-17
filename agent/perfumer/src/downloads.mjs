@@ -56,8 +56,9 @@ export function downloadsMarkdown(files, existingReply = '', language = 'zh', se
   const origin = file => {
     const context = file.context;
     if (!context || !repeated.has(file.filename)) return '';
-    const parts = [context.material, context.kpoints ? context.kpoints + ' k' : '', context.spin ? (zh ? '自旋极化' : 'spin-polarised') : '', context.customPath ? (zh ? '自定义路径' : 'custom path') : '',
-      context.relaxed ? (zh ? '已弛豫结构' : 'relaxed geometry') : ''].filter(Boolean);
+    // The same words and order as the result picker (web/results-view.js qualifier()).
+    const parts = [context.material, context.spin ? (zh ? '双自旋' : 'two spin channels') : '', context.relaxed ? (zh ? 'QE 弛豫结构' : 'QE-relaxed') : '',
+      context.customPath ? (zh ? '自定义路径' : 'custom path') : '', context.kpoints ? context.kpoints + ' k' : ''].filter(Boolean);
     return parts.length ? (zh ? '（' + parts.join('，') + '）' : ' (' + parts.join(', ') + ')') : '';
   };
   return '\n\n'+

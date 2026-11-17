@@ -1,3 +1,13 @@
+# 1.5.6 — 2026-11-17 — Workspace interface: run timeline, band headline and result naming
+
+- Run process: the tool calls of a turn are one timeline card. Each step has a status dot, a title that names the material (`Perfumer-band model · GaAs`), the time it took (`12 s`) and its result in full; while a step runs the card shows its elapsed time and live progress.
+- A step that did not succeed has a red dot, its cause in plain words and the next step (`The Si₂ cell has 8 valence electrons; Perfumer-band model needs at least 12` / `Use a cell with more atoms`), with the worker's message folded under "Raw message". A turn the assistant answered reads "Completed · 1 unsuccessful" instead of "Failed", also in conversations saved by earlier versions.
+- Band pane: one headline (`1.447 eV · direct gap · semiconductor`), the other facts in one line of small text, and a plot that fills the remaining height, so it is whole without scrolling in a 1280×800 window. The y axis reads E − E_VBM (eV) or E − E_F (eV); the facts give the model's own value of the valence band maximum; VBM and CBM markers at an end of the path (both edges at Γ) are labelled inside the plot.
+- Result picker: one scheme for every entry: number, material, calculation, what distinguishes it, and the outcome unless completed (`3. GaAs — Band prediction · unrelaxed`, `4. GaAs — Band prediction · two spin channels · unrelaxed`, `7. MoSSe · Candidate 02`). The heading, source and record details take two compact lines; a structure the workers named themselves (`structure_monolayer`) is listed by its formula; the download list uses the same words.
+- Relaxation pane: when Quantum ESPRESSO did not start, the summary says so in red with where to check (Settings > Dependencies & models); a model phase that stopped before its force target says that Quantum ESPRESSO has not run.
+- Smallest window (1024×700): the Results tabs no longer scroll sideways; the selected tab keeps its text and the others show their icons with tooltips.
+- Scientific models, calculations and stored data are unchanged.
+
 # 1.5.5 — 2026-11-16 — Heterostructures, user k paths and audit fixes
 
 - Structure files are recognised from their content: CIF, POSCAR/CONTCAR, extended XYZ, XSF, Quantum ESPRESSO `pw.x` input and output, and JSON, with a byte-order mark or in UTF-16. Quantum ESPRESSO inputs are read for every `ibrav`; before, only `ibrav = 0` was read and other inputs made the assistant retry until the run stopped. Partially occupied CIF sites (previously read as an ordered crystal), XYZ without a lattice, overlapping atoms and malformed JSON are refused with their reason.

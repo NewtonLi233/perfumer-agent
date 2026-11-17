@@ -65,29 +65,43 @@
     return stack.label.split('/').map(part=>prettyFormula(part,{reduce:false})).join('/')+(stack.stacking&&stack.stacking!=='custom'?' · '+stack.stacking:'');
   }
   /* The heading and option name of a record: a stack by its layers, a built candidate by its ordered formula and
-     candidate number ("Ga₂AsP · 候选 3"), anything else by its readable identity. */
+     the number of its candidate file ("Ga₂AsP · 候选 03"), anything else by its readable identity. */
+  // Names the workers give a structure that has none ("structure", "structure_monolayer", "structure_2x2x2",
+  // "relaxed") say nothing about the material; its formula does.
+  const GENERATED_NAME=/^(?:structure|relaxed)(?:_monolayer)?(?:_\d+x\d+x\d+)?$/i;
   function materialName(record,identity,ui=(zh,en)=>en){
     const stack=stackName(record);if(stack)return stack;
     if(builtMaterial(record)){const formula=formulaOf(record);
-      if(formula){const number=candidateNumber(record);return prettyFormula(formula,{order:true})+(number?' · '+ui('候选','Candidate')+' '+number:'');}}
-    return displayLabel(identity)||String(identity??'');
+      if(formula){const number=candidateNumber(record);return prettyFormula(formula,{order:true})+(number?' · '+ui('候选','Candidate')+' '+String(number).padStart(2,'0'):'');}}
+    const parts=String(identity??'').split(' · ');
+    if(GENERATED_NAME.test(parts[0].trim())&&formulaOf(record))parts[0]=formulaOf(record);
+    return displayLabel(parts.join(' · '))||String(identity??'');
   }
-  /* One line per calculation: "2. GeSi · mp-123 — 能带预测 · 已完成"; a built candidate is "3. Ga₂AsP · 候选 2". */
-  /* What tells two calculations of one material apart: k points, spin channels, relaxed geometry. */
-  function qualifier(record,ui=(zh,en)=>en){
+  /* What tells two band calculations of one material apart, always in this order: spin channels, the geometry
+     that was predicted, a k path given by the user and, when `sampling` is set, the number of k points. */
+  function qualifier(record,ui=(zh,en)=>en,{sampling=true}={}){
     const band=record?.band,parts=[];
     if(band){
-      if(Array.isArray(band.kpath_x))parts.push(band.kpath_x.length+' k');
-      if(band.n_spin===2)parts.push(ui('自旋极化','spin-polarised'));
+      if(band.n_spin===2||band.raw_eigenvalues_ev?.length===2||band.eigenvalues_ev?.length===2)parts.push(ui('双自旋','two spin channels'));
+      const geometry=String(band.geometry_source||'');
+      if(band.material_library?.reused)parts.push(ui('材料库输入','library input'));
+      else if(/^qe-relaxed/i.test(geometry))parts.push(ui('QE 弛豫结构','QE-relaxed'));
+      else if(/unrelaxed/i.test(geometry))parts.push(ui('未弛豫','unrelaxed'));
       if(/given by the user|explicit/i.test(String(band.calculation_parameters?.kpath_source||'')))parts.push(ui('自定义路径','custom path'));
-      if(/^qe-relaxed/i.test(String(band.geometry_source||'')))parts.push(ui('已弛豫结构','relaxed geometry'));
+      if(sampling&&Array.isArray(band.kpath_x))parts.push(band.kpath_x.length+' k');
     }
     return parts.join(' · ');
   }
-  const optionLabel=(record,{identity,action,status,ui,distinguish=false})=>{
-    if(builtMaterial(record)&&formulaOf(record)&&!stackName(record))return `${record.sequence}. ${materialName(record,identity,ui)}`;
-    const extra=distinguish?qualifier(record,ui):'';
-    return `${record.sequence}. ${stackName(record)||displayLabel(identity)||identity} — ${action} · ${status}${extra?' · '+extra:''}`;
+  /* One line per calculation, in one scheme: number, material, what was calculated, what distinguishes it, and
+     the outcome when it is anything other than completed:
+       "3. GaAs — 能带预测 · 未弛豫"   "4. GaAs — 能带预测 · 双自旋 · 未弛豫"   "5. MoS₂ · slab — 结构弛豫 · 未收敛"
+     A generated candidate is one entry of its batch and is named by formula and number: "7. MoSSe · 候选 02".
+     `distinguish` adds the k-point count for records that would otherwise read the same. */
+  const optionLabel=(record,{identity,action,status,ui=(zh,en)=>en,distinguish=false})=>{
+    const candidate=!!record?.candidateId&&!!formulaOf(record)&&!stackName(record);
+    const detail=candidate?'':[action,qualifier(record,ui,{sampling:distinguish})].filter(Boolean).join(' · ');
+    const outcome=record?.status==='completed'?'':status;
+    return `${record.sequence}. ${materialName(record,identity,ui)}${detail?' — '+detail:''}${outcome?' · '+outcome:''}`;
   };
 
   /* ---------- unit cell geometry ---------- */

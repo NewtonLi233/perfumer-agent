@@ -29,6 +29,22 @@
   });
   syncTabs();
 
+  // In a narrow Results column the tab row does not scroll: the selected tab keeps its text and the others show
+  // their icons, each with its name as a tooltip. A still narrower column shows icons only.
+  const tabBar=document.querySelector('#artabs');
+  function fitTabs(){
+    tabs.forEach(tab=>{const name=tab.querySelector('span')?.textContent.trim()||'';tab.title=name;tab.setAttribute('aria-label',name);});
+    if(!tabBar.clientWidth)return;
+    tabBar.classList.remove('compact','icons');
+    if(tabBar.scrollWidth<=tabBar.clientWidth+1)return;
+    tabBar.classList.add('compact');
+    if(tabBar.scrollWidth>tabBar.clientWidth+1)tabBar.classList.add('icons');
+  }
+  new ResizeObserver(fitTabs).observe(tabBar);
+  window.addEventListener('perfumer:language',fitTabs);
+  tabs.forEach(tab=>tab.addEventListener('click',fitTabs));
+  fitTabs();
+
   // Keep asynchronous Save/Load paths and every close mechanism on the same focus lifecycle.
   const triggers=new Map(),opened=new Set(),background=new Map();let backgroundScroll=null;
   const dialogs=['modal','memoryModal','deleteModal'].map(id=>document.getElementById(id));

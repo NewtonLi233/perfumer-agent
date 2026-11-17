@@ -658,6 +658,12 @@ function bandZeroShift(res,analysis){
   const top=analysis?.vbm_ev;
   return vb&&analysis?.band_gap_ev>0&&Number.isFinite(top)&&Math.abs(top)>1e-6?top:0;
 }
+/* Which energy the plot's zero stands for: 'vbm' (a gapped vb-convention result), 'fermi', or null when neither is stated. */
+function bandEnergyZero(res,analysis){
+  const reference=res?.energy_reference||res?.analysis?.energy_reference;
+  if(['fermi_zero','fermi_level'].includes(reference)||res?.convention==='fermi')return 'fermi';
+  return (['shared_vbm_zero','valence_band_maximum'].includes(reference)||['vb','vbm'].includes(res?.convention))&&analysis?.band_gap_ev>0?'vbm':null;
+}
 function positionHsLabels(res){
   const wrap=$("#bandswrap"),lbl=wrap.querySelector("#hslabels");
   if(!lbl||!_bandChart||!wrap.clientWidth)return;
@@ -682,7 +688,8 @@ function relayoutCharts(){
 }
 let _relayoutTimer=null;
 function scheduleRelayout(){ clearTimeout(_relayoutTimer); _relayoutTimer=setTimeout(relayoutCharts,190); }
-new ResizeObserver(scheduleRelayout).observe($("#rescol"));
+// The band plot fills the height left under its key figures, so it is refitted when they change height too.
+for(const node of [$("#rescol"),$("#bandswrap")])new ResizeObserver(scheduleRelayout).observe(node);
 window.addEventListener("resize",scheduleRelayout);
 
 /* ---------- message DOM ---------- */
@@ -707,15 +714,21 @@ function addStatus(text){ const follow=nearLatest(); const d=document.createElem
   msgs.appendChild(d); followLatest(follow); return d; }
 
 const openTools={};
+/* One step of the run process: a timeline row with its state, a title that names the material, the time it took
+   and its result in full. The row opens to the step's input and recorded details. */
 function addToolStep(name,summary,args,callId,event){
   const follow=nearLatest();
   const d=document.createElement("div"); d.className="msg tool";
   d.dataset.tool=name;
   d.dataset.callId=callId||name;
-  d.innerHTML=`<details class="tool-log"><summary class="stepline working"><span class="tool-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h10v3H7zM7 5H5v16h14V5h-2M8 11h8M8 15h8"/></svg></span><span class="tick"></span><span class="tname"></span>
-    <span class="tsum"></span></summary><div class="tool-detail"><div class="input-label">${ui('输入','Input')}</div><pre class="targs"></pre><div class="log-lines"></div></div></details>`;
-  d.querySelector('.tname').textContent=prettyName(name);
+  d.toolArgs=args;
+  // Timed from the call itself; a result imported without its call has no start.
+  if(event?.type==='tool_call'){const started=Number(event.timestamp)>0?Number(event.timestamp):msgs.classList.contains('replay')?0:Date.now();if(started)d.dataset.started=String(started);}
+  d.innerHTML=`<details class="tool-log"><summary class="stepline working"><span class="tool-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h10v3H7zM7 5H5v16h14V5h-2M8 11h8M8 15h8"/></svg></span><span class="tick"></span><span class="tname"></span><span class="tdur"></span>
+    <span class="tsum"></span><span class="tnext" hidden></span></summary><div class="tool-detail"><div class="input-label">${ui('输入','Input')}</div><pre class="targs"></pre><div class="log-lines"></div></div></details>`;
+  d.querySelector('.tname').textContent=toolTitle(d);
   d.querySelector('.tsum').textContent=summary||'';
+  paintToolTime(d);
   d.querySelector('.targs').textContent=(typeof args==='string'?args:JSON.stringify(args||{})).slice(0,1000);
   window.PerfumerResearch?.setup(d,args);
   if(window.PerfumerActivity)window.PerfumerActivity.add(msgs,d,uiLanguage,event);else msgs.appendChild(d); followLatest(follow);
@@ -734,24 +747,62 @@ function addProgress(value,event={}){
   followLatest(follow);
 }
 function toolRowFor(name,callId){return callId?openTools[callId]:Object.values(openTools).find(row=>row.dataset.tool===name);}
-// The reason a tool gave for failing, under its input in the expanded row.
-function showToolError(row){
-  const event=row?.toolResult;if(!event?.isError)return;
-  const text=String(event.raw_summary||event.result?.error||'').trim(),detail=row.querySelector('.tool-detail');
-  if(!text||!detail||detail.querySelector('.tool-error'))return;
-  const label=document.createElement('div'),box=document.createElement('pre');
-  label.className='input-label tool-error-label';label.textContent=ui('错误','Error');
-  box.className='tool-error';box.textContent=text.slice(0,2400);detail.append(label,box);
+/* The material a step works on: its formula once the result is known, before that the file or name it was given. */
+function toolTarget(args,result){
+  const view=window.PerfumerResultsView,formula=(text,options={order:true})=>view?.prettyFormula?view.prettyFormula(text,options):String(text);
+  const r=result&&typeof result==='object'?result:{};
+  if(typeof r.heterostructure?.label==='string'&&r.heterostructure.label)return r.heterostructure.label.split('/').map(part=>formula(part,{reduce:false})).join('/');
+  const known=[r.reduced_formula,r.formula,r.input_structure?.formula,r.structure?.formula,r.relaxed_structure?.formula].find(value=>typeof value==='string'&&value.trim());
+  if(known)return formula(known.trim());
+  let input={};try{input=typeof args==='string'?JSON.parse(args||'{}'):args||{};}catch{}
+  const label=spec=>typeof spec==='string'&&spec.trim()&&!/^[{[]/.test(spec.trim())?formula(spec.trim().replaceAll('\\','/').split('/').at(-1).replace(/\.(?:json|cif|vasp|poscar|xyz|xsf|in|pwi|out|pwo)$/i,'')):'';
+  if(Array.isArray(input?.layers))return input.layers.map(label).filter(Boolean).join('/');
+  return label(input?.structure_spec??input?.structure_path??input?.material_id??input?.formula??input?.query);
 }
-function finishToolStep(name,summary,isError=false,callId,status){
+function toolTitle(row){
+  // A web search shows its query in its own row; the conversation memory has no material.
+  const target=['web_search','fetch_web_page','memory_search'].includes(row.dataset.tool)?'':toolTarget(row.toolArgs,row.toolResult?.result);
+  return prettyName(row.dataset.tool)+(target?' · '+target:'');
+}
+function toolDuration(milliseconds){
+  const seconds=Math.round(milliseconds/1000),minutes=Math.floor(seconds/60);
+  if(seconds<1)return ui('不到 1 秒','under 1 s');
+  if(seconds<60)return ui(`${seconds} 秒`,`${seconds} s`);
+  if(minutes<60)return ui(`${minutes} 分 ${seconds%60} 秒`,`${minutes} min ${seconds%60} s`);
+  return ui(`${Math.floor(minutes/60)} 小时 ${minutes%60} 分`,`${Math.floor(minutes/60)} h ${minutes%60} min`);
+}
+// The time a step took, or has taken so far while it runs.
+function paintToolTime(row,now=Date.now()){
+  const node=row?.querySelector('.tdur');if(!node)return;
+  const start=Number(row.dataset.started),end=Number(row.dataset.ended),running=!row.dataset.outcome;
+  node.textContent=start>0&&end>=start?toolDuration(end-start):start>0&&running&&now>=start?toolDuration(now-start):'';
+}
+function paintToolClocks(){for(const row of Object.values(openTools)){paintToolTime(row);window.PerfumerActivity?.refresh(row);}}
+/* A step that did not succeed states its cause and the next step on the row; the worker's own message is folded
+   under "Raw message" in the opened row. */
+function showToolFailure(row){
+  const event=row?.toolResult,explain=window.PerfumerUI?.toolFailure;
+  const failure=!event?null:explain?explain(event):event.isError?{next:'',raw:String(event.raw_summary||event.result?.error||'').trim()}:null;
+  const next=row?.querySelector('.tnext'),detail=row?.querySelector('.tool-detail');
+  if(next){next.textContent=failure?.next?ui('下一步：','Next: ')+failure.next:'';next.hidden=!failure?.next;}
+  if(!detail)return;
+  detail.querySelector('.tool-raw')?.remove();
+  if(!failure?.raw)return;
+  const fold=document.createElement('details'),label=document.createElement('summary'),box=document.createElement('pre');
+  fold.className='tool-raw';label.textContent=ui('原始信息','Raw message');box.className='tool-error';box.textContent=failure.raw.slice(0,2400);
+  fold.append(label,box);detail.append(fold);
+}
+function finishToolStep(name,summary,isError=false,callId,status,event){
   const row=toolRowFor(name,callId); if(!row) return;
   row.dataset.outcome=status||(isError?'failed':'completed');
+  const ended=Number(event?.timestamp)>0?Number(event.timestamp):msgs.classList.contains('replay')?0:Date.now();
+  if(ended)row.dataset.ended=String(ended);
   const line=row.querySelector(".stepline");
   if(line){ line.classList.remove("working");
     const t=line.querySelector(".tick");
-    if(t) t.textContent=isError?'×':status==='unconverged'?'!':status==='cancelled'?'−':'✓';
-    if(isError) line.style.color='#b42318'; }
-  if(isError)showToolError(row);
+    if(t) t.textContent=isError||row.dataset.outcome==='failed'?'×':status==='unconverged'?'!':status==='cancelled'?'−':'✓'; }
+  if(!row.classList.contains('research-tool'))row.querySelector('.tname').textContent=toolTitle(row);
+  paintToolTime(row);showToolFailure(row);
   const s=row.querySelector(".tsum"); if(s&&summary){ s.textContent=summary; s.title=summary; }
   delete openTools[row.dataset.callId];window.PerfumerActivity?.refresh(row); }
 function prettyName(n){
@@ -854,8 +905,9 @@ function drawBand(res){
   const spinLabel=bandSpinLabel(bandView.spin,spinCount);
   const bandAnalysis=window.PerfumerBandAnalysis?.fromResult(res)||null;
   const edges=spinCount>1?bandAnalysis?.spin_channels?.[bandView.spin]:bandAnalysis;
-  const spinSummary=spinCount>1&&edges&&window.PerfumerBandAnalysis?' '+window.PerfumerBandAnalysis.summary(edges,uiLanguage):'';
-  spinNote.textContent=spinCount>1?ui(`当前显示：${spinLabel}。完整下载包含全部 ${spinCount} 个自旋通道的原始预测。`,`Showing ${spinLabel}. Complete downloads include raw predictions for all ${spinCount} spin channels.`)+spinSummary:'';
+  const spinSummary=spinCount>1&&edges&&window.PerfumerBandAnalysis?window.PerfumerBandAnalysis.summary(edges,uiLanguage):'';
+  spinNote.textContent=spinCount>1?ui(`${spinLabel}：`,`${spinLabel}: `)+(spinSummary||ui('当前显示的通道。','the channel shown.')):'';
+  spinNote.title=spinCount>1?ui(`完整下载包含全部 ${spinCount} 个自旋通道的原始预测。`,`Complete downloads include the raw predictions for all ${spinCount} spin channels.`):'';
   const display=window.PerfumerBandDisplay?.compute(res,currentConfig.band_smoothing!==false,bandView.spin)||{values:res.eigenvalues_ev?.[bandView.spin],smoothed:false,reason:'display_module_unavailable'};
   const S=display.values;
   if(!Array.isArray(S)||!S.length||!Array.isArray(S[0])||!S[0].length||!Array.isArray(res.kpath_x)||res.kpath_x.length!==S.length||!res.kpath_x.every(Number.isFinite)){
@@ -871,9 +923,11 @@ function drawBand(res){
   const zeroShift=legacy?0:bandZeroShift(res,bandAnalysis);
   $('#bandSmoothing').disabled=legacy;
   $('#band-display-note').textContent='';
-  const notes=[],facts=window.PerfumerBandAnalysis?window.PerfumerBandAnalysis.facts(bandAnalysis,uiLanguage):[];
+  // Above the plot: one headline (the gap, its type and the character), then the other facts in one line of small text.
+  const notes=[],core=window.PerfumerBandAnalysis,headline=core?.headline?core.headline(bandAnalysis,uiLanguage):null;
+  const facts=core?core.facts(bandAnalysis,uiLanguage,{beyondHeadline:!!headline}):[];
   // With two spin channels these figures describe both together; the line under the spin selector describes the shown channel.
-  if(spinCount>1&&facts.length)facts.unshift([ui('范围','Scope'),ui('两个自旋通道合计','Both spin channels together')]);
+  if(spinCount>1&&(headline||facts.length))facts.unshift([ui('范围','Scope'),ui('两个自旋通道合计','Both spin channels together')]);
   if(legacy)notes.push(ui('此历史记录显示已保存的平滑曲线。','This historical record displays its saved smoothed curves.'));
   if(notes.length){
     const term=document.createElement('dt'),definition=document.createElement('dd');
@@ -883,10 +937,21 @@ function drawBand(res){
   const X=res.kpath_x, xmax=Math.max(...X)||1;
   // Key figures above the plot: gap, gap type, band edges and character, then the sampled path.
   const stops=Object.entries(res.highsym_labels||{}).flatMap(([name,indices])=>(Array.isArray(indices)?indices:[]).filter(index=>Number.isInteger(index)&&Number.isFinite(X[index])).map(index=>({index,name:name==='G'||name==='Gamma'?'Γ':String(name)}))).sort((a,b)=>a.index-b.index);
-  const route=stops.map(stop=>stop.name).filter((name,index,names)=>name!==names[index-1]);
-  facts.push([ui('k 点','k-points'),String(X.length)]);
-  if(route.length>1)facts.push([ui('路径','Path'),route.join(' – ')]);
-  $('#bandSummary').replaceChildren(...facts.map(([label,value])=>{const chip=document.createElement('span'),key=document.createElement('small'),text=document.createElement('b');key.textContent=label;text.textContent=value;chip.append(key,text);return chip;}));
+  // The sampled path, with "|" where it jumps between two points.
+  const jumps=new Set(res.segment_breaks||[]),route=stops.filter((stop,index)=>stop.name!==stops[index-1]?.name);
+  const path=route.map((stop,index)=>(index?(jumps.has(stop.index)&&stop.index===route[index-1].index+1?' | ':'–'):'')+stop.name).join('');
+  if(route.length>1)facts.push([ui('路径','Path'),path+ui(`（${X.length} 个 k 点）`,` (${X.length} k-points)`)]);else facts.push([ui('k 点','k-points'),String(X.length)]);
+  // The plot's zero: the valence band maximum (with the model's own value when the plot was shifted to it) or the Fermi level.
+  const energyZero=legacy?null:bandEnergyZero(res,bandAnalysis),signed=value=>(value>=0?'+':'−')+Math.abs(value).toFixed(3);
+  if(energyZero==='vbm')facts.push([ui('能量零点','Energy zero'),zeroShift?ui(`价带顶（模型原值 ${signed(zeroShift)} eV）`,`VBM (model value ${signed(zeroShift)} eV)`):ui('价带顶','VBM')]);
+  else if(energyZero==='fermi')facts.push([ui('能量零点','Energy zero'),ui('费米能级','Fermi level')]);
+  const summaryNodes=[];
+  if(headline){const head=document.createElement('div'),value=document.createElement('strong'),tags=document.createElement('em');
+    head.className='band-headline';value.textContent=headline.value;tags.textContent=headline.tags.length?' · '+headline.tags.join(' · '):'';head.append(value,tags);summaryNodes.push(head);}
+  const factLine=document.createElement('div');factLine.className='band-facts';
+  factLine.append(...facts.map(([label,value])=>{const item=document.createElement('span'),key=document.createElement('small'),text=document.createElement('b');key.textContent=label;text.textContent=value;item.append(key,text);return item;}));
+  summaryNodes.push(factLine);
+  $('#bandSummary').replaceChildren(...summaryNodes);
   $('#bandSummary').hidden=false;
   const plotX=display.curveX?.length?display.curveX:X;
   const plotValues=display.curveValues?.length?display.curveValues:S;
@@ -912,10 +977,14 @@ function drawBand(res){
     const edge=edges?.[key],column=edge?bandIds.indexOf(String(edge.band)):-1,value=column>=0?S[edge.k_index]?.[column]:undefined;
     if(!edge||legacy||!Number.isInteger(edge.k_index)||!Number.isFinite(value)||!Number.isFinite(X[edge.k_index]))continue;
     const target=series[column];
+    // A marker at an end of the path (both edges at Γ, say) is labelled towards the inside of the plot, so the
+    // text stays clear of the axis ticks; elsewhere the label sits below the valence edge and above the conduction edge.
+    const along=X[edge.k_index]/xmax,side=along<.07?'right':along>.93?'left':null;
     target.markPoint={symbol:'circle',symbolSize:9,silent:true,animation:false,
       itemStyle:{color:'#fff',borderColor:'#1d1d1f',borderWidth:2},
       data:[...(target.markPoint?.data||[]),{coord:[X[edge.k_index],value-zeroShift],
-        label:{show:true,formatter:label,position:key==='vbm'?'bottom':'top',color:'#1d1d1f',fontSize:12,fontWeight:600}}]};
+        label:{show:true,formatter:label,position:side||(key==='vbm'?'bottom':'top'),distance:side?7:5,offset:side?[0,key==='vbm'?11:-11]:[0,0],
+          color:'#1d1d1f',fontSize:12,fontWeight:600,backgroundColor:'rgba(255,255,255,.86)',padding:[1,4],borderRadius:4}}]};
   }
   // Vertical guides at every labelled high-symmetry point, firmer ones where the path is discontinuous,
   // and a dashed line at the 0 eV reference.
@@ -942,7 +1011,8 @@ function drawBand(res){
       extraCssText:"box-shadow:0 0 0 .5px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.12);border-radius:12px;max-height:60vh;overflow:auto"},
     xAxis:{type:"value",min:0,max:xmax,axisLabel:{show:false},axisTick:{show:false},splitLine:{show:false},
       axisLine:{show:false,onZero:false}},
-    yAxis:{type:"value",name:"E (eV)",nameTextStyle:{color:"#48484a",fontSize:15},
+    yAxis:{type:"value",name:energyZero==='vbm'?'E − E{sub|VBM} (eV)':energyZero==='fermi'?'E − E{sub|F} (eV)':'E (eV)',
+      nameTextStyle:{color:"#48484a",fontSize:15,align:'left',padding:[0,0,0,-44],rich:{sub:{color:"#48484a",fontSize:11,verticalAlign:'bottom',padding:[0,0,-1,1]}}},
       axisLine:{show:false},axisTick:{show:true,lineStyle:{color:"#c7c7cc"}},
       splitLine:{lineStyle:{color:"#f0f0f3"}},axisLabel:{color:"#48484a",fontSize:15}},
     // The guides belong to the first series only; every band keeps its own index in `series`.
@@ -1034,9 +1104,20 @@ function drawRelax(res){
   const qe=model.phaseList.find(p=>p.id==='qe'&&p.points.length);
   summary.replaceChildren();
   const status=document.createElement('strong'),detail=document.createElement('span');
-  status.textContent=qe?(model.converged?ui('QE 已收敛','QE converged'):ui('QE 尚未收敛','QE not converged')):ui('预弛豫记录 · 无 QE 收敛结果','Pre-relaxation record · no QE convergence result');
-  detail.textContent=qe?ui('最终最大原子力：','Final maximum atomic force: ')+fmt(model.finalForce)+' eV/Å'+(Number.isFinite(model.targetForce)?ui('；目标 ≤ ','; target ≤ ')+fmt(model.targetForce)+' eV/Å':''):ui('整体收敛状态以实际计算结果为准。','Overall convergence follows the recorded calculation result.');
-  summary.dataset.state=qe?(model.converged?'converged':'open'):'record';
+  // Without a Quantum ESPRESSO step the summary says why: it was started and returned nothing, or the model
+  // phase stopped before its force target and Quantum ESPRESSO has not run yet.
+  const notStarted=!qe&&res.refinement_run===true&&!res.qe?.runner?.cancelled&&!res.qe?.runner?.timed_out;
+  const modelPhase=model.phaseList.find(p=>p.id==='ai'),pending=!qe&&res.refinement_run===false&&res.ai_converged===false&&!!modelPhase;
+  const lastForce=modelPhase?.points.map(point=>point.force).filter(Number.isFinite).at(-1);
+  status.textContent=qe?(model.converged?ui('QE 已收敛','QE converged'):ui('QE 尚未收敛','QE not converged')):
+    notStarted?ui('Quantum ESPRESSO 没有启动成功','Quantum ESPRESSO did not start'):
+    pending?ui('Perfumer-relax model 尚未达到受力目标 · Quantum ESPRESSO 尚未运行','Perfumer-relax model has not reached its force target · Quantum ESPRESSO has not run'):
+    ui('预弛豫记录 · 无 QE 收敛结果','Pre-relaxation record · no QE convergence result');
+  detail.textContent=qe?ui('最终最大原子力：','Final maximum atomic force: ')+fmt(model.finalForce)+' eV/Å'+(Number.isFinite(model.targetForce)?ui('；目标 ≤ ','; target ≤ ')+fmt(model.targetForce)+' eV/Å':''):
+    notStarted?ui('Perfumer-relax model 的预弛豫已完成，Quantum ESPRESSO 没有返回任何一步。请在“设置 > 依赖与模型”中检查 Quantum ESPRESSO 的安装，然后重新弛豫。','The Perfumer-relax model phase finished; Quantum ESPRESSO returned no step. Check the Quantum ESPRESSO installation in Settings > Dependencies & models, then relax again.'):
+    pending?ui('最大原子力：','Maximum atomic force: ')+fmt(lastForce)+' eV/Å'+(Number.isFinite(modelPhase.targetForce)?ui('；目标 ≤ ','; target ≤ ')+fmt(modelPhase.targetForce)+' eV/Å':'')+ui('。继续弛豫会接着当前结构计算。','. Continuing the relaxation resumes from this structure.'):
+    ui('整体收敛状态以实际计算结果为准。','Overall convergence follows the recorded calculation result.');
+  summary.dataset.state=qe?(model.converged?'converged':'open'):notStarted?'failed':pending?'open':'record';
   summary.append(status,detail);
   // Each phase is one card: what ran, how many steps were recorded and where the force ended.
   const redraw=()=>{if(lastRelax)drawRelax(lastRelax);};
@@ -1102,9 +1183,11 @@ function resultStatus(status){return ({completed:ui('已完成','Completed'),fai
 function resultLabel(record){
   const view=window.PerfumerResultsView,identity=PerfumerResultStore.materialLabel(record)||ui('结构','Structure');
   const action=view?.actionLabel(record.tool,ui)||({predict_band_structure:ui('能带预测','Band prediction'),relax_structure:ui('结构弛豫','Structure relaxation'),continue_relax:ui('继续弛豫','Continued relaxation')})[record.tool]||prettyName(record.tool);
-  // Records that would read the same (the same material calculated twice) get their sampling, spin and geometry appended.
+  // Every band entry states its spin channels and geometry. The number of k points is added only where the same
+  // material was calculated with different sampling.
+  const sampling=item=>item.band?.kpath_x?.length;
   const twin=resultStore.records.some(other=>other!==record&&other.tool===record.tool&&!other.candidateId&&!record.candidateId
-    &&(PerfumerResultStore.materialLabel(other)||'')===(PerfumerResultStore.materialLabel(record)||''));
+    &&(PerfumerResultStore.materialLabel(other)||'')===(PerfumerResultStore.materialLabel(record)||'')&&sampling(other)!==sampling(record));
   return view?view.optionLabel(record,{identity,action,status:resultStatus(record.status),ui,distinguish:twin}):`${record.sequence}. ${identity} · ${action} · ${resultStatus(record.status)}`;
 }
 function renderResultIdentity(record){
@@ -1122,14 +1205,17 @@ function renderResultIdentity(record){
     return list;
   };
   const view=window.PerfumerResultsView,identity=PerfumerResultStore.materialLabel(record),formula=record.formula&&record.formula!==record.name?record.formula:'';
+  // Two compact lines under the picker: the material with its outcome, then its cell contents, source and record
+  // details (laid out by apple-refinement.css).
   if(view){
-    // A readable heading with the outcome; the fields below keep the recorded cell formula and source.
     const head=document.createElement('div'),title=document.createElement('strong'),badge=document.createElement('span');
     head.className='result-head';title.textContent=(view.materialName?view.materialName(record,identity,ui):view.displayLabel(identity))||ui('结构','Structure');
     badge.className='result-status';badge.dataset.status=record.status;badge.textContent=resultStatus(record.status);
     head.append(title,badge);host.append(head);
     const cell=formula?view.prettyFormula(formula,{reduce:false,order:true}):'';
-    host.append(fields([[ui('晶胞组成','Cell contents'),cell&&cell!==title.textContent.split(' · ')[0]?cell:''],[ui('来源','Source'),view.builtMaterial?.(record)?'':record.source]],'result-identity-fields'));
+    // The source is listed when it says more than the heading does (a file path, not a repeated name).
+    const source=view.builtMaterial?.(record)||title.textContent.split(' · ').includes(view.displayLabel(record.source))?'':record.source;
+    host.append(fields([[ui('晶胞组成','Cell contents'),cell&&cell!==title.textContent.split(' · ')[0]?cell:''],[ui('来源','Source'),source]],'result-identity-fields'));
   }else host.append(fields([[ui('材料','Material'),identity],[ui('化学式','Formula'),formula],[ui('来源','Source'),record.source]],'result-identity-fields'));
   const technical=fields([[ui('模型','Model'),record.model?bandModelLabel(record.model):record.band?resultModelLabel(record.band):''],[ui('调用编号','Call ID'),record.callId],[ui('结构指纹','Structure fingerprint'),record.fingerprint]],'result-identity-fields');
   downloads.hidden=!downloads.childElementCount;
@@ -1208,7 +1294,7 @@ function handleToolResult(ev,resolvedRow){
     stopStream(agentEl);agentEl=null;agentAcc='';
     toolRow=addToolStep(ev.name,'','',callId||'tool-result-'+(ev.seq??crypto.randomUUID()),ev);
     toolRow.toolResult=ev;
-    finishToolStep(ev.name,window.PerfumerUI?.toolSummary(ev)||ev.summary,ev.isError,toolRow.dataset.callId,ev.status);
+    finishToolStep(ev.name,window.PerfumerUI?.toolSummary(ev)||ev.summary,ev.isError,toolRow.dataset.callId,ev.status,ev);
   }
   const toolDetail=toolRow?.querySelector('.tool-detail');
   window.PerfumerResearch?.render(toolRow,ev);
@@ -1273,8 +1359,11 @@ function handleEvent(ev){
     const callId=resultStore.noteCall(ev);addToolStep(ev.name,uiLanguage==='zh'?'正在运行…':'running…',ev.arguments,ev.call_id||ev.tool_call_id||callId,ev);
   } else if(ev.type==="tool_result"){
     const row=toolRowFor(ev.name,ev.call_id||ev.tool_call_id);if(row)row.toolResult=ev;
-    const outcome=ev.status&&ev.status!=='completed'?ev.status:(['relax_structure','continue_relax'].includes(ev.name)&&!ev.isError&&ev.result?.converged!==true?'unconverged':ev.status);
-    finishToolStep(ev.name, window.PerfumerUI?.toolSummary(ev)||ev.summary, ev.isError,ev.call_id||ev.tool_call_id,outcome);
+    // A relaxation whose Quantum ESPRESSO stage returned no step did not succeed; one that stopped early is unconverged.
+    const relaxation=['relax_structure','continue_relax'].includes(ev.name)&&!ev.isError;
+    const outcome=ev.status&&!['completed','failed'].includes(ev.status)?ev.status:relaxation&&window.PerfumerUI?.toolFailure?.(ev)?'failed':
+      ev.status&&ev.status!=='completed'?ev.status:relaxation&&ev.result?.converged!==true?'unconverged':ev.status;
+    finishToolStep(ev.name, window.PerfumerUI?.toolSummary(ev)||ev.summary, ev.isError,ev.call_id||ev.tool_call_id,outcome,ev);
     handleToolResult(ev,row);
   } else if(ev.type==="status"){
     addProgress(ev.text,ev);
@@ -1300,6 +1389,7 @@ function closePendingTools(status){
 }
 function paintRunTime(){
   window.PerfumerConversation?.update(msgs,currentRun,uiLanguage);
+  if(typeof paintToolClocks==='function')paintToolClocks();
   window.PerfumerActivity?.update(msgs,currentRun,uiLanguage);
   const disconnected=runActive(currentRun)&&!$('#btnReconnect').hidden;
   $('#runBar').hidden=!disconnected;
@@ -1352,6 +1442,8 @@ function updateRun(run){
       row.logState=run.status==='completed'?'interrupted':run.status;
       row.dataset.outcome=row.logState;
       row.querySelector('.tsum').textContent=run.status==='completed'?ui('未收到计算结果','No calculation result received'):(labels[run.status]||run.status);
+      const tick=row.querySelector('.tick');if(tick)tick.textContent=row.logState==='cancelled'?'−':'×';
+      if(typeof paintToolTime==='function')paintToolTime(row);
       window.PerfumerActivity?.refresh(row);
     }
     for(const key of Object.keys(openTools))delete openTools[key];
@@ -1956,13 +2048,14 @@ function refreshUILanguage(){
   refreshSessionMenuState();
   const listEmpty=$('#chatlist .empty');if(listEmpty)listEmpty.textContent=showingArchives?ui('暂无已归档会话。','No archived conversations.'):ui('暂无会话。可以开始新对话。','No conversations yet. Start a new chat.');
   document.querySelectorAll('.msg.tool').forEach(row=>{
-    row.querySelector('.tname').textContent=prettyName(row.dataset.tool);
+    row.querySelector('.tname').textContent=toolTitle(row);
     row.querySelector('.input-label').textContent=ui('输入','Input');
     row.querySelectorAll('[data-progress]').forEach(line=>line.textContent=window.PerfumerUI?.progress(line.dataset.progress)||line.dataset.progress);
     if(row.toolResult)row.querySelector('.tsum').textContent=window.PerfumerUI?.toolSummary(row.toolResult)||row.toolResult.summary;
     else if(row.logState)row.querySelector('.tsum').textContent=row.logState==='recorded'?ui('已保存运行详情','Recorded run details'):({completed:ui('已完成','Completed'),failed:ui('执行失败','Failed'),cancelled:ui('已取消','Cancelled'),interrupted:ui('曾中断','Interrupted')})[row.logState]||ui('已保存运行详情','Recorded run details');
     else{const latest=[...row.querySelectorAll('[data-progress]')].at(-1);row.querySelector('.tsum').textContent=latest?latest.textContent:ui('正在运行…','running…');}
     row.querySelectorAll('[data-download-label]').forEach(link=>link.textContent=downloadLabel(link.dataset.downloadLabel));
+    paintToolTime(row);showToolFailure(row);
   });
   document.querySelectorAll('.msg.agent .body').forEach(body=>window.PerfumerDownloads?.compact(body,curSession,uiLanguage));
   // While a result is loading or failed to load the pane holds plain text and no placeholder node.
