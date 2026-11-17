@@ -74,7 +74,7 @@ try {
     process.env.PERFUMER_BAND_CHECKPOINT=originalCheckpoint;
     const result=await runTool(session,'predict_band_structure',{structure_spec:'input.json',use_relaxed:false,library_mode:'off'});
     assert.deepEqual([result.n_spin,result.eigenvalues_ev[0].length,result.eigenvalues_ev[0][0].length],[1,77,12]);
-    assert.equal(result.model_provenance.model_release_version,'2.0.0');
+    assert.equal(result.model_provenance.model_release_version,'3.0.0');
     assert.equal(result.analysis.schema_version,'perfumer-band-analysis-v4');
     assert.equal(typeof result.analysis.band_gap_ev,'number');
     assert.equal(result.analysis.eligible_for_gap_target,true);

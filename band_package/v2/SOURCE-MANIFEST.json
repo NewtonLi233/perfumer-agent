@@ -1,16 +1,26 @@
 {
   "source_files": {
     "curated_cache.py": "748070c751f2e54b71d900feb5999744495c24f7d46d1820460e1cd9c47ae37c",
-    "data.py": "0d4b6dbf48d9262c321b265108c7b3044580d34187fa1a0342b5d26c550c0495",
+    "data.py": "2dfa3a3b1a5f366f81306c4174ae30c159a22ca48975de373076f395c5614af2",
     "fixed_band_contract.py": "96c91ecf643328ccc0cf73e42b1fcff41fcf0e56f132e4183c0036ec76225d8d",
     "hermitian_contract.py": "05eb193ff75658a04cf5ec19eaf8215d7ce707c6e4c8a291f2a4d5b92227c1bc",
-    "model.py": "dd2bc5eae1e59ad6f259df1d46e0db75acc20b770357b4b595635efcd2c2bee7",
+    "model.py": "fc82ad9f5a920feeab5b6d1bd91c56b40b455f53795a195df4546a00df2994dd",
     "schema_v2.py": "1ee05f414bc5ac52e34ed8a0eb25a447079312b457b74913269c6e9dcfb3bca5",
+    "tr_numerics.py": "b6900af0bcfd0322a81f4c05c1b6b422f89ff2f45dd088bdac34b8680ead7c3e",
     "vendor/bandgnn/cache.py": "eec14e65bfc255d9c8c176e51e86e1394dee217432c11bd9684bf285e451946d",
     "vendor/bandgnn/data.py": "6cb2f346233b3e82b614d7102c216e86606ee504b0af35781febd1f4b3eae28e",
     "vendor/bandgnn/__init__.py": "ccbc82156e954a8e63dea60a70df4822d376e0d20c5604e9661499cbbb846c1e"
   },
-  "feature_schema_sha256": "dac13aa751427175bf065b493eb8764b47243067e5734ee3d07db2a4a30f3d6a",
-  "checkpoint_sha256": "8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f",
-  "task": "fixed_global_rank_6plus6_v1"
+  "feature_schema_sha256": "055b8872b04fbfccb43801919486324e7f530f35592556de5ca40c17d1876b77",
+  "checkpoint_sha256": "3711b9c95a1a26425831d71c55c4fd650be15509dd8e124ece46079addbfba3e",
+  "task": "fixed_global_rank_6plus6_v1",
+  "training_checkpoint": {
+    "experiment": "hermitian_r7_buffer_gate_offset_2x_20261112",
+    "file": "best.pt",
+    "sha256": "887b33eb8a2407be3c8abd64f833910b9d330ebb7413601f5467485aa8b7007b",
+    "size_bytes": 548162545,
+    "training_step": 551592,
+    "epoch": 141,
+    "model_state_sha256": "d89f0b389564fa55fb3b9c73ae7d1601e79f2d55c98f0cf29a9a7ba5e8ec210a"
+  }
 }

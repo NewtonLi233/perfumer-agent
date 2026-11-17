@@ -1,11 +1,11 @@
-Perfumer 1.5.0 — Included offline scientific models
+Perfumer 1.6.0 — Included offline scientific models
 
-The bundled Perfumer-band model (2.0.0) and Perfumer-relax model (1.0.0)
+The bundled Perfumer-band model (3.0.0) and Perfumer-relax model (1.0.0)
 are available after installation without a model key or activation.
 Verify included models checks sizes and SHA256 identities. Inference checks
 the selected checkpoint, architecture and input contract before execution.
 
-Band 2.0 uses fixed one-based global energy ranks, not the old per-k window.
+The band model uses fixed one-based global energy ranks, not the old per-k window.
 Provide 12 consecutive ranks per spin channel and an explicit energy reference,
 or a complete validated v2 input. Do not infer ranks from formula alone.
 The band network no longer depends on MACE features or their old NPZ file.

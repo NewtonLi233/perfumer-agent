@@ -12,7 +12,7 @@ function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'Perfumer mo
  const {publicKey,privateKey}=crypto.generateKeyPairSync('ed25519');
  const config={manifestURL:'https://models.example.test/latest.json',publicKey:publicKey.export({type:'spki',format:'pem'})};
  fs.writeFileSync(path.join(root,'MODEL-UPDATE-SOURCE.json'),JSON.stringify(config));
- const release={schema:1,model:'perfumer-band',version:'2.1.0',compatibility:updates.COMPATIBILITY,assets:[
+ const release={schema:1,model:'perfumer-band',version:'3.1.0',compatibility:updates.COMPATIBILITY,assets:[
   {key:'band_checkpoint',size:4,sha256:sha('test'),url:'https://models.example.test/band.pt'}]};
  const sign=value=>{const bytes=Buffer.from(JSON.stringify(value));return {payload:bytes.toString('base64'),signature:crypto.sign(null,bytes,privateKey).toString('base64')};};
  return {root,data:path.join(root,'profile data'),config,release,sign,trusted:updates._test.source(root)};
@@ -43,7 +43,7 @@ test('manifest rejects path fields, traversal versions, executable/extra assets 
 test('check is data only and emits a real signed available version without selecting it',async t=>{
  const f=fixture(t);let validation=false;
  const updater=updates.createUpdater({root:f.root,dataDir:f.data,requestImpl:async()=>response(f.sign(f.release)),validateModel:()=>{validation=true;}});
- const result=await updater.check();assert.equal(result.state,'available');assert.equal(result.available.version,'2.1.0');assert.equal(result.selected.version,'bundled');assert(!validation);assert(!result.restartRequired);
+ const result=await updater.check();assert.equal(result.state,'available');assert.equal(result.available.version,'3.1.0');assert.equal(result.selected.version,'bundled');assert(!validation);assert(!result.restartRequired);
 });
 test('canceling check aborts requests, releases operation lock and permits retry',async t=>{
  const f=fixture(t);let reached;const started=new Promise(resolve=>reached=resolve);let block=true;
@@ -61,7 +61,7 @@ test('bounded downloads resume, report byte progress, verify SHA256 and quaranti
 });
 test('an unverified or tampered release cannot activate and bundled selection remains available',async t=>{
  const f=fixture(t),updater=updates.createUpdater({root:f.root,dataDir:f.data});
- const result=await updater.select('2.1.0');assert.equal(result.state,'failed');assert.equal(result.selected.version,'bundled');
+ const result=await updater.select('3.1.0');assert.equal(result.state,'failed');assert.equal(result.selected.version,'bundled');
  assert.equal((await updater.select('bundled')).code,'SELECTION_SAVED');await assert.rejects(updater.select('../escape'),{code:'INVALID_MANIFEST'});
  const malicious=path.join(f.data,'model-updates/selection.json');fs.writeFileSync(malicious,JSON.stringify({version:'../../other'}));
  assert.equal(updates.resolveSelection(f.root,f.data).identity.version,'bundled');assert.equal(updates.resolveSelection(f.root,f.data).error.code,'SELECTION_INVALID');
@@ -81,8 +81,8 @@ test('managed storage refuses a junction instead of writing through it',t=>{
  assert.throws(()=>updates.createUpdater({root:f.root,dataDir:f.data}),{code:'UNSAFE_PATH'});assert.deepEqual(fs.readdirSync(outside),[]);
 });
 test('same-sized changed model cannot activate; existing running environment remains unchanged',async t=>{
- const f=fixture(t),folder=path.join(f.data,'model-updates/versions/2.1.0');fs.mkdirSync(folder,{recursive:true});const envelope=f.sign(f.release);
+ const f=fixture(t),folder=path.join(f.data,'model-updates/versions/3.1.0');fs.mkdirSync(folder,{recursive:true});const envelope=f.sign(f.release);
  fs.writeFileSync(path.join(folder,'manifest.json'),JSON.stringify(envelope));fs.writeFileSync(path.join(folder,'verified.json'),JSON.stringify({manifestSHA256:sha(envelope.payload),compatibility:updates.COMPATIBILITY}));
  for(const asset of f.release.assets){const fd=fs.openSync(path.join(folder,updates._test.FILES[asset.key]),'w');fs.ftruncateSync(fd,asset.size);fs.closeSync(fd);}
- const before=settings.environment(f.root,f.data,{});const updater=updates.createUpdater({root:f.root,dataDir:f.data});const result=await updater.select('2.1.0');assert.equal(result.error.code,'ASSET_HASH');assert.equal(result.selected.version,'bundled');assert.equal(before.PERFUMER_BAND_RELEASE,undefined);
+ const before=settings.environment(f.root,f.data,{});const updater=updates.createUpdater({root:f.root,dataDir:f.data});const result=await updater.select('3.1.0');assert.equal(result.error.code,'ASSET_HASH');assert.equal(result.selected.version,'bundled');assert.equal(before.PERFUMER_BAND_RELEASE,undefined);
 });

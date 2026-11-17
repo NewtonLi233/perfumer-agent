@@ -1,3 +1,14 @@
+# 1.6.0 — 2026-11-17 — Perfumer-band model 3.0.0 and lower memory requirements
+
+- The bundled band model is release 3.0.0: `best.pt` of the round-7 training run at step 551,592, width 640 with 45.5 million parameters, trained on 125,153 records. Its bands are equal at k and −k by construction; it has buffer bands, a learned residual gate and a reference-offset head. Validation of the training run: 0.237 eV mean absolute error over 2,607 materials. The request format and the feature fields are unchanged.
+- The installed checkpoint is the inference form of the training file: the same weights without optimizer and random-number state, 182 MB instead of 548 MB. `scripts/export-band-checkpoint.py` writes it; the file, the source manifest and every result record the SHA256 of the training file and of the weights.
+- Model identity: compatibility `perfumer-band-hermitian-fixed-rank-v3`. Checkpoints of the 2.0.0 architecture do not load, and a downloaded 2.x model update is ignored in favour of the bundled model. Results saved by earlier versions keep the release they were computed with.
+- Memory: a band prediction starts with 0.75 GiB free and a relaxation with 1.125 GiB, plus a reserve of 5 % of the machine (before: 2 GiB and 3 GiB plus 10 %). On a 16 GB computer that is 1.55 GB and 1.9 GB free instead of 3.6 GB and 4.6 GB. The numbers follow measurements of both models, which are in `docs/MODELS.md`.
+- The worker's memory estimates follow the same measurements. A cell that does not fit is refused before a model is loaded, with the memory it needs and the memory available; a large relaxation that would have run out of memory during the model phase is now refused in this way.
+- The numpy and scipy thread pools of the worker use one thread each, which frees about 0.19 GiB of committed memory; the models compute on four PyTorch threads as before.
+- The tests that run against the real checkpoint follow the band-gap reporting of 1.5.4 and check the release, the training step and the equality of the bands at k and −k.
+- The relaxation model, Quantum ESPRESSO and its memory estimate, and stored data are unchanged.
+
 # 1.5.7 — 2026-11-17 — Run-process alignment and readable QE start-up errors
 
 - The run process (the "View activity" pill and its card) lines up with the answers again. In 1.5.6 it sat at the left edge of a wide conversation, away from the message column.

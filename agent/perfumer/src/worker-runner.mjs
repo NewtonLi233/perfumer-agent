@@ -70,10 +70,24 @@ export function workerFailure(stderr) {
   return null;
 }
 
+/**
+ * Memory a calculation is given (budget) and memory that must be free for it to start (resident), in MiB.
+ * Measured on Windows with four threads, in GiB. A band prediction commits 0.83 to 0.91 and keeps 0.64 to
+ * 0.71 in use, from 3 to 432 atoms. The model phase of a relaxation commits 0.62 and keeps 0.49 in use for
+ * 3 atoms, 0.92 and 0.81 for 48; Quantum ESPRESSO then uses 0.46 for a three-atom slab, inside WSL.
+ * Larger cells are planned by the worker from the budget, which grows with the free memory.
+ */
+export const TOOL_MEMORY_MB={
+  relax_structure:{budget:1536,resident:1152},
+  predict_band_structure:{budget:1280,resident:768},
+  generate_material_candidates:{budget:1280,resident:768},
+  validate_band_input:{budget:1280,resident:768},
+};
+
 export async function runTool(session,tool,params={},onProgress,signal) {
   if(LIGHT_TOOLS.has(tool)) return runAdmittedTool(session,tool,params,onProgress,signal,LIGHT_MEMORY_BYTES);
-  const minMB=tool==='relax_structure'?3072:['predict_band_structure','generate_material_candidates','validate_band_input'].includes(tool)?2048:128;
-  const lease=await scientificBudget.acquire({signal,onProgress,minBytes:minMB*1024**2});
+  const need=TOOL_MEMORY_MB[tool]||{budget:128,resident:128};
+  const lease=await scientificBudget.acquire({signal,onProgress,minBytes:need.budget*1024**2,residentBytes:need.resident*1024**2});
   try {return await runAdmittedTool(session,tool,params,onProgress,signal,lease.bytes);}
   finally {lease.release();}
 }
@@ -105,7 +119,8 @@ async function runAdmittedTool(session,tool,params={},onProgress,signal,memoryLi
       PERFUMER_QE_CONFIG:process.env.PERFUMER_QE_CONFIG,PYTHONDONTWRITEBYTECODE:process.env.PYTHONDONTWRITEBYTECODE,
       PERFUMER_WORKER_MEMORY_BYTES:String(memoryLimitBytes),
       PYTHONUTF8:'1',MPLCONFIGDIR:path.join(ws,'.matplotlib'),TORCH_HOME:path.join(ws,'.torch'),
-      OMP_NUM_THREADS:'4',MKL_NUM_THREADS:'4',OPENBLAS_NUM_THREADS:'4',PYTHONWARNINGS:'ignore'},
+      // numpy and scipy each reserve about 32 MB per OpenBLAS thread; the models compute on torch's own threads.
+      OMP_NUM_THREADS:'4',MKL_NUM_THREADS:'4',OPENBLAS_NUM_THREADS:'1',PYTHONWARNINGS:'ignore'},
     onStop:()=>writeWorkspaceFile(ws,relative(cancelPath),'cancel',{internalAccess:true}),
     onStdout:chunk=>{
       stdoutBuffer+=chunk.toString();let end;

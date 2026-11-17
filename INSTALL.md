@@ -18,7 +18,7 @@ For an existing compatible environment, set `PERFUMER_PYTHON` to its Python exec
 
 ## 3. Supply scientific assets
 
-Follow [MODELS.md](MODELS.md) for locations and exact hashes. Obtain `Perfumer-band-model.pt` through the repository owner's approved distribution; this checkpoint is not included in Git or the historical v1.1.0 release. Obtain the independent Perfumer-relax model as described there. Band 2.0 no longer uses MACE descriptors or a separate MACE normalization file. Missing or mismatched assets fail explicitly, with no fallback to old weights.
+Follow [MODELS.md](MODELS.md) for locations and exact hashes. Obtain `Perfumer-band-model.pt` through the repository owner's approved distribution; this checkpoint is not included in Git or the historical v1.1.0 release. Obtain the independent Perfumer-relax model as described there. The band model does not use MACE descriptors or a separate MACE normalization file. Missing or mismatched assets fail explicitly, with no fallback to old weights.
 
 Copy `material-assets.example.json` to `material-assets.json` if paths differ from the defaults. Paths may be absolute, or relative to this configuration file. `PERFUMER_MATERIAL_CONFIG` selects an alternative configuration file. Individual `PERFUMER_BAND_CHECKPOINT`, `PERFUMER_BAND_PACKAGE_ROOT`, `PERFUMER_RELAX_MODEL` variables override the corresponding paths. The Python band and relax loaders also support these variables for direct calls. Hashes are pinned in the loaders; editing a JSON hash does not relax validation.
 

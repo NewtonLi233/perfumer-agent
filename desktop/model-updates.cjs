@@ -7,10 +7,10 @@ const crypto=require('node:crypto');
 const {spawn}=require('node:child_process');
 const {Transform}=require('node:stream');
 const {pipeline}=require('node:stream/promises');
-const COMPATIBILITY='perfumer-band-hermitian-fixed-rank-v2';
-const BUILTIN={version:'bundled',releaseVersion:'2.0.0',label:'Perfumer-band model'};
+const COMPATIBILITY='perfumer-band-hermitian-fixed-rank-v3';
+const BUILTIN={version:'bundled',releaseVersion:'3.0.0',label:'Perfumer-band model'};
 const FILES={band_checkpoint:'Perfumer-band-model.pt'};
-const SCHEMA='dac13aa751427175bf065b493eb8764b47243067e5734ee3d07db2a4a30f3d6a';
+const SCHEMA='055b8872b04fbfccb43801919486324e7f530f35592556de5ca40c17d1876b77';
 const jobs=new Set();
 function error(code,message=code){return Object.assign(new Error(message),{code});}
 function read(file,fallback=null){try{if(fs.statSync(file).size>65536)throw error('INVALID_MANIFEST','Model metadata is too large');return JSON.parse(fs.readFileSync(file,'utf8'));}catch(e){if(e.code==='ENOENT')return fallback;throw e;}}
@@ -36,7 +36,7 @@ function parseEnvelope(envelope,trusted){
   let release;try{release=JSON.parse(bytes.toString('utf8'));}catch{throw error('INVALID_MANIFEST');}
   if(!release||typeof release!=='object'||Object.keys(release).sort().join(',')!=='assets,compatibility,model,schema,version')throw error('INVALID_MANIFEST');
   if(release.schema!==1||release.model!=='perfumer-band'||release.compatibility!==COMPATIBILITY)throw error('INCOMPATIBLE_MODEL');
-  version(release.version);if(compare(release.version,'2.0.0')<=0)throw error('INVALID_MANIFEST','Update must be newer than the bundled model');
+  version(release.version);if(compare(release.version,BUILTIN.releaseVersion)<=0)throw error('INVALID_MANIFEST','Update must be newer than the bundled model');
   if(!Array.isArray(release.assets)||release.assets.length!==1)throw error('INVALID_MANIFEST');
   const seen=new Set();for(const asset of release.assets){
     if(!asset||!Object.hasOwn(FILES,asset.key)||seen.has(asset.key)||Object.keys(asset).sort().join(',')!=='key,sha256,size,url')throw error('INVALID_MANIFEST');seen.add(asset.key);

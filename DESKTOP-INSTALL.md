@@ -49,10 +49,10 @@ Use **Verify included models** to compare installed scientific files with the pi
 
 For ordinary prediction, upload a structure or select an available material and ask for its band plot. The worker automatically selects missing band ranks and the reference in the model's training-compatible basis. After relaxation it inherits reliable source evidence only through verified geometry lineage; otherwise it records a training-PAW estimate. Actual QE pseudopotential counts remain separate from model request counts and ranks. Routine setup does not ask you to fill these technical fields. Advanced explicit overrides remain available; both sources are retained in result details and exports. An automatic choice does not verify occupations, metallicity or a physical band gap.
 
-The source band checkpoint is `Perfumer-band-model.pt`, installed as `models/Perfumer-band-model.pt`, 291,886,487 bytes, with SHA256:
+The source band checkpoint is `Perfumer-band-model.pt`, installed as `models/Perfumer-band-model.pt`, 181,990,056 bytes, with SHA256:
 
 ```text
-8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f
+3711b9c95a1a26425831d71c55c4fd650be15509dd8e124ece46079addbfba3e
 ```
 
 The independent model used for pre-relaxation is installed as `models/Perfumer-relax-model.model` and has SHA256:
@@ -61,9 +61,9 @@ The independent model used for pre-relaxation is installed as `models/Perfumer-r
 b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95
 ```
 
-Band 2.0 uses its own feature schema and checkpoint normalization. It does not load the relaxation weights or a separate band-normalization NPZ file.
+The band model (release 3.0.0) uses its own feature schema and checkpoint normalization. It does not load the relaxation weights or a separate band-normalization NPZ file.
 
-These hashes identify the approved scientific files. The two scientific models have independent weights and validation contracts. The older v1.1.0 band checkpoint is incompatible and must not be substituted. See [MODELS.md](MODELS.md) for the scientific protocol and limitations; its instructions for manually obtaining assets apply to source installations, while this authorized desktop package includes them.
+These hashes identify the approved scientific files. The two scientific models have independent weights and validation contracts. Band checkpoints of earlier releases (v1.1.0 and 2.0.0) are incompatible and must not be substituted. See [MODELS.md](MODELS.md) for the scientific protocol and limitations; its instructions for manually obtaining assets apply to source installations, while this authorized desktop package includes them.
 
 Direct band prediction can use the bundled scientific components without QE refinement. The 1.5.1 worker supplies the model's fixed 12-rank window and energy reference automatically; advanced explicit values or a validated full v2 input remain supported. A formula still needs an actual compatible crystal structure, and estimated electronic choices are recorded as estimates. The complete relaxation workflow still requires separately configured QE and its dependencies. Missing external dependencies are reported when the corresponding tools run.
 

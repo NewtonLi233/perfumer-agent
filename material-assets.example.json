@@ -1,6 +1,6 @@
 {
   "band_checkpoint": "models/Perfumer-band-model.pt",
-  "band_sha256": "8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f",
+  "band_sha256": "3711b9c95a1a26425831d71c55c4fd650be15509dd8e124ece46079addbfba3e",
   "band_package_root": "band_package",
   "relax_model": "models/Perfumer-relax-model.model",
   "relax_model_sha256": "b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95"

@@ -1,10 +1,10 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "files": [
     {
       "path": "models/Perfumer-band-model.pt",
-      "size": 291886487,
-      "sha256": "8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f"
+      "size": 181990056,
+      "sha256": "3711b9c95a1a26425831d71c55c4fd650be15509dd8e124ece46079addbfba3e"
     },
     {
       "path": "models/Perfumer-relax-model.model",
@@ -13,10 +13,10 @@
     }
   ],
   "distribution": "Scientific assets are not included in Git. Authorized desktop installers bundle them at paths recorded in SCIENCE-BUNDLE.json; source installations supply them separately. See MODELS.md and DESKTOP-INSTALL.md.",
-  "band_model_version": "2.0.0",
-  "band_compatibility": "perfumer-band-hermitian-fixed-rank-v2",
+  "band_model_version": "3.0.0",
+  "band_compatibility": "perfumer-band-hermitian-fixed-rank-v3",
   "feature_schema": {
     "path": "band_package/v2/feature_schema.json",
-    "sha256": "dac13aa751427175bf065b493eb8764b47243067e5734ee3d07db2a4a30f3d6a"
+    "sha256": "055b8872b04fbfccb43801919486324e7f530f35592556de5ca40c17d1876b77"
   }
 }

@@ -421,6 +421,10 @@ test('known error codes are explained in both languages; an unknown one keeps th
     ['KPATH: cannot read the path "G-Q".',/k 点路径无法识别/,/Γ-M-K-Γ/,/k path could not be read/,/Γ-M-K-Γ/],
     ['HETERO_LATTICE: no common cell within 5% strain.',/无法匹配/,/应变/,/do not match/,/strain/],
     ['Insufficient available memory for this calculation.',/可用内存不足/,/关闭其他占用内存的程序/,/Not enough free memory/,/memory-heavy/],
+    ['Insufficient available memory: this calculation needs 1.6 GB free and 1.2 GB is free now. Close other applications and retry; the structure size is not the cause.',
+      /需要 1\.6 GB 空闲内存，现在空闲 1\.2 GB/,/与结构大小无关/,/needs 1\.6 GB free and 1\.2 GB is free now/,/unrelated to the size/],
+    ['RESOURCE_BUDGET: relaxing this cell (128 atoms, 5888 neighbour pairs) needs about 2.5 GB of memory; 1.5 GB is available to the calculation. Close other applications or use a smaller cell.',
+      /约需 2\.5 GB 内存，现在可用于计算的是 1\.5 GB/,/改用更小的晶胞/,/needs about 2\.5 GB of memory, and 1\.5 GB is available/,/smaller cell/],
   ];
   for(const [raw,zhCause,zhNext,enCause,enNext] of cases){
     h.run("uiLanguage='zh'");let failure=fail(raw);assert.match(failure.cause,zhCause,raw);assert.match(failure.next,zhNext,raw);

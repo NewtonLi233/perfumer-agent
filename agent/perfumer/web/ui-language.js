@@ -133,8 +133,13 @@
     [/KPATH/,()=>[['k 点路径无法识别。','The k path could not be read.'],
       ['可以写成 Γ-M-K-Γ、带分数坐标的点，或 Quantum ESPRESSO 的 K_POINTS crystal_b 块。','Write it as Γ-M-K-Γ, as points with fractional coordinates, or as a Quantum ESPRESSO K_POINTS crystal_b block.']]],
     [/SUPERCELL/,()=>[['超胞参数有误。','The supercell setting is invalid.'],['repeat 需要三个 1–8 的整数，例如 [2, 2, 1]。','repeat takes three integers from 1 to 8, for example [2, 2, 1].']]],
-    [/Insufficient available memory/,()=>[['可用内存不足，计算没有启动。','Not enough free memory, so the calculation did not start.'],
+    [/Insufficient available memory(?:: this calculation needs ([\d.]+) GB free and ([\d.]+) GB is free now)?/,m=>[
+      m[1]?[`可用内存不足，计算没有启动：需要 ${m[1]} GB 空闲内存，现在空闲 ${m[2]} GB。`,`Not enough free memory, so the calculation did not start: it needs ${m[1]} GB free and ${m[2]} GB is free now.`]
+        :['可用内存不足，计算没有启动。','Not enough free memory, so the calculation did not start.'],
       ['关闭其他占用内存的程序后重试；这与结构大小无关。','Close other memory-heavy programs and try again; this is unrelated to the size of the structure.']]],
+    [/needs about ([\d.]+) GB of memory; ([\d.]+) GB is available to the calculation/,m=>[
+      [`这个晶胞的计算约需 ${m[1]} GB 内存，现在可用于计算的是 ${m[2]} GB。`,`This cell needs about ${m[1]} GB of memory, and ${m[2]} GB is available to the calculation.`],
+      ['关闭其他占用内存的程序，或改用更小的晶胞。','Close other memory-heavy programs, or use a smaller cell.']]],
     [/Scientific resource wait|Scientific queue is full/,()=>[['另一项计算仍在运行，这一步等待超时。','Another calculation is still running, and this step timed out waiting for it.'],['等它结束后再试。','Try again after it finishes.']]],
     [/No verified QE-relaxed structure|Run relax_structure first|QE has not converged|QE relaxation has not converged/,()=>[['这个结构还没有通过 QE 弛豫，无法按弛豫后的结构预测。','This structure has no verified QE relaxation, so bands of the relaxed geometry cannot be predicted.'],
       ['可以直接预测输入结构；需要弛豫后的能带时先完成弛豫。','Predict the input structure directly, or complete a relaxation first.']]],

@@ -10,7 +10,13 @@ An anchor-selected geometric trajectory is not a single-valued 12-band spectrum.
 The legacy trajectory option retains that task and makes no query-order
 invariance claim. The fixed-rank experiment selects the shared point or latent
 Hermitian head with explicit one-based band requests and an audited spectral
-contract. The latent matrix is not a KS Hamiltonian.
+contract. Requested absolute energy ranks condition the prediction. The latent matrix is not a KS Hamiltonian.
+
+Optional time reversal (time_reversal="real") makes E(q) = E(-q) exact by
+construction for every channel: h0 is real symmetric, every T_m is real, and
+the query residual is paired as R(q) = (M(q) + conj(M(-q)))/2, so
+H(-q) = conj(H(q)) and both have the same spectrum. The "none" mode disables only the TR repair and is used to expose the
+original defect in regression tests; the R5 fixed-rank input contract remains.
 """
 from __future__ import annotations
 
@@ -23,6 +29,9 @@ from torch import Tensor, nn
 from torch.nn import functional as F
 from torch.nn.utils.rnn import pack_sequence, pad_packed_sequence, pad_sequence
 from torch.utils.checkpoint import checkpoint
+from tr_numerics import ordered_index_plan, ordered_index_sum, conjugate_solver_representative
+
+TIME_REVERSAL_MODES = ("none", "real")
 
 
 def _mlp(inputs: int, hidden: int, outputs: int) -> nn.Sequential:
@@ -82,21 +91,35 @@ class IntegerFourier(nn.Module):
 
 
 class PeriodicMessageBlock(nn.Module):
-    def __init__(self, hidden: int, edge_dim: int, expansion: float = 2.75):
+    def __init__(self, hidden: int, edge_dim: int, expansion: float = 2.75, ordered_reduction: bool = False,
+                 degree_feature: bool = False):
         super().__init__()
         self.norm = nn.LayerNorm(hidden)
+        self.ordered_reduction = ordered_reduction
         self.edge_mlp = _mlp(2 * hidden + edge_dim, hidden, hidden)
         self.update_mlp = _mlp(2 * hidden, int(hidden * expansion), hidden)
+        # A separate input column preserves the rollback seed and all shared weights.
+        self.degree_weight = nn.Parameter(torch.zeros(int(hidden * expansion))) if degree_feature else None
         self.out_norm = nn.LayerNorm(hidden)
 
-    def forward(self, nodes: Tensor, edge_index: Tensor, edges: Tensor, envelope: Tensor) -> Tensor:
+    def forward(self, nodes: Tensor, edge_index: Tensor, edges: Tensor, envelope: Tensor,
+                reduction_plan: tuple[Tensor, Tensor] | None = None) -> Tensor:
         source, target = edge_index
         normalized = self.norm(nodes)
         messages = self.edge_mlp(torch.cat((normalized[source], normalized[target], edges), -1))
         messages = messages * envelope[:, None]
-        aggregate = torch.zeros_like(nodes).index_add(0, target, messages)
-        degree = nodes.new_zeros((len(nodes), 1)).index_add(0, target, envelope[:, None]).clamp_min(1)
-        return nodes + self.update_mlp(torch.cat((self.out_norm(nodes), aggregate / degree), -1))
+        if self.ordered_reduction:
+            aggregate = ordered_index_sum(messages, target, len(nodes), reduction_plan)
+            degree = ordered_index_sum(envelope[:, None], target, len(nodes), reduction_plan)
+        else:
+            aggregate = torch.zeros_like(nodes).index_add(0, target, messages)
+            degree = nodes.new_zeros((len(nodes), 1)).index_add(0, target, envelope[:, None])
+        inputs = torch.cat((self.out_norm(nodes), aggregate / degree.clamp_min(1)), -1)
+        if self.degree_weight is None:
+            return nodes + self.update_mlp(inputs)
+        # This is the first affine layer on [inputs, log1p(raw coordination)].
+        hidden = self.update_mlp[0](inputs) + torch.log1p(degree) * self.degree_weight
+        return nodes + self.update_mlp[2](self.update_mlp[1](hidden))
 
 
 class AtomAttention(nn.Module):
@@ -179,10 +202,23 @@ class LatentHermitianHead(nn.Module):
     the containing model.  Nonperiodic coordinates must be zero for this head.
     """
     def __init__(self, hidden_dim: int, band_count: int = 12, modes: Tensor | None = None,
-                 k_chunk_size: int = 2048):
+                 k_chunk_size: int = 2048, time_reversal: str = "none",
+                 buffer_bands: int = 0, reference_offset_head: bool = False,
+                 reference_offset_hidden_dim: int = 128, solver_precision: str = "complex64"):
         super().__init__()
         if type(band_count) is not int or band_count < 1 or type(k_chunk_size) is not int or k_chunk_size < 1:
             raise ValueError("band_count and k_chunk_size must be positive integers")
+        if time_reversal not in TIME_REVERSAL_MODES:
+            raise ValueError("time_reversal must be one of " + ", ".join(TIME_REVERSAL_MODES))
+        if solver_precision not in ("complex64", "complex128"):
+            raise ValueError("Hermitian solver_precision must be complex64 or complex128")
+        if type(buffer_bands) is not int or buffer_bands < 0:
+            raise ValueError("Hermitian buffer_bands must be a nonnegative integer")
+        if type(reference_offset_head) is not bool:
+            raise ValueError("reference_offset_head must be a bool")
+        if reference_offset_head and (type(reference_offset_hidden_dim) is not int
+                                      or reference_offset_hidden_dim < 1):
+            raise ValueError("reference_offset_hidden_dim must be a positive integer")
         if modes is None:
             modes = torch.tensor([[1, 0, 0], [0, 1, 0], [0, 0, 1],
                                   [1, 1, 0], [1, 0, 1], [0, 1, 1]], dtype=torch.long)
@@ -200,12 +236,58 @@ class LatentHermitianHead(nn.Module):
         integer_modes_tensor = modes.long()
         if not torch.equal(integer_modes_tensor.double(), modes.double()):
             raise ValueError("Hermitian hopping frequencies must fit exactly in int64")
+        self.solver_precision = solver_precision
         self.band_count = band_count
+        self.buffer_bands = buffer_bands
+        self.matrix_dim = band_count + 2 * buffer_bands
         self.k_chunk_size = k_chunk_size
+        self.time_reversal = time_reversal
         self.register_buffer("modes", integer_modes_tensor)
-        self.coefficients = nn.Linear(hidden_dim, 2 * (1 + len(modes)) * band_count ** 2)
+        self.coefficients = nn.Linear(hidden_dim, 2 * (1 + len(modes)) * self.matrix_dim ** 2)
         nn.init.normal_(self.coefficients.weight, std=0.01 / math.sqrt(hidden_dim))
         nn.init.zeros_(self.coefficients.bias)
+        if time_reversal == "real":
+            # The real gauge keeps only the real parts: time reversal forbids the
+            # imaginary ones. The real half of the layer drawn above is kept, so the
+            # random stream and every other initial weight equal the "none" model.
+            full = self.coefficients
+            real = torch.nn.utils.skip_init(nn.Linear, hidden_dim, (1 + len(modes)) * self.matrix_dim ** 2)
+            with torch.no_grad():
+                real.weight.copy_(full.weight[0::2])
+                real.bias.copy_(full.bias[0::2])
+            self.coefficients = real
+        self.reference_offset = None
+        if reference_offset_head:
+            # Isolate this new branch's draws: enabling a zero offset must not
+            # change the initial values of the pre-existing model parameters.
+            with torch.random.fork_rng(devices=[]):
+                self.reference_offset = _mlp(hidden_dim, reference_offset_hidden_dim, 1)
+                nn.init.zeros_(self.reference_offset[-1].weight)
+                nn.init.zeros_(self.reference_offset[-1].bias)
+
+    def _solve_eigenvalues(self, matrix: Tensor) -> Tensor:
+        if self.solver_precision == "complex128":
+            # Promote only the already assembled small Hermitian matrix. The
+            # network and public matrix interface stay FP32/complex64, and
+            # autograd casts the solver's matrix gradient back to complex64.
+            return torch.linalg.eigvalsh(matrix.to(torch.complex128)).float()
+        return torch.linalg.eigvalsh(matrix)
+
+    def _select_bands(self, eigenvalues: Tensor) -> Tensor:
+        # The zero-buffer path returns the original tensor, preserving the old
+        # default execution as well as its state_dict layout.
+        if self.buffer_bands == 0:
+            return eigenvalues
+        return eigenvalues[..., self.buffer_bands:self.buffer_bands + self.band_count]
+
+    def _add_reference_offset(self, h0: Tensor, context: Tensor) -> Tensor:
+        if self.reference_offset is None:
+            return h0
+        # The incoming context already contains crystal, requested reference,
+        # physical channel and band-rank conditions. No label energy is used.
+        delta = self.reference_offset(context.float())
+        identity = torch.eye(self.matrix_dim, dtype=h0.dtype, device=h0.device)
+        return h0 + delta[:, :, None] * identity
 
     def _validate_queries(self, q: Tensor, pbc: Tensor) -> Tensor:
         pbc = torch.as_tensor(pbc, device=q.device, dtype=torch.bool)
@@ -219,18 +301,42 @@ class LatentHermitianHead(nn.Module):
     def _matrices(self, context: Tensor) -> tuple[Tensor, Tensor]:
         if context.ndim != 2 or not len(context) or not bool(torch.isfinite(context).all()):
             raise ValueError("Expected finite context[S,H]")
-        count, bands = context.shape[0], self.band_count
+        count, bands = context.shape[0], self.matrix_dim
+        if self.time_reversal == "real":
+            # Real symmetric h0 and real T_m: the Fourier part obeys H(-q) = conj(H(q)).
+            values = self.coefficients(context.float()).reshape(count, 1 + len(self.modes), bands, bands)
+            values = values / math.sqrt(bands)
+            h0 = (values[:, 0] + values[:, 0].transpose(-1, -2)) * 0.5
+            h0 = self._add_reference_offset(h0, context)
+            transfers = values[:, 1:]
+            return (torch.complex(h0, torch.zeros_like(h0)),
+                    torch.complex(transfers, torch.zeros_like(transfers)))
         values = self.coefficients(context.float()).reshape(count, 1 + len(self.modes), bands, bands, 2)
         matrices = torch.complex(values[..., 0], values[..., 1]) / math.sqrt(bands)
         h0 = (matrices[:, 0] + matrices[:, 0].mH) * 0.5
+        h0 = self._add_reference_offset(h0, context)
         return h0, matrices[:, 1:]
 
     def _assemble(self, h0: Tensor, transfers: Tensor, q: Tensor, pbc: Tensor) -> Tensor:
-        reduced = torch.where(pbc, torch.remainder(q.double(), 1.0), 0.0)
-        angles = (2 * math.pi * (reduced @ self.modes.double().T)).float()
-        phases = torch.complex(angles.cos(), angles.sin())
+        if self.time_reversal == "real":
+            phases = self._time_reversal_phases(q, pbc)
+        else:
+            reduced = torch.where(pbc, torch.remainder(q.double(), 1.0), 0.0)
+            angles = (2 * math.pi * (reduced @ self.modes.double().T)).float()
+            phases = torch.complex(angles.cos(), angles.sin())
         hopping = torch.einsum("km,smij->skij", phases, transfers)
         return h0[:, None] + hopping + hopping.mH
+
+    def _time_reversal_phases(self, q: Tensor, pbc: Tensor) -> Tensor:
+        """exp(2 pi i m.q) with phases(-q) == conj(phases(q)) exactly.
+
+        The symmetric reduction q - round(q) is exact and odd in q, and the
+        phase is formed in float64 before rounding to float32.
+        """
+        coords = q.double()
+        reduced = torch.where(pbc, coords - torch.round(coords), 0.0)
+        angles = 2 * math.pi * (reduced[:, None, :] * self.modes.double()).sum(-1)
+        return torch.complex(angles.cos().float(), angles.sin().float())
 
     def matrix(self, context: Tensor, q: Tensor, pbc: Tensor) -> Tensor:
         """Diagnostic full matrix; inference forward below bounds eigensolver chunks."""
@@ -240,15 +346,16 @@ class LatentHermitianHead(nn.Module):
 
     def forward(self, context: Tensor, q: Tensor, pbc: Tensor) -> Tensor:
         pbc = self._validate_queries(q, pbc)
-        # Coefficients depend on crystal, spin and the requested fixed band
-        # range only. They never depend on the query list or its ordering.
+        # Coefficients depend on crystal, physical spin channel and the requested fixed
+        # band range only. They never depend on the query list or its ordering.
         # Chunking bounds each eigensolver input. Autograd may retain results
         # across chunks, so this does not claim constant total training memory.
         with torch.autocast(device_type=context.device.type, enabled=False):
             h0, transfers = self._matrices(context)
             chunk_size = max(1, self.k_chunk_size // len(context))
-            return torch.cat([torch.linalg.eigvalsh(self._assemble(h0, transfers, chunk, pbc))
-                              for chunk in q.split(chunk_size)], dim=1).float()
+            return self._select_bands(torch.cat([
+                self._solve_eigenvalues(self._assemble(h0, transfers, chunk, pbc))
+                for chunk in q.split(chunk_size)], dim=1).float())
 
 
 class QueryResidualHermitianHead(LatentHermitianHead):
@@ -256,59 +363,128 @@ class QueryResidualHermitianHead(LatentHermitianHead):
 
     The residual receives only the containing model's periodic query latent:
     IntegerFourier(q), crystal context and query-to-atom attention. It never sees
-    raw q, query order, path endpoints or another query. A small fixed positive
-    scale keeps the residual trainable from initialization. This remains a
+    raw q, query order, path endpoints or another query. A small positive initial
+    scale can remain fixed or be a learned scalar. This remains a
     latent spectral model, without an orbital or wavefunction interpretation.
     """
     def __init__(self, hidden_dim: int, band_count: int = 12, modes=None,
                  k_chunk_size: int = 2048, residual_scale: float = 0.05,
-                 checkpoint_chunks: bool = False):
+                 checkpoint_chunks: bool = False, time_reversal: str = "none",
+                 buffer_bands: int = 0, residual_gate: str = "fixed",
+                 reference_offset_head: bool = False, reference_offset_hidden_dim: int = 128,
+                 solver_precision: str = "complex64"):
         if not math.isfinite(residual_scale) or residual_scale <= 0:
             raise ValueError("Hermitian residual_scale must be finite and positive")
+        if residual_gate not in ("fixed", "learnable"):
+            raise ValueError("Hermitian residual_gate must be fixed or learnable")
         super().__init__(hidden_dim, band_count,
-                         integer_modes(4) if modes is None else modes, k_chunk_size)
+                         integer_modes(4) if modes is None else modes, k_chunk_size,
+                         time_reversal=time_reversal, buffer_bands=buffer_bands,
+                         reference_offset_head=reference_offset_head,
+                         reference_offset_hidden_dim=reference_offset_hidden_dim,
+                         solver_precision=solver_precision)
         self.hidden_dim = hidden_dim
         self.checkpoint_chunks = bool(checkpoint_chunks)
+        # With time reversal each query carries two latent rows (q and -q);
+        # chunk budgets count both, so k_chunk_size still bounds decoder rows.
+        self.rows_per_query = 2 if time_reversal == "real" else 1
         self.residual_norm = nn.LayerNorm(hidden_dim)
-        self.residual_decoder = _mlp(hidden_dim, hidden_dim, 2 * band_count ** 2)
+        self.residual_decoder = _mlp(hidden_dim, hidden_dim, 2 * self.matrix_dim ** 2)
         # Do not zero the last layer: that would initially block query/atom
         # attention gradients through this branch.
         nn.init.normal_(self.residual_decoder[-1].weight, std=0.01 / math.sqrt(hidden_dim))
         nn.init.zeros_(self.residual_decoder[-1].bias)
-        self.register_buffer("residual_scale", torch.tensor(float(residual_scale)))
+        self.residual_gate_mode = residual_gate
+        if residual_gate == "learnable":
+            self.residual_gate = nn.Parameter(torch.tensor(float(residual_scale)))
+        else:
+            self.register_buffer("residual_scale", torch.tensor(float(residual_scale)))
+
+    def residual_multiplier(self) -> Tensor:
+        return self.residual_gate if self.residual_gate_mode == "learnable" else self.residual_scale
 
     def _validate_latents(self, context: Tensor, q: Tensor, latents: Tensor) -> None:
-        if latents.shape != (len(context), len(q), self.hidden_dim):
+        if self.time_reversal == "real":
+            if latents.shape != (len(context), len(q), 2, self.hidden_dim):
+                raise ValueError("Time-reversal query latents require [S,K,2,hidden_dim] for q and -q")
+        elif latents.shape != (len(context), len(q), self.hidden_dim):
             raise ValueError("Independent query latents require [S,K,hidden_dim]")
 
     def _residual_matrix(self, latents: Tensor) -> Tensor:
         values = self.residual_decoder(self.residual_norm(latents.float()))
-        values = values.reshape(*latents.shape[:2], self.band_count, self.band_count, 2)
-        raw = torch.complex(values[..., 0], values[..., 1]) / math.sqrt(self.band_count)
-        return self.residual_scale * (raw + raw.mH) * 0.5
+        values = values.reshape(*latents.shape[:2], self.matrix_dim, self.matrix_dim, 2)
+        raw = torch.complex(values[..., 0], values[..., 1]) / math.sqrt(self.matrix_dim)
+        return self.residual_multiplier() * (raw + raw.mH) * 0.5
+
+    def _paired_residual_matrix(self, latents: Tensor) -> Tensor:
+        """R(q) = (M(q) + conj(M(-q)))/2; latents[..., 0, :] at q, [..., 1, :] at -q.
+
+        Swapping the pair gives exactly conj(R(q)), so R(-q) = conj(R(q)). Each
+        half is decoded by its own call: a joint call would round differently
+        when the row order of the pair is swapped.
+        """
+        plus = self._residual_matrix(latents[..., 0, :].contiguous())
+        minus = self._residual_matrix(latents[..., 1, :].contiguous())
+        return (plus + minus.conj()) * 0.5
+
+    def _query_residual(self, latents: Tensor) -> Tensor:
+        """Residual for [S,K,H] latents, or [S,K,2,H] pairs with time reversal."""
+        if self.time_reversal == "real":
+            return self._paired_residual_matrix(latents)
+        return self._residual_matrix(latents)
 
     def _eigenvalue_chunk(self, h0: Tensor, transfers: Tensor, q: Tensor,
                          pbc: Tensor, latents: Tensor) -> Tensor:
-        matrix = self._assemble(h0, transfers, q, pbc) + self._residual_matrix(latents)
+        matrix = self._assemble(h0, transfers, q, pbc) + self._query_residual(latents)
         # The sum is Hermitian algebraically; project once to remove asymmetric
         # FP32 summation rounding before eigvalsh reads a single triangle.
         matrix = (matrix + matrix.mH) * 0.5
-        return torch.linalg.eigvalsh(matrix).float()
+        solver = conjugate_solver_representative(matrix, q, pbc) if self.time_reversal == "real" else matrix
+        return self._select_bands(self._solve_eigenvalues(solver).float())
 
     def matrix(self, context: Tensor, q: Tensor, pbc: Tensor, latents: Tensor) -> Tensor:
         """Diagnostic full matrices; forward bounds both branches in chunks."""
         pbc = self._validate_queries(q, pbc)
         self._validate_latents(context, q, latents)
         with torch.autocast(device_type=context.device.type, enabled=False):
-            matrix = self._assemble(*self._matrices(context), q, pbc) + self._residual_matrix(latents)
+            matrix = self._assemble(*self._matrices(context), q, pbc) + self._query_residual(latents)
             return (matrix + matrix.mH) * 0.5
+
+    @torch.no_grad()
+    def residual_diagnostics(self, context: Tensor, q: Tensor, pbc: Tensor,
+                             latents: Tensor) -> dict[str, float | int]:
+        """Mean ||g R||_F / ||H_base||_F over channel/query matrices.
+
+        R is paired before measurement when time reversal is enabled. H_base
+        includes a configured reference offset. Ratios use normalized model
+        energies; the common eV scale cancels. This does not change train/eval
+        mode or optimizer state, and decoder chunks obey the forward budget.
+        """
+        pbc = self._validate_queries(q, pbc)
+        self._validate_latents(context, q, latents)
+        with torch.autocast(device_type=context.device.type, enabled=False):
+            h0, transfers = self._matrices(context)
+            chunk_size = max(1, self.k_chunk_size // (len(context) * self.rows_per_query))
+            ratio_sum = torch.zeros((), dtype=torch.float64, device=context.device)
+            matrix_count = 0
+            for start in range(0, len(q), chunk_size):
+                base = self._assemble(h0, transfers, q[start:start + chunk_size], pbc)
+                residual = self._query_residual(latents[:, start:start + chunk_size])
+                numerator = torch.linalg.matrix_norm(residual, ord="fro")
+                denominator = torch.linalg.matrix_norm(base, ord="fro").clamp_min(1e-12)
+                ratios = numerator / denominator
+                ratio_sum += ratios.double().sum()
+                matrix_count += ratios.numel()
+        return {"residual_gate": float(self.residual_multiplier()),
+                "residual_to_base_frobenius_mean": float(ratio_sum / matrix_count),
+                "matrix_count": matrix_count}
 
     def forward(self, context: Tensor, q: Tensor, pbc: Tensor, latents: Tensor) -> Tensor:
         pbc = self._validate_queries(q, pbc)
         self._validate_latents(context, q, latents)
         with torch.autocast(device_type=context.device.type, enabled=False):
             h0, transfers = self._matrices(context)
-            chunk_size = max(1, self.k_chunk_size // len(context))
+            chunk_size = max(1, self.k_chunk_size // (len(context) * self.rows_per_query))
             outputs = []
             for start in range(0, len(q), chunk_size):
                 args = (h0, transfers, q[start:start + chunk_size], pbc,
@@ -342,10 +518,35 @@ class PeriodicNQSBandModel(nn.Module):
                  hermitian_modes: Sequence[Sequence[int]] | None = None,
                  hermitian_residual_scale: float = 0.05,
                  nosoc_axis_value_offsets: Sequence[int] = (),
-                 output_semantics: str | None = None):
+                 output_semantics: str | None = None,
+                 time_reversal: str = "none",
+                 message_degree_feature: bool = False,
+                 hermitian_buffer_bands: int = 0,
+                 hermitian_residual_gate: str = "fixed",
+                 reference_offset_head: bool = False,
+                 hermitian_solver_precision: str = "complex64"):
         super().__init__()
         if head_type not in ("trajectory", "pointwise", "hermitian", "hermitian_joint"):
             raise ValueError("Unknown head_type")
+        if hermitian_solver_precision not in ("complex64", "complex128"):
+            raise ValueError("hermitian_solver_precision must be complex64 or complex128")
+        if hermitian_solver_precision != "complex64" and head_type not in ("hermitian", "hermitian_joint"):
+            raise ValueError("Hermitian solver precision requires a Hermitian head")
+        if type(hermitian_buffer_bands) is not int or hermitian_buffer_bands < 0:
+            raise ValueError("hermitian_buffer_bands must be a nonnegative integer")
+        if hermitian_residual_gate not in ("fixed", "learnable"):
+            raise ValueError("hermitian_residual_gate must be fixed or learnable")
+        if type(reference_offset_head) is not bool:
+            raise ValueError("reference_offset_head must be a bool")
+        if (hermitian_buffer_bands or reference_offset_head) and head_type not in ("hermitian", "hermitian_joint"):
+            raise ValueError("Hermitian buffer bands and reference offset require a Hermitian head")
+        if hermitian_residual_gate != "fixed" and head_type != "hermitian_joint":
+            raise ValueError("A learnable Hermitian residual gate requires hermitian_joint")
+        if time_reversal not in TIME_REVERSAL_MODES:
+            raise ValueError("time_reversal must be one of " + ", ".join(TIME_REVERSAL_MODES))
+        if time_reversal != "none" and head_type not in ("hermitian", "hermitian_joint"):
+            raise ValueError("time_reversal is implemented for the Hermitian heads only")
+        self.time_reversal = time_reversal
         if head_type == "hermitian_joint" and not query_attention:
             raise ValueError("hermitian_joint requires independent query-to-atom attention")
         if min(hidden_dim, message_layers, context_hidden_dim, radial_dim, cutoff, k_chunk_size) <= 0:
@@ -372,7 +573,7 @@ class PeriodicNQSBandModel(nn.Module):
         self.reference_embedding = nn.Embedding(2, 16)
         self.context_encoder = _mlp(global_dim + 19 + 32 + 16 + 6 + 3, hidden_dim, hidden_dim)
         self.node_norm = nn.LayerNorm(hidden_dim)
-        self.blocks = nn.ModuleList(PeriodicMessageBlock(hidden_dim, radial_dim + 9, message_expansion)
+        self.blocks = nn.ModuleList(PeriodicMessageBlock(hidden_dim, radial_dim + 9, message_expansion, time_reversal != "none", message_degree_feature)
                                     for _ in range(message_layers))
         self.global_attention = AtomAttention(hidden_dim, attention_heads) if global_attention else None
         self.query_encoder = (_mlp(hidden_dim + self.fourier.output_dim, hidden_dim, hidden_dim)
@@ -401,9 +602,18 @@ class PeriodicNQSBandModel(nn.Module):
             self.hermitian = QueryResidualHermitianHead(
                 hidden_dim, modes=integer_modes(max_harmonic) if hermitian_modes is None else hermitian_modes,
                 k_chunk_size=k_chunk_size, residual_scale=hermitian_residual_scale,
-                checkpoint_chunks=checkpoint_chunks)
+                checkpoint_chunks=checkpoint_chunks, time_reversal=time_reversal,
+                buffer_bands=hermitian_buffer_bands, residual_gate=hermitian_residual_gate,
+                reference_offset_head=reference_offset_head,
+                reference_offset_hidden_dim=context_hidden_dim,
+                solver_precision=hermitian_solver_precision)
         else:
-            self.hermitian = (LatentHermitianHead(hidden_dim, modes=hermitian_modes, k_chunk_size=k_chunk_size)
+            self.hermitian = (LatentHermitianHead(hidden_dim, modes=hermitian_modes, k_chunk_size=k_chunk_size,
+                                                  time_reversal=time_reversal,
+                                                  buffer_bands=hermitian_buffer_bands,
+                                                  reference_offset_head=reference_offset_head,
+                                                  reference_offset_hidden_dim=context_hidden_dim,
+                                                  solver_precision=hermitian_solver_precision)
                               if head_type == "hermitian" else None)
         self.species_decoder = nn.Linear(hidden_dim, 119) if masked_species else None
         self.mask_token = nn.Parameter(torch.zeros(hidden_dim)) if masked_species else None
@@ -601,14 +811,20 @@ class PeriodicNQSBandModel(nn.Module):
             envelopes.append(envelope)
             offset += n
         edge_index, edge_features, envelope = torch.cat(edges, 1), torch.cat(features), torch.cat(envelopes)
+        # Every message block sees this exact immutable graph. Keep its stable
+        # grouping only for this encode, preserving the original reduction order.
+        edge_reduction_plan = (ordered_index_plan(edge_index[1], len(nodes))
+                               if self.time_reversal != "none" else None)
         for block in self.blocks:
             if self.training and self.checkpoint_messages and torch.is_grad_enabled():
-                nodes = checkpoint(block, nodes, edge_index, edge_features, envelope, use_reentrant=False)
+                nodes = checkpoint(block, nodes, edge_index, edge_features, envelope,
+                                   edge_reduction_plan, use_reentrant=False)
             else:
-                nodes = block(nodes, edge_index, edge_features, envelope)
+                nodes = block(nodes, edge_index, edge_features, envelope, edge_reduction_plan)
         if self.global_attention is not None:
             nodes = self.global_attention(nodes, counts)
-        pooled = nodes.new_zeros((len(samples), self.hidden_dim)).index_add(0, ids, nodes)
+        pooled = (ordered_index_sum(nodes, ids, len(samples)) if self.time_reversal != "none"
+                  else nodes.new_zeros((len(samples), self.hidden_dim)).index_add(0, ids, nodes))
         context = context + pooled / torch.tensor(counts, device=device, dtype=nodes.dtype)[:, None]
         return list(nodes.split(counts)), context
 
@@ -635,9 +851,13 @@ class PeriodicNQSBandModel(nn.Module):
             raise ValueError("At least one query per crystal is required")
         coords = torch.cat([s["k_frac"] for s in samples])
         pbcs = torch.cat([self._pbc(s).expand(n, -1) for s, n in zip(samples, query_counts)])
-        phis = self.fourier.forward_rows(coords, pbcs).split(query_counts)
-        inputs = pad_sequence([torch.cat((context.expand(n, -1), phi), -1)
-                               for context, n, phi in zip(contexts, query_counts, phis)], batch_first=True)
+
+        def query_inputs(coordinates):
+            phis = self.fourier.forward_rows(coordinates, pbcs).split(query_counts)
+            return pad_sequence([torch.cat((context.expand(n, -1), phi), -1)
+                                 for context, n, phi in zip(contexts, query_counts, phis)], batch_first=True)
+
+        inputs = query_inputs(coords)
         invalid = None
         if self.query_attention:
             node_counts = [len(nodes) for nodes in node_features]
@@ -648,18 +868,29 @@ class PeriodicNQSBandModel(nn.Module):
                        >= torch.tensor(node_counts, device=keys.device)[:, None])
         else:
             keys = values = contexts.new_empty((0, self.query_attention_dim))
-        chunks = []
         # Bound the total query activation size while batching the crystals.
         chunk_size = max(1, self.k_chunk_size // len(samples))
-        for start in range(0, inputs.shape[1], chunk_size):
-            current = inputs[:, start:start + chunk_size]
-            if self.training and self.checkpoint_chunks and torch.is_grad_enabled():
-                chunks.append(checkpoint(self._query_rows, current, keys, values, invalid, use_reentrant=False))
-            else:
-                chunks.append(self._query_rows(current, keys, values, invalid))
-        paths = torch.cat(chunks, 1)
+
+        def encode(inputs):
+            chunks = []
+            for start in range(0, inputs.shape[1], chunk_size):
+                current = inputs[:, start:start + chunk_size]
+                if self.training and self.checkpoint_chunks and torch.is_grad_enabled():
+                    chunks.append(checkpoint(self._query_rows, current, keys, values, invalid, use_reentrant=False))
+                else:
+                    chunks.append(self._query_rows(current, keys, values, invalid))
+            return torch.cat(chunks, 1)
+
+        paths = encode(inputs)
         channel_counts = [len(s["channels"]) for s in samples]
         channels = self._channel_conditions(samples)
+        if self.time_reversal != "none":
+            # Partner latents at -q form a separate block with the same chunking,
+            # so querying -q instead of q swaps two identical computations.
+            # [C,K,2,H]: latent at q, then at -q, for the paired residual.
+            partners = encode(query_inputs(-coords))
+            return [torch.stack((paths[i, :n], partners[i, :n]), 1)[None] + channel[:, None, None]
+                    for i, (n, channel) in enumerate(zip(query_counts, channels.split(channel_counts)))]
         return [paths[i, :n][None] + channel[:, None]
                 for i, (n, channel) in enumerate(zip(query_counts, channels.split(channel_counts)))]
 
@@ -673,11 +904,31 @@ class PeriodicNQSBandModel(nn.Module):
         counts = [path.shape[0] * path.shape[1] for path in paths]
         return [energy.reshape(*path.shape[:2], 12) for energy, path in zip(energies.split(counts), paths)]
 
+    @staticmethod
+    def _require_time_reversal_inputs(samples: Sequence[Mapping]) -> None:
+        """Refuse inputs whose channels need not satisfy E(k) = E(-k).
+
+        For the audited no-SOC, no-orbital-vector-potential scalar/collinear
+        dataset, each spin block has a real-space conjugation K symmetry. This
+        does not assert spinful T invariance of a fixed magnetic state, nor
+        equality of up/down spectra. Unknown SOC and spinor inputs are refused.
+        Called after encode_crystals has validated q_spin and channels.
+        """
+        spins = torch.stack([s["q_spin"] for s in samples])
+        channels = torch.cat([s["channels"] for s in samples])
+        allowed = ((spins[:, 5] == 1).all() & (spins[:, 3] == 1).all()
+                   & (spins[:, 4] == 0).all() & (spins[:, 2] == 0).all() & (channels != 3).all())
+        if not bool(allowed):
+            raise ValueError("time_reversal requires spin-orbit-free scalar or collinear up/down channels; "
+                             "SOC or spinor inputs are refused")
+
     def forward_batch(self, samples: Sequence[Mapping]) -> list[Tensor]:
         if self.head_type != "trajectory":
             for sample in samples:
                 self._spectral_contract(sample)
         node_features, contexts = self.encode_crystals(samples)
+        if self.time_reversal != "none":
+            self._require_time_reversal_inputs(samples)
         if self.head_type == "hermitian":
             channels = self._channel_conditions(samples).split([len(s["channels"]) for s in samples])
             return [self.hermitian(contexts[i][None] + channels[i],
@@ -695,6 +946,34 @@ class PeriodicNQSBandModel(nn.Module):
 
     def forward(self, sample: Mapping) -> Tensor:
         return self.forward_batch([sample])[0]
+
+    @torch.no_grad()
+    def hermitian_diagnostics(self, samples: Sequence[Mapping] | Mapping) -> dict[str, float | int]:
+        """Inspect the gated residual without changing the training workflow.
+
+        The reported mean weights each channel/query matrix equally across
+        the batch. The optional reference offset is included in H_base.
+        """
+        if self.head_type != "hermitian_joint":
+            raise ValueError("Residual diagnostics require hermitian_joint")
+        samples = [samples] if isinstance(samples, Mapping) else list(samples)
+        if not samples:
+            raise ValueError("Residual diagnostics require at least one sample")
+        for sample in samples:
+            self._spectral_contract(sample)
+        node_features, contexts = self.encode_crystals(samples)
+        if self.time_reversal != "none":
+            self._require_time_reversal_inputs(samples)
+        paths = self._point_latents(samples, contexts, node_features)
+        channels = self._channel_conditions(samples).split([len(s["channels"]) for s in samples])
+        reports = [self.hermitian.residual_diagnostics(
+            contexts[i][None] + channels[i], sample["k_frac"], self._pbc(sample), paths[i])
+            for i, sample in enumerate(samples)]
+        count = sum(report["matrix_count"] for report in reports)
+        mean = sum(report["residual_to_base_frobenius_mean"] * report["matrix_count"]
+                   for report in reports) / count
+        return {"residual_gate": float(self.hermitian.residual_multiplier()),
+                "residual_to_base_frobenius_mean": mean, "matrix_count": count}
 
     def forward_spectrum(self, sample: Mapping) -> Tensor:
         """Pointwise spectrum entry; does not certify training on compatible data."""

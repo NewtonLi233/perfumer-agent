@@ -10,11 +10,16 @@ export class ScientificBudget {
     this.memory=memory;this.maxQueue=maxQueue;this.maxWaitMs=maxWaitMs;this.maxBytes=maxBytes;
     this.active=false;this.queue=[];
   }
-  acquire({signal,onProgress,minBytes=3*GiB}={}) {
+  /**
+   * minBytes is the budget the calculation must be given; residentBytes is the memory it keeps in use.
+   * A scientific process commits more than it touches (program images, allocator reserves), so the
+   * budget of a calculation can be larger than the free memory that admits it.
+   */
+  acquire({signal,onProgress,minBytes=3*GiB,residentBytes=minBytes}={}) {
     signal?.throwIfAborted();
     if(this.queue.length>=this.maxQueue) return Promise.reject(resourceError('Scientific queue is full. Wait for a running calculation to finish.'));
     return new Promise((resolve,reject)=>{
-      const entry={signal,resolve,reject,minBytes};
+      const entry={signal,resolve,reject,minBytes,residentBytes:Math.min(residentBytes,minBytes)};
       const remove=error=>{const i=this.queue.indexOf(entry);if(i<0)return;this.queue.splice(i,1);entry.clean();reject(error);};
       const abort=()=>remove(cancelled());
       const timer=setTimeout(()=>remove(resourceError(`Scientific resource wait exceeded ${Math.round(this.maxWaitMs/60000)} minutes: another calculation is still running. Retry when it finishes; repeating the call now will wait again.`)),this.maxWaitMs);
@@ -31,12 +36,14 @@ export class ScientificBudget {
       const entry=this.queue.shift();entry.clean();
       if(entry.signal?.aborted) {entry.reject(cancelled());continue;}
       const {total,free}=this.memory();
-      // Keep a tenth of the machine (at least 512 MiB) for the system and the interface.
-      const reserve=Math.max(GiB/2,Math.ceil(total*.1));
-      const bytes=Math.floor(Math.min(this.maxBytes,free-reserve));
-      if(!Number.isFinite(bytes)||bytes<entry.minBytes) {
-        const gb=value=>(Math.max(0,value)/GiB).toFixed(1);
-        entry.reject(resourceError(`Insufficient available memory: this calculation needs ${gb(entry.minBytes+reserve)} GB free and ${gb(free)} GB is free now. Close other applications and retry; the structure size is not the cause.`));continue;}
+      // Keep a twentieth of the machine (at least 512 MiB) for the system and the interface.
+      const reserve=Math.max(GiB/2,Math.ceil(total*.05)),usable=free-reserve;
+      const gb=value=>(Math.max(0,value)/GiB).toFixed(1);
+      if(this.maxBytes<entry.minBytes) {
+        entry.reject(resourceError(`Scientific memory limit too low: this calculation needs ${gb(entry.minBytes)} GB and PERFUMER_SCIENTIFIC_MEMORY_MB allows ${gb(this.maxBytes)} GB.`));continue;}
+      if(!Number.isFinite(usable)||usable<entry.residentBytes) {
+        entry.reject(resourceError(`Insufficient available memory: this calculation needs ${gb(entry.residentBytes+reserve)} GB free and ${gb(free)} GB is free now. Close other applications and retry; the structure size is not the cause.`));continue;}
+      const bytes=Math.floor(Math.min(this.maxBytes,Math.max(entry.minBytes,usable)));
       this.active=true;let released=false;
       entry.resolve({bytes,release:()=>{if(released)return;released=true;this.active=false;this.drain();}});
       return;

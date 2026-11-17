@@ -26,7 +26,7 @@ const python = inside(bundle.runtime);
 assert.equal(python, path.join(root, 'runtime', 'python', 'python.exe'));
 const selected = Object.fromEntries(bundle.files.map(file => [file.key, inside(file.path)]));
 assert.deepEqual(Object.keys(selected).sort(),['band_checkpoint','relax_model']);
-assert.deepEqual(bundle.modelVersions,{relax:'1.0.0',band:'2.0.0'});
+assert.deepEqual(bundle.modelVersions,{relax:'1.0.0',band:'3.0.0'});
 assert.equal(bundle.sharedFeatureModel,undefined,'Band v2 must not depend on the relaxation model');
 assert(bundle.internalElectronicPrior?.source_records >= 100000, 'The internal index must use the latest complete corpus.');
 inside(bundle.internalElectronicPrior.database);
@@ -65,7 +65,7 @@ def digest(file):
             value.update(chunk)
     return value.hexdigest()
 expected = {
- 'PERFUMER_BAND_CHECKPOINT': '8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f',
+ 'PERFUMER_BAND_CHECKPOINT': '3711b9c95a1a26425831d71c55c4fd650be15509dd8e124ece46079addbfba3e',
  'PERFUMER_RELAX_MODEL': 'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95',
 }
 assets = {}
@@ -75,7 +75,7 @@ for key, checksum in expected.items():
     actual = digest(file)
     assert actual == checksum, (key, actual)
     assets[key] = {'path':str(file), 'sha256':actual, 'bytes':file.stat().st_size}
-schema_sha256 = 'dac13aa751427175bf065b493eb8764b47243067e5734ee3d07db2a4a30f3d6a'
+schema_sha256 = '055b8872b04fbfccb43801919486324e7f530f35592556de5ca40c17d1876b77'
 assert digest(root / 'band_package' / 'v2' / 'feature_schema.json') == schema_sha256
 bundle = json.loads((root / 'SCIENCE-BUNDLE.json').read_text(encoding='utf-8'))
 prior_bundle = bundle['internalElectronicPrior']
@@ -141,8 +141,8 @@ assert (np.diff(eigenvalues, axis=-1) >= -1e-6).all()
 assert bands['structure_fingerprint'] == band_input_hash == fingerprint(band_structure)
 assert json.dumps(band_request, sort_keys=True) == original_request
 assert bands['model_version'] == 'Perfumer-band model'
-assert bands['model_provenance']['model_release_version'] == '2.0.0'
-assert bands['model_provenance']['model_compatibility'] == 'perfumer-band-hermitian-fixed-rank-v2'
+assert bands['model_provenance']['model_release_version'] == '3.0.0'
+assert bands['model_provenance']['model_compatibility'] == 'perfumer-band-hermitian-fixed-rank-v3'
 assert bands['model_provenance']['strict_load'] is True
 assert bands['model_provenance']['weight_branch'] == 'model_state'
 assert bands['model_provenance']['inference_device'] == 'cpu'

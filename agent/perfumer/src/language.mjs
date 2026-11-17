@@ -220,6 +220,7 @@ const CODED_ERRORS = [
   [/KPATH/, 'k 点路径无法识别。可以写成 Γ-M-K-Γ、带分数坐标的点，或 Quantum ESPRESSO 的 K_POINTS crystal_b 块。'],
   [/SUPERCELL/, '超胞参数有误：repeat 需要三个 1–8 的整数，例如 [2, 2, 1]。'],
   [/Insufficient available memory/, '可用内存不足，计算没有启动。请关闭其他占用内存的程序后重试；这与结构大小无关。'],
+  [/needs about [\d.]+ GB of memory; [\d.]+ GB is available to the calculation/, '这个晶胞的计算需要的内存超过了现在可用于计算的内存。请关闭其他占用内存的程序，或改用更小的晶胞。'],
   [/Scientific resource wait|Scientific queue is full/, '另一项计算仍在运行，本次计算等待超时。请等它结束后再试。'],
   [/LLM_CONTEXT_TOO_SMALL|context length .*(?:too small|below)/i, '上下文长度设置过小，请在“模型接入”中调大后重试。'],
   [/\b401\b|invalid.{0,12}api.?key|incorrect api key|unauthorized|authentication (?:failed|error)/i, '模型服务拒绝了请求（401）：请检查 API 密钥。'],

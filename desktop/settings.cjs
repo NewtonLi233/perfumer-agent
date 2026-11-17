@@ -9,7 +9,7 @@ const fields = {
 };
 const optionalFields = Object.fromEntries(['shell','material_library','qe_config'].map(key=>[key,fields[key]]));
 const scienceFiles = [
-  {key:'band_checkpoint',name:'Perfumer-band model',path:'models/Perfumer-band-model.pt',size:291886487,sha256:'8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f'},
+  {key:'band_checkpoint',name:'Perfumer-band model',path:'models/Perfumer-band-model.pt',size:181990056,sha256:'3711b9c95a1a26425831d71c55c4fd650be15509dd8e124ece46079addbfba3e'},
   {key:'relax_model',name:'Perfumer-relax model',path:'models/Perfumer-relax-model.model',size:44431951,sha256:'b25e6621e140d565a4796421209ad045259de06bdb5d37009e380064d8091e95'},
 ];
 function bundled(root) {

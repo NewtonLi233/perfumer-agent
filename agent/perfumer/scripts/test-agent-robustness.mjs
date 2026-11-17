@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 
 process.env.PERFUMER_DATA_DIR ||= fs.mkdtempSync(path.join(os.tmpdir(), 'perfumer-robust-'));
 const {snapshotStructureInput, resolveWorkspacePath, readWorkspaceFile, STRUCTURE_EXTENSIONS} = await import('../src/workspace-boundary.mjs');
-const {workerFailure} = await import('../src/worker-runner.mjs');
+const {workerFailure, TOOL_MEMORY_MB} = await import('../src/worker-runner.mjs');
 const {ScientificBudget} = await import('../src/scientific-budget.mjs');
 const {localizedError, localizedToolSummary} = await import('../src/language.mjs');
 const {collectDownloads} = await import('../src/downloads.mjs');
@@ -66,14 +66,40 @@ test('a worker failure is reported as its reason, without the traceback', () => 
 
 test('memory admission says how much is needed and how much is free', async () => {
   const GiB = 1024 ** 3;
+  // The system keeps a twentieth of the machine, at least 512 MiB.
   const tight = new ScientificBudget({memory: () => ({total: 8 * GiB, free: 2 * GiB})});
   await assert.rejects(tight.acquire({minBytes: 2 * GiB}), error => error.code === 'RESOURCE_BUDGET'
-    && /needs 2\.8 GB free and 2\.0 GB is free now/.test(error.message) && !/smaller structure/.test(error.message));
-  // An 8 GB computer with 3 GB free can predict bands (2 GiB plus a tenth of the machine for the system).
+    && /needs 2\.5 GB free and 2\.0 GB is free now/.test(error.message) && !/smaller structure/.test(error.message));
   const enough = new ScientificBudget({memory: () => ({total: 8 * GiB, free: 3 * GiB})});
   const lease = await enough.acquire({minBytes: 2 * GiB});
-  assert.ok(lease.bytes >= 2 * GiB);
+  assert.equal(lease.bytes, 2.5 * GiB);
   lease.release();
+});
+
+test('a calculation starts when the memory it keeps in use is free, with the budget it needs', async () => {
+  const GiB = 1024 ** 3, MiB = 1024 ** 2;
+  const band = TOOL_MEMORY_MB.predict_band_structure, relax = TOOL_MEMORY_MB.relax_structure;
+  assert.deepEqual([band, relax], [{budget: 1280, resident: 768}, {budget: 1536, resident: 1152}]);
+  assert.deepEqual(TOOL_MEMORY_MB.generate_material_candidates, band);
+  const need = tool => ({minBytes: tool.budget * MiB, residentBytes: tool.resident * MiB});
+  // A 16 GB laptop with 1.6 GB free: 0.8 GB stays with the system and a band prediction keeps 0.75 GB in use.
+  const laptop = new ScientificBudget({memory: () => ({total: 16 * GiB, free: 1.6 * GiB})});
+  const lease = await laptop.acquire(need(band));
+  // The budget also covers what the process commits without using, so it is not cut to the free memory.
+  assert.equal(lease.bytes, 1280 * MiB);
+  lease.release();
+  // The same laptop cannot start a relaxation, which also runs Quantum ESPRESSO: 1.9 GB must be free.
+  await assert.rejects(laptop.acquire(need(relax)), error => error.code === 'RESOURCE_BUDGET'
+    && /needs 1\.9 GB free and 1\.6 GB is free now/.test(error.message));
+  // With more memory free the budget grows, up to the 8 GB limit, for larger cells.
+  const roomy = new ScientificBudget({memory: () => ({total: 16 * GiB, free: 6 * GiB})});
+  const large = await roomy.acquire(need(band));
+  assert.equal(large.bytes, Math.floor(5.2 * GiB));
+  large.release();
+  // A configured limit below what a calculation needs is reported as such.
+  const capped = new ScientificBudget({memory: () => ({total: 16 * GiB, free: 12 * GiB}), maxBytes: GiB});
+  await assert.rejects(capped.acquire(need(band)), error => error.code === 'RESOURCE_BUDGET'
+    && /PERFUMER_SCIENTIFIC_MEMORY_MB allows 1\.0 GB/.test(error.message));
 });
 
 test('Chinese error text names the cause, and an unknown cause is shown as reported', () => {
@@ -85,6 +111,7 @@ test('Chinese error text names the cause, and an unknown cause is shown as repor
   assert.match(zh('KPATH: A is not a named point'), /k 点路径/);
   assert.match(zh('HETERO_LATTICE: no match'), /晶格/);
   assert.match(zh('Insufficient available memory: this calculation needs 2.8 GB'), /内存不足/);
+  assert.match(zh('RESOURCE_BUDGET: a band prediction for this cell (432 atoms, 12096 neighbour pairs) needs about 1.5 GB of memory; 1.2 GB is available to the calculation.'), /改用更小的晶胞/);
   assert.match(zh('401 Incorrect API key provided'), /401.*API 密钥/);
   assert.match(zh('404 The model `x` does not exist'), /404/);
   assert.match(zh('429 Rate limit reached'), /429/);

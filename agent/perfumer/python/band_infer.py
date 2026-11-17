@@ -1,8 +1,9 @@
-"""Verified Perfumer-band model v2 inference with explicit fixed global ranks.
+"""Verified Perfumer-band model inference with explicit fixed global ranks.
 
 Model/encoder/schema are byte-identical to the checkpoint's training snapshot.
 No MACE descriptors, numerical DFT reference, label-derived ranks or old model
-weights are used by this implementation.
+weights are used by this implementation. The request format is the fixed-rank
+v2 input; the network is the release-3 time-reversal-symmetric Hermitian model.
 """
 from __future__ import annotations
 import hashlib
@@ -33,7 +34,10 @@ CKPT = Path(os.environ.get('PERFUMER_BAND_CHECKPOINT', ROOT / 'models' / 'Perfum
 MODEL_RELEASE = release_identity()
 EXPECTED_CHECKPOINT_SHA256 = MODEL_RELEASE['checkpoint_sha256']
 MODEL_VERSION = MODEL_RELEASE['label']
-FEATURE_VERSION = 'perfumer-band-fixed-rank-v2-frozen-features'
+FEATURE_VERSION = 'perfumer-band-fixed-rank-v3-frozen-features'
+# Architecture of the bundled release, for the memory estimate made before the weights are loaded:
+# network width, and the solved matrix (12 requested bands with 2 buffer bands on each side).
+HIDDEN, MATRIX = 640, 16
 _MODEL_CACHE = _MODEL_CACHE_KEY = None
 
 
@@ -52,14 +56,17 @@ def load_model(device='cpu'):
     key = (checkpoint['path'], checkpoint['sha256'], str(device), tuple(hashes.items()))
     if _MODEL_CACHE is not None and _MODEL_CACHE_KEY == key:
         return _MODEL_CACHE
-    # Only NumPy RNG records need these extra safe types. Never unpickle arbitrary
-    # checkpoint classes or turn weights_only off; optimizer/RNG state is discarded.
+    # An inference checkpoint holds tensors and plain values only. A complete training
+    # checkpoint also has NumPy RNG records, which need these extra safe types. Never unpickle
+    # arbitrary checkpoint classes or turn weights_only off; optimizer/RNG state is discarded.
     from numpy._core.multiarray import _reconstruct
     with torch.serialization.safe_globals([_reconstruct, np.ndarray, np.dtype, np.dtypes.UInt32DType]):
         state = torch_load_asset(CKPT, EXPECTED_CHECKPOINT_SHA256, map_location='cpu', weights_only=True)
     config = state['config']
     if config.get('task') != CONTRACT_VERSION or config['model'].get('head_type') != 'hermitian_joint':
-        raise ValueError('Checkpoint does not implement the fixed-rank Hermitian v2 architecture')
+        raise ValueError('Checkpoint does not implement the fixed-rank Hermitian architecture')
+    if config['model'].get('hidden_dim') != HIDDEN or 12 + 2 * config['model'].get('hermitian_buffer_bands', 0) != MATRIX:
+        raise ValueError('Checkpoint architecture differs from the one this application plans memory for')
     if state['fingerprints']['data'].get('feature_schema.json') != SCHEMA_SHA256:
         raise ValueError('Checkpoint was trained against a different feature schema')
     if any(state['fingerprints']['source'].get(name) != digest for name, digest in hashes.items()):
@@ -69,6 +76,11 @@ def load_model(device='cpu'):
     if any(not torch.isfinite(t).all() for t in model.state_dict().values()):
         raise ValueError('Band checkpoint contains non-finite model tensors')
     model = model.to(device).eval()
+    training_step, export = state['training_state']['successful_updates'], state.get('export')
+    training_checkpoint = None if not isinstance(export, dict) else {
+        key: export.get(key) for key in ('source_checkpoint_sha256', 'source_checkpoint_bytes', 'model_state_sha256')}
+    # The loaded tensors were copied into the model; release them before inference allocates.
+    del state
     schema = json.loads((V2 / 'feature_schema.json').read_text(encoding='utf-8'))
     metadata = {'model_config': dict(config['model']), 'provenance': {
         'model_version': MODEL_VERSION, 'model_release_version': MODEL_RELEASE['version'],
@@ -76,7 +88,8 @@ def load_model(device='cpu'):
         'weight_branch': 'model_state', 'strict_load': True, 'dtype': 'float32',
         'architecture': {**config['model'], 'parameter_count': sum(p.numel() for p in model.parameters())},
         'feature_version': FEATURE_VERSION, 'feature_schema_sha256': SCHEMA_SHA256,
-        'feature_sources_sha256': hashes, 'training_step': state['training_state']['successful_updates'],
+        'feature_sources_sha256': hashes, 'training_step': training_step,
+        'training_experiment': config.get('experiment'), 'training_checkpoint': training_checkpoint,
         'energy_scale_ev': float(model.energy_scale_ev), 'inference_device': str(device),
         'torch_version': str(torch.__version__), 'descriptor_model': None,
         'output_semantics': 'fixed_global_energy_rank', 'posthoc_energy_shift_ev': 0.0}}
@@ -93,14 +106,20 @@ def plan_band_v2(structure, n_kpoints):
     # or atom deletion changes the training neighborhood to fit a budget.
     edges = count_neighbors(lattice, frac, cutoff=5.)
     n, budget = len(frac), budget_bytes()
-    base = int(1.5 * GIB) + edges * 448 * 4 * 12 + n * n * 4 * 12 + n * 448 * 4 * 24
-    per_query = 448 * 4 * 32 + n * 4 * 8 + 12 * 12 * 16 * 16
-    chunk = min(1024, n_kpoints * 2, max(0, (budget - base) // per_query))
+    # Measured with four threads: Python, torch and the loaded model commit 0.83 GiB for three atoms, and a
+    # 432-atom cell with 12,096 edges and 300 k points reaches 0.91 GiB. The graph and query terms are upper bounds.
+    base = GIB + edges * HIDDEN * 4 * 12 + n * n * 4 * 12 + n * HIDDEN * 4 * 24
+    per_row = HIDDEN * 4 * 32 + n * 4 * 8 + MATRIX * MATRIX * 16 * 16
+    # One decoder row per k point, sign of k (time reversal) and spin channel. Up to 1024 rows
+    # are decoded together, as in training.
+    chunk = min(1024, n_kpoints * 4, max(0, (budget - base) // per_row))
     if chunk < 1:
-        raise ValueError(f'RESOURCE_BUDGET: v2 graph/model estimate exceeds {budget/GIB:.2f} GiB for {n} atoms/{edges} edges.')
-    return {'schema_version': 'perfumer-band-v2-resource-budget-v1', 'atom_count': n, 'kpoint_count': n_kpoints,
+        raise ValueError(f'RESOURCE_BUDGET: a band prediction for this cell ({n} atoms, {edges} neighbour pairs) needs about '
+                         f'{(base + per_row) / GIB:.2f} GB of memory; {budget / GIB:.2f} GB is available to the calculation. '
+                         'Close other applications or use a smaller cell.')
+    return {'schema_version': 'perfumer-band-v2-resource-budget-v2', 'atom_count': n, 'kpoint_count': n_kpoints,
         'neighbor_edge_upper_bound': edges, 'band_degree_cap': None, 'query_chunk': int(chunk),
-        'budget_bytes': budget, 'estimated_peak_bytes': int(base + per_query * chunk),
+        'budget_bytes': budget, 'estimated_peak_bytes': int(base + per_row * chunk),
         'policy': 'full 5 Angstrom graph; bounded queries; no truncation of atoms, band ranks or k points'}
 
 
