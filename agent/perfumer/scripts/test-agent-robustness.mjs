@@ -161,12 +161,22 @@ test('the model reads a short inspection summary', () => {
   assert.ok(!text.includes('sha256') && !text.includes('structure_hash') && !text.includes('indices'));
 });
 
-test('the online section of the prompt names only the tools that exist', () => {
+test('the online section of the prompt offers only the tools that exist and names the services that are off', () => {
   assert.match(onlineResearchPrompt(['inspect_structure']), /switched off/);
   assert.doesNotMatch(onlineResearchPrompt(['inspect_structure']), /web_search and fetch_web_page can be used/);
   assert.match(onlineResearchPrompt(['web_search', 'fetch_web_page']), /web_search and fetch_web_page can be used/);
-  assert.doesNotMatch(onlineResearchPrompt(['web_search']), /Materials Project/);
+  assert.doesNotMatch(onlineResearchPrompt(['web_search']), /search_materials_project/);
+  assert.match(onlineResearchPrompt(['web_search']), /Switched off in Settings > Research: Read public web pages, Materials Project\./);
   assert.match(onlineResearchPrompt(['search_materials_project']), /search_materials_project/);
+  // Materials Project on, Google Search off: a request for a web search is answered with that fact, not with another lookup.
+  const onlyMp = onlineResearchPrompt(['search_materials_project', 'import_materials_project_structure']);
+  assert.match(onlyMp, /Switched off in Settings > Research: Google Search, Read public web pages\./);
+  assert.match(onlyMp, /say first that it is switched off/);
+  assert.doesNotMatch(onlyMp, /web_search|fetch_web_page/);
+  assert.doesNotMatch(onlineResearchPrompt(['web_search', 'fetch_web_page', 'search_materials_project']), /Switched off/);
+  const offline = onlineResearchPrompt(['inspect_structure'], {offline: true});
+  assert.match(offline, /asked to stay offline/);
+  assert.doesNotMatch(offline, /Settings/);
   assert.equal(quantumEspressoInstalled(path.join(os.tmpdir(), 'no-such-qe-config.json')), false);
   assert.equal(quantumEspressoInstalled(undefined), true);
 });

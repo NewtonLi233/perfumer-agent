@@ -61,10 +61,10 @@ Point to the band plot in Results. Mention the most dispersive band only when it
 explain the method, model release or input sources only when the user asks.
 
 Structures
-- structure_spec accepts a built-in example ("GaAs" zinc-blende semiconductor, "GeSi" ordered alloy, "Si" diamond
-  silicon, "Al" fcc aluminium; the Si and Al cells have fewer than 12 valence electrons, so use them for inspection and
-  relaxation), a workspace path such as uploads/<name> (CIF, POSCAR/CONTCAR, extended XYZ with a lattice, XSF,
-  Quantum ESPRESSO pw.x input or output, or JSON), or inline JSON
+- structure_spec accepts a built-in example ("GaAs" zinc-blende semiconductor, "WSe2" tungsten diselenide as one layer
+  in a cell with vacuum, calculated as supplied, "Si" diamond silicon, "Al" fcc aluminium; the Si and Al cells have fewer
+  than 12 valence electrons, so use them for inspection and relaxation), a workspace path such as uploads/<name>
+  (CIF, POSCAR/CONTCAR, extended XYZ with a lattice, XSF, Quantum ESPRESSO pw.x input or output, or JSON), or inline JSON
   {"lattice": 3x3, "sites": [{"element": "Si", "frac": [0,0,0]}, ...]} with fractional coordinates.
 - A chemical formula or MP ID is not a structure: call search_material_library({query,limit?,offset?}) with a reduced
   formula or an exact mp-N. If one record fits, load it with load_material_library_structure({record_id}) and use the
@@ -138,9 +138,12 @@ export function quantumEspressoInstalled(configPath = process.env.PERFUMER_QE_CO
   try { return fs.statSync(configPath).isFile(); } catch { return false; }
 }
 
-/** The online section names only the tools this request really has. */
-export function onlineResearchPrompt(toolNames) {
+/** The online section offers only the tools this request really has. It also names the services that are switched off,
+ *  so that a request for one of them is answered with that fact and not silently with another source. */
+export function onlineResearchPrompt(toolNames, {offline = false} = {}) {
   const names = new Set(toolNames), lines = [];
+  if (offline) return 'Online research\n- The user asked to stay offline in this request, so no online tool is offered. ' +
+    'Work from uploaded files, the installed material library and the built-in examples.';
   if (names.has('web_search') || names.has('fetch_web_page')) lines.push(
     `- ${[names.has('web_search') && 'web_search', names.has('fetch_web_page') && 'fetch_web_page'].filter(Boolean).join(' and ')} ` +
     `can be used for public information and structure files${names.has('fetch_web_page') ? ' (fetch_web_page with save_as returns a structure_path)' : ''}. ` +
@@ -152,6 +155,11 @@ export function onlineResearchPrompt(toolNames) {
   if (!lines.length) return 'Online research\n- Web search, web page reading and Materials Project lookups are switched off for this request ' +
     '(Settings > Research turns them on). Work from uploaded files, the installed material library and the built-in examples; ' +
     'if online data is needed, say that it can be enabled there.';
+  const off = [!names.has('web_search') && 'Google Search', !names.has('fetch_web_page') && 'Read public web pages',
+    !names.has('search_materials_project') && 'Materials Project'].filter(Boolean);
+  if (off.length) lines.push(`- Switched off in Settings > Research: ${off.join(', ')}. When the user asks for one of these ` +
+    '(for example "search the web" or "use Google"), say first that it is switched off and where to turn it on. Use another ' +
+    'source only when it can answer the same request, and name the source you used.');
   return 'Online research\n' + lines.join('\n') + '\n- Use these tools for online data rather than shell commands. After a failed call, change the approach.';
 }
 
@@ -162,7 +170,8 @@ export function createPerfumerAgent(cfg, session, initialMessages = [], geometry
   const tools = [...createMaterialTools(session, geometry, cfg), ...workspaceTools(session), ...createCandidateTools(session),
     ...createWebTools({message:memoryOptions.currentMessage||'',config:cfg,saveStructure:structureDownloader(session)}),
     ...createMaterialsProjectTools({message:memoryOptions.currentMessage||'',config:cfg,session})];
-  const systemPrompt = SYSTEM_PROMPT.replace('%ONLINE_RESEARCH%', onlineResearchPrompt(tools.map(tool => tool.name)))
+  const systemPrompt = SYSTEM_PROMPT.replace('%ONLINE_RESEARCH%', onlineResearchPrompt(tools.map(tool => tool.name),
+      {offline: webAccess(cfg, memoryOptions.currentMessage || '').denied}))
     + (quantumEspressoInstalled() ? '' : '\nQuantum ESPRESSO is not installed on this computer, so relax_structure is unavailable: predict bands on '
       + 'structures as supplied, and if the user asks for relaxation say that it needs Quantum ESPRESSO (Settings > Dependencies and models).')
     + "\nActive user geometry request: " + JSON.stringify(geometry)

@@ -728,7 +728,7 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
   try {
     run.signal.throwIfAborted();
     if(isDemo){
-      await yield_demo({push},session,body.example||'GeSi',language,run.signal,cfg,body);
+      await yield_demo({push},session,body.example||'WSe2',language,run.signal,cfg,body);
     } else {
       if(!cfg.base_url||!cfg.model) throw new Error(language==='zh'?'请先在设置中填写模型接口及名称。':'Configure the model endpoint and name first.');
       if(cfg.builtin) {

@@ -11,7 +11,7 @@ export { sessionWorkspace, runTool, SANDBOX_MODE } from './worker-runner.mjs';
 const structureSpec = {
   type: "string",
   description:
-    "Structure source: a built-in example name (GaAs / GeSi / Si / Al), a file path in this conversation " +
+    "Structure source: a built-in example name (GaAs / WSe2 / Si / Al), a file path in this conversation " +
     "(uploads/<name> or a structure_path returned by a tool; " + STRUCTURE_FORMATS + "), or an inline JSON object " +
     '{"lattice": 3x3, "sites": [{"element":"Si","frac":[0,0,0]}]} ' +
     "(fractional coords are the relaxation start positions). Chemical formulas and MP IDs are not file paths: first use search_material_library, then load_material_library_structure for a deliberately selected library record.",

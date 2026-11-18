@@ -433,7 +433,7 @@ body.results-stacked #resultsDivider::after{left:calc(50% - 22px);top:3px;width:
 #modal .secondary-button{background:#ededed;color:#242424;border:1px solid #dedede;padding:9px 15px;box-shadow:none}
 #modal .secondary-button:hover{background:#e2e2e2;border-color:#c9c9c9}
 #modal .secondary-button:disabled{opacity:.55;cursor:not-allowed}
-#cfTest{margin:14px 0 10px;min-height:42px;font-weight:550!important}
+#cfTest{margin:14px 0 10px;min-height:42px}
 .dialog-resize{position:absolute;right:3px;bottom:3px;width:29px;height:29px;padding:4px!important;background:transparent!important;border:0;color:#666;cursor:nwse-resize;touch-action:none;-webkit-app-region:no-drag}
 .dialog-resize svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
 .settings-data-folder[hidden]{display:none}

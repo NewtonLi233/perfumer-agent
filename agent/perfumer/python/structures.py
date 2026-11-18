@@ -45,7 +45,8 @@ def load_structure(spec, workspace=None):
         data = json.loads(spec)
     else:
         p = Path(str(spec))
-        if str(spec) in {'Si', 'GeSi', 'Al', 'GaAs'}:
+        # GeSi was a built-in example up to 1.6.0 and stays readable for conversations saved then.
+        if str(spec) in {'Si', 'WSe2', 'Al', 'GaAs', 'GeSi'}:
             p = EXAMPLES / (str(spec) + '.json')
         elif not p.is_absolute() and workspace:
             p = Path(workspace) / p

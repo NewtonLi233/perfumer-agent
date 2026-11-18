@@ -205,8 +205,8 @@ input[type=checkbox],input[type=radio],progress{accent-color:var(--focus)}
 #cf_runtime{border-radius:10px;background:#f5f5f7}
 #modal .row{border-top:1px solid var(--line);background:#fbfbfd}
 #modal .row button,#memoryModal .actions button,#deleteModal .actions button{min-width:84px;border-radius:10px;font-weight:550}
-#modal .row #cfCancel,#deleteModal #deleteCancel{border-color:transparent!important;background:var(--fill);color:var(--ink)}
-#modal .row #cfCancel:hover,#deleteModal #deleteCancel:hover{background:var(--fill-2)}
+#deleteModal #deleteCancel{border-color:transparent!important;background:var(--fill);color:var(--ink)}
+#deleteModal #deleteCancel:hover{background:var(--fill-2)}
 #deleteConfirm{background:#d70015}#deleteConfirm:hover{background:#b0000f}
 #memoryModal pre{border-radius:10px;background:#f5f5f7}
 #memoryModal .actions button.ghost{background:var(--fill);color:var(--ink)}#memoryModal .actions button.ghost:hover{background:var(--fill-2)}

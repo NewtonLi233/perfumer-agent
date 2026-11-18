@@ -438,6 +438,12 @@ def search_material_library(query, limit=10, offset=0, library_dir=None):
     if not isinstance(query, str) or not query.strip() or len(query) > 256:
         raise ValueError('query must be a formula or exact mp-ID of at most 256 characters.')
     query = query.strip()
+    if re.fullmatch(r'mp-[a-z]{1,12}', query):
+        # Materials Project also writes mp-149 as mp-aaaaaaft: the number in base 26 with a=0. Records are stored by number.
+        number = 0
+        for letter in query[3:]:
+            number = number * 26 + ord(letter) - 97
+        query = f'mp-{number}'
     is_mp = bool(re.fullmatch(r'mp-[1-9][0-9]{0,17}', query))
     key = None if is_mp else formula_composition_key(query)
     library = status(library_dir)

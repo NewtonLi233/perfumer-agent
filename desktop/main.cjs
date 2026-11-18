@@ -107,9 +107,11 @@ function showSettings(options={}){
     frame:false,roundedCorners:true,accentColor:false,backgroundColor:'#ffffff',parent:mainWindow,webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
   settingsWindow.setMenu(null);secure(settingsWindow,allowedSettingsURL);
   settingsWindow.webContents.on('page-title-updated',(event,title)=>{event.preventDefault();settingsWindow?.setTitle('Perfumer — '+String(title||'').replace(/[\x00-\x1f]/g,' ').slice(0,80));});
-  settingsWindow.on('closed',()=>{settingsWindow=null;});
+  settingsWindow.on('closed',()=>{settingsWindow=null;restoreSavedLanguage();});
   void settingsWindow.loadURL(origin+'/?'+query);
 }
+// However Settings closed (Save, Cancel or its window control), the windows show the saved language afterwards.
+function restoreSavedLanguage(){if(closing||exiting)return;try{const saved=JSON.parse(fs.readFileSync(configFile,'utf8')).ui_language;if(['en','zh'].includes(saved)&&saved!==language)broadcastLanguage(saved);}catch{}}
 function placeChild(size){const bounds=mainWindow.getBounds();return childBounds(bounds,screen.getDisplayMatching(bounds).workArea,size);}
 function broadcastStorage(value){for(const win of [mainWindow,setupWindow])if(win&&!win.isDestroyed())win.webContents.send('desktop:data-folder',value);}
 function buildMenu(){
@@ -179,7 +181,8 @@ ipcMain.handle('desktop:set-language',async(event,value)=>{
   if(!trusted(event)||!['en','zh'].includes(value)||!origin||migrating)throw Error('Unauthorized language request.');
   try{const response=await fetch(origin+'/api/config',{method:'POST',headers:{'Content-Type':'application/json','x-perfumer-desktop-token':desktopToken},body:JSON.stringify({ui_language:value})});if(!response.ok)throw Error('Language save failed');broadcastLanguage(value);return {language};}catch(error){throw publicError(error);}
 });
-ipcMain.on('desktop:web-language',(event,value)=>{if(trusted(event,'main')&&['en','zh'].includes(value)&&value!==language)broadcastLanguage(value,{exclude:mainWindow});});
+// A language chosen in the workspace or the Settings window is previewed in every window; Save keeps it, Cancel or closing Settings returns to the saved one.
+ipcMain.on('desktop:web-language',(event,value)=>{if((trusted(event,'main')||trusted(event,'settings'))&&['en','zh'].includes(value)&&value!==language)broadcastLanguage(value,{exclude:BrowserWindow.fromWebContents(event.sender)});});
 ipcMain.handle('desktop:about-info',event=>{if(!trusted(event,'about'))throw Error('Unauthorized about request.');return {version:app.getVersion(),language};});
 ipcMain.handle('desktop:open-about',event=>{if(!trusted(event))throw Error('Unauthorized desktop request.');showAbout();});
 ipcMain.handle('desktop:open-setup',(event,options)=>{if(!trusted(event))throw Error('Unauthorized desktop request.');showSetup({onboarding:options?.onboarding===true});});

@@ -300,13 +300,13 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
 <link rel="stylesheet" href="/web/perfumer-theme.css">
 <link rel="stylesheet" href="/web/relax-display.css">
 <link rel="stylesheet" href="/web/downloads-display.css">
-<link rel="stylesheet" href="/web/settings-refinement.css">
 <link rel="stylesheet" href="/web/results-refinement.css">
 <link rel="stylesheet" href="/web/research-sources.css">
 <link rel="stylesheet" href="/web/focus-refinement.css">
 <link rel="stylesheet" href="/web/conversation-timing.css">
 <link rel="stylesheet" href="/web/activity-feed.css">
 <link rel="stylesheet" href="/web/apple-refinement.css">
+<link rel="stylesheet" href="/web/settings-refinement.css">
 </head>
 <body>
 <aside id="sidebar">
@@ -518,7 +518,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <label for="cf_steps" data-ui="steps">Perfumer-relax model 步数（1–500）</label>
   <input id="cf_steps" type="number" min="1" max="500" step="1" value="100">
   <label for="cf_mode" data-ui="mode">执行方式</label>
-  <select id="cf_mode" style="width:100%;padding:10px;margin-top:6px">
+  <select id="cf_mode">
     <option value="fixed" data-ui="fixed">固定步数（完成全部步数）</option>
     <option value="budget" data-ui="budget">最多步数（收敛即停止）</option>
   </select>
@@ -529,7 +529,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <label for="cf_ui_language" data-ui="uiLanguage">Interface language</label>
   <select id="cf_ui_language"><option value="en" data-ui="english">English</option><option value="zh" data-ui="chinese">Chinese</option></select>
   <div class="settings-section" id="settingsDataDisplay" data-ui="plotDisplay">Plot display</div>
-  <label><input id="cf_band_smoothing" type="checkbox" checked> <span data-ui="smoothing">Smooth curve connections</span></label>
+  <label><input id="cf_band_smoothing" type="checkbox" checked><span data-ui="smoothing">Smooth curve connections</span></label>
   <div class="sub" data-ui="smoothingHelp"></div>
   <div id="cfDataFolder" class="settings-data-folder" hidden>
     <div class="settings-section" data-ui="personalDataFolder">Personal data folder</div>
@@ -553,7 +553,7 @@ body.artifacts-on #rescol{display:flex;animation:slidein .34s var(--ease) both}
   <button class="secondary-button settings-secondary" id="settingsOpenSetup" type="button"></button>
   <div id="cf_error" role="alert" style="color:#b42318"></div>
   </fieldset>
-  <div class="row"><button id="cfCancel" class="ghost" style="border:1px solid var(--line2)" data-ui="cancel">Cancel</button><button id="cfSave" data-ui="save">Save</button></div>
+  <div class="row"><button id="cfCancel" class="ghost" data-ui="cancel">Cancel</button><button id="cfSave" data-ui="save">Save</button></div>
   <button id="settingsResize" class="dialog-resize" type="button" aria-label="Resize Settings"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="m5 14 9-9M10 14l4-4"/></svg></button>
 </div></div>
 <div id="memoryModal" role="dialog" aria-modal="true" aria-labelledby="memoryTitle"><div class="card">
@@ -759,7 +759,7 @@ function toolTarget(args,result){
   // ("web_sources/<uuid>-hBN_parent.cif" -> "hBN_parent", "materials_project/mp-149-<uuid>.json" -> "mp-149").
   const stored=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
   const label=spec=>typeof spec==='string'&&spec.trim()&&!/^[{[]/.test(spec.trim())?formula(spec.trim().replaceAll('\\','/').split('/').at(-1).split(/[?#]/)[0]
-    .replace(/\.(?:json|cif|vasp|poscar|xyz|xsf|in|pwi|out|pwo)$/i,'').replace(new RegExp('^'+stored.source+'[-_](?=.)','i'),'').replace(new RegExp('^(mp-\\d+)-'+stored.source+'$','i'),'$1')):'';
+    .replace(/\.(?:json|cif|vasp|poscar|xyz|xsf|in|pwi|out|pwo)$/i,'').replace(new RegExp('^'+stored.source+'[-_](?=.)','i'),'').replace(new RegExp('^(mp-(?:\\d+|[a-z]+))-'+stored.source+'$','i'),'$1')):'';
   if(Array.isArray(input?.layers))return input.layers.map(label).filter(Boolean).join('/');
   return label(input?.structure_spec??input?.structure_path??input?.material_id??input?.formula??input?.query);
 }
@@ -1654,7 +1654,9 @@ function newChat(persistSelection=true){
 }
 function renderWelcome(){
   const examples=[
-    ['GeSi',ui('完整计算流程','Full workflow'),ui('检查输入，弛豫并预测能带','Check inputs, relax and predict bands'),ui('请使用内置的 GeSi 结构示例，检查结构并完成弛豫，然后预测和绘制能带图，说明带隙、直接或间接带隙、带边所在的能带与高对称点，以及可能的性能。','Use the included GeSi structure example, inspect and relax it, then predict and plot its bands. Give the band gap, whether it is direct or indirect, the bands and high-symmetry points of the band edges, and possible properties.')],
+    // The WSe2 example is calculated in its own cell. Its request leaves out the words that ask for a layer to be
+    // prepared (they would give the cell 20 Å of vacuum, and the band model answers differently for that cell).
+    ['WSe₂',ui('完整计算流程','Full workflow'),ui('检查输入，弛豫并预测能带','Check inputs, relax and predict bands'),ui('请使用内置的 WSe2 结构示例，按原样检查结构并完成弛豫，然后预测和绘制能带图，说明带隙、直接或间接带隙、带边所在的能带与高对称点，以及可能的性能。','Use the included WSe2 structure example as supplied, inspect and relax it, then predict and plot its bands. Give the band gap, whether it is direct or indirect, the bands and high-symmetry points of the band edges, and possible properties.')],
     ['GaAs',ui('能带预测','Band prediction'),ui('检查结构并绘制能带','Inspect the structure and plot bands'),ui('请使用内置的闪锌矿 GaAs 结构，检查后直接预测和绘制能带图，不进行弛豫。说明带隙、直接或间接带隙、带边所在的能带与高对称点，以及可能的性能。','Use the included zinc-blende GaAs structure, inspect it, then predict and plot its bands directly without relaxation. Give the band gap, whether it is direct or indirect, the bands and high-symmetry points of the band edges, and possible properties.')],
     ['GaAs+P',ui('候选材料设计','Candidate material design'),ui('生成候选晶体并比较能带','Generate candidates and compare bands'),ui('使用内置 GaAs 结构作为母结构，以 P 替换 As，并加入 ±2% 的晶格应变，生成最多 6 个候选晶体，预测并绘制各候选的能带，比较它们的带隙和带隙类型。','Use the included GaAs structure as the parent, substitute P for As and add ±2% lattice strain, generate at most 6 candidate crystals, then predict and plot their bands and compare their band gaps and gap types.')],
   ];
@@ -2081,7 +2083,7 @@ async function refreshLibraryStatus(){
     target.textContent=value.available?ui(`已安装${Number.isInteger(count)?' '+count.toLocaleString()+' 条':''}原始输入。相同结构复用原 k 路径与条件。`,`Installed${Number.isInteger(count)?' '+count.toLocaleString()+'':''} original inputs. Identical structures reuse the original k path and conditions.`):ui('材料输入库尚未安装。','The material input library is not installed.');
   }catch{target.textContent=ui('材料输入库状态暂不可用。','Material library status is unavailable.');}
 }
-function downloadLabel(label){return ui('下载','Download ')+(({structure:ui('结构','structure'),cif:'CIF',input:ui('输入文件','input'),output:ui('输出日志','output log'),settings:ui('参数','settings'),runner:ui('运行记录','run record')})[label]||ui('文件','file'));}
+function downloadLabel(label){return ui('下载','Download ')+(({structure:ui('结构','structure'),cif:'CIF',input:ui('输入文件','input'),output:ui('输出日志','output log'),settings:ui('参数','settings'),runner:ui('运行记录','run record'),band:ui('能带数据','band data'),electronic_structure:ui('电子结构数据','electronic structure data')})[label]||ui('文件','file'));}
 $('#bandSmoothing').onchange=async()=>{
   const previous=currentConfig.band_smoothing!==false,enabled=$('#bandSmoothing').checked;
   currentConfig.band_smoothing=enabled;if(lastBand)drawBand(lastBand);$('#bandSmoothing').disabled=true;
@@ -2151,12 +2153,20 @@ function modelDisplayLabel(label){
   const value=String(label||ui('本机模型','Local model'));
   return uiLanguage==='zh'?value.replace(/\s*\(local\)\s*$/i,'（本地）'):value.replace(/\s*（本地）\s*$/,' (local)');
 }
+// A saved key does nothing while its service is switched off, so the status under the key says which of the two is missing.
 function refreshGoogleKeyStatus(){
-  $('#cf_google_key_status').textContent=currentConfig.google_search_api_key_set?ui('已保存密钥；留空即可保留。','A key is saved; leave blank to keep it.'):ui('尚未保存密钥。Google Search 需要单独的 Google API 密钥。','No key saved. Google Search requires a separate Google API key.');
+  $('#cf_google_key_status').textContent=!currentConfig.google_search_api_key_set?ui('尚未保存密钥。Google Search 需要单独的 Google API 密钥。','No key saved. Google Search requires a separate Google API key.')
+    :$('#cf_web_search').checked?ui('已保存密钥；留空即可保留。','A key is saved; leave blank to keep it.')
+    :ui('已保存密钥，但 Google Search 处于关闭状态：勾选上方的“Google Search”并保存后，助手才会搜索。','A key is saved, but Google Search is switched off: tick “Google Search” above and save before the assistant can search.');
 }
 function refreshMaterialsProjectKeyStatus(){
-  $('#cf_mp_key_status').textContent=currentConfig.materials_project_api_key_set?ui('已保存 Materials Project API 密钥；留空即可保留。','A Materials Project API key is saved; leave blank to keep it.'):ui('尚未保存 Materials Project API 密钥。','No Materials Project API key saved.');
+  $('#cf_mp_key_status').textContent=!currentConfig.materials_project_api_key_set?ui('尚未保存 Materials Project API 密钥。','No Materials Project API key saved.')
+    :$('#cf_mp_enabled').checked?ui('已保存 Materials Project API 密钥；留空即可保留。','A Materials Project API key is saved; leave blank to keep it.')
+    :ui('已保存 Materials Project API 密钥，但 Materials Project 处于关闭状态：勾选上方的开关并保存后，助手才会查询。','A Materials Project API key is saved, but Materials Project is switched off: tick the box above and save before the assistant can query it.');
 }
+// Entering a key is a request to use the service: its switch is turned on with it (it can still be cleared before saving).
+$('#cf_google_key').oninput=()=>{if($('#cf_google_key').value.trim())$('#cf_web_search').checked=true;refreshGoogleKeyStatus();};
+$('#cf_web_search').oninput=refreshGoogleKeyStatus;
 let materialsProjectTestController=null;
 function cancelMaterialsProjectTest(){materialsProjectTestController?.abort();materialsProjectTestController=null;$('#cf_mp_test').disabled=false;}
 $('#cf_mp_test').onclick=async()=>{
@@ -2172,7 +2182,9 @@ $('#cf_mp_test').onclick=async()=>{
     $('#cf_mp_test_status').textContent=messages[error.code]?ui(...messages[error.code]):ui('Materials Project 测试失败，请检查网络与 API 密钥后重试。','Materials Project test failed. Check your connection and API key, then retry.');
   }}finally{if(materialsProjectTestController===controller){materialsProjectTestController=null;$('#cf_mp_test').disabled=false;}}
 };
-for(const id of ['cf_mp_key','cf_mp_clear','cf_mp_enabled'])$('#'+id).oninput=()=>{cancelMaterialsProjectTest();$('#cf_mp_test_status').textContent='';};
+for(const id of ['cf_mp_key','cf_mp_clear','cf_mp_enabled'])$('#'+id).oninput=()=>{cancelMaterialsProjectTest();$('#cf_mp_test_status').textContent='';
+  if(id==='cf_mp_key'&&$('#cf_mp_key').value.trim())$('#cf_mp_enabled').checked=true;
+  refreshMaterialsProjectKeyStatus();};
 function refreshModelLabels(){
   const c=currentConfig;
   $('#cfBtMeta').textContent=modelDisplayLabel(c.builtin_label)+' · '+(c.builtin_available?ui('在线','online'):ui('离线','offline'));
@@ -2250,9 +2262,12 @@ let storedSession=null; try{storedSession=localStorage.getItem('perfumer.session
   if(window.PerfumerSettingsWindow?.active){await window.PerfumerSettingsWindow.boot();return;}
   const navigation=navigationRevision;
   await loadConfig().catch(()=>addStatus(ui('无法读取模型设置。','Unable to load model settings.')));
-  const saved=await window.PerfumerSelection?.load();if(navigation!==navigationRevision)return;
-  if(saved)storedSession=saved.selectedSession;
+  const saved=await window.PerfumerSelection?.load();
+  // The conversation list does not depend on the saved selection. It is loaded also when the user opened a
+  // conversation or a new chat while the selection was still being read; only the restore below is skipped then.
   refreshChatlist();
+  if(navigation!==navigationRevision)return;
+  if(saved)storedSession=saved.selectedSession;
   newChat(false);
   if(storedSession) await loadSession(storedSession);
 })();

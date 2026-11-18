@@ -1,3 +1,19 @@
+# 1.6.1 — 2026-11-18 — Materials Project lookups work again; one look for the Settings controls
+
+- Materials Project now answers with letter identifiers (`mp-aaaaaaft` for `mp-149`). Perfumer accepted only numbers, so every lookup failed with "Materials Project returned an invalid material identifier" and "Test Materials Project" in Settings failed with a valid key. Both spellings are read. A material is shown and saved under its number where it has one (up to `mp-3347529`) and under its letters otherwise.
+- A page past the last Materials Project record is an error that states how many records there are, instead of an empty result.
+- A search that fails four times with the same error although its query, limit or offset changes stops the request with that error. In the reported conversation the assistant made 21 Materials Project lookups in two turns, none of which returned a structure.
+- When Google Search or web page reading is switched off, the assistant is told which services are off. Asked to "use Google search", it says that the service is switched off and where to turn it on; before, it ran another Materials Project lookup.
+- Settings > Research: entering a key turns its service on, and a saved key whose service is off says so under the field.
+- Settings: text fields, drop-downs, buttons, check boxes and the groups that open have one height, corner radius, border and inset. A drop-down has its own chevron and a list in the same style, with the current choice ticked. Escape closes an open list and leaves Settings open.
+- The installed material library finds a record by the letter spelling of its mp-ID.
+- A language chosen in the Settings window is previewed in every window (workspace, menu, setup guide). Save keeps it; Cancel or closing the Settings window returns all windows to the saved language. Before, the preview stayed inside the Settings window.
+- Results: the band's "Calculation details" use the type, label colour and two columns of the record details above them; links to saved files have one style, and the band data and Quantum ESPRESSO electronic-structure files are named instead of "Download file".
+- The conversation list is loaded at start-up also when a conversation or a new chat was opened before the saved selection had been read; it could stay empty until something else refreshed it.
+- The built-in example of the full workflow is a WSe2 layer instead of the displaced GeSi cell: the PBE-relaxed single-layer cell `mp-1023936` of the Materials Project (a = 3.318 Å, 13.3 Å of vacuum), calculated as supplied. After relaxation band model 3.0.0 gives 1.48 eV for it (Materials Project PBE: 1.54 eV); for the GeSi cell as supplied it predicted a metal. `GeSi` stays readable for saved conversations.
+- Every test script and end-to-end test of the repository passes on a Chinese Windows with 150 % display scaling; the ones that described an earlier interface, an English system, a fixed browser path or files outside the repository were brought up to date (see `docs/RELEASE-1.6.1.md`).
+- Scientific models, calculations and stored data are unchanged.
+
 # 1.6.0 — 2026-11-17 — Perfumer-band model 3.0.0 and lower memory requirements
 
 - The bundled band model is release 3.0.0: `best.pt` of the round-7 training run at step 551,592, width 640 with 45.5 million parameters, trained on 125,153 records. Its bands are equal at k and −k by construction; it has buffer bands, a learned residual gate and a reference-offset head. Validation of the training run: 0.237 eV mean absolute error over 2,607 materials. The request format and the feature fields are unchanged.

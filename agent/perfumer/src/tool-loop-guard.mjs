@@ -14,8 +14,15 @@ function resultKey(result,isError) {
   return createHash('sha256').update(JSON.stringify(canonical({isError:!!isError,content:result?.content??[]}))).digest('hex');
 }
 
-export function createToolLoopGuard({limit=3,language='en',onTrip=()=>{}}={}) {
-  const results=new Map();let failure=null,tinyReadPath=null,tinyReadCount=0;
+// What a search fails with does not depend on what was searched for: the same error after the query, limit or offset
+// changed means the service, its key or the paging is the cause, and another query will not help.
+const SEARCH_TOOLS=new Set(['search_materials_project','search_material_library','web_search']);
+
+export function createToolLoopGuard({limit=3,errorLimit=4,language='en',onTrip=()=>{}}={}) {
+  const results=new Map(),searchErrors=new Map();let failure=null,tinyReadPath=null,tinyReadCount=0;
+  const sameError=(name,count)=>language==='zh'
+    ? `工具 ${name} 更换参数后仍 ${count} 次返回同一错误，未取得进展，已停止本轮请求。请先按失败步骤中的原因处理，再重试。`
+    : `Stopped this request because ${name} failed ${count} times with the same error although its arguments changed. Resolve the cause shown in the failed step before retrying.`;
   const reason=name=>language==='zh'
     ? `工具 ${name} 使用相同参数连续得到 ${limit} 次相同结果，未取得进展，已停止本轮请求。请根据已保存的错误或结果调整输入后重试。`
     : `Stopped this request because ${name} returned the same result ${limit} times with identical arguments and made no progress. Review the saved result or error and adjust the input before retrying.`;
@@ -45,13 +52,17 @@ export function createToolLoopGuard({limit=3,language='en',onTrip=()=>{}}={}) {
         for(const [savedKey,item] of results)if(item.readOnly)results.delete(savedKey);
       }
       results.set(key,{signature,count,readOnly:['read','inspect_structure','search_material_library','search_materials_project','memory_search','web_search','fetch_web_page'].includes(toolCall.name)});
-      if(count<limit)return;
-      failure=new Error(reason(toolCall.name));failure.code='TOOL_LOOP_GUARD';failure.phase='tool_execution';
-      failure.tool_name=toolCall.name;failure.repeat_count=count;failure.call_key=key;
+      const errorKey=isError&&SEARCH_TOOLS.has(toolCall.name)?toolCall.name+':'+signature:null;
+      const failed=errorKey?(searchErrors.get(errorKey)??0)+1:0;
+      if(errorKey)searchErrors.set(errorKey,failed);
+      if(count<limit&&failed<errorLimit)return;
+      const repeats=count>=limit?count:failed;
+      failure=new Error(count>=limit?reason(toolCall.name):sameError(toolCall.name,failed));failure.code='TOOL_LOOP_GUARD';failure.phase='tool_execution';
+      failure.tool_name=toolCall.name;failure.repeat_count=repeats;failure.call_key=key;
       onTrip(failure);
       return {isError:true,terminate:true,
         content:[...(result?.content??[]),{type:'text',text:failure.message}],
-        details:{...result?.details,loop_guard:{code:failure.code,tool_name:toolCall.name,repeat_count:count,call_key:key}},
+        details:{...result?.details,loop_guard:{code:failure.code,tool_name:toolCall.name,repeat_count:repeats,call_key:key}},
       };
     },
     shouldStopAfterTurn(){return !!failure;},

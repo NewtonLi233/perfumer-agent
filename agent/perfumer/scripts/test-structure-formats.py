@@ -188,6 +188,29 @@ class StructureFormats(unittest.TestCase):
         self.assertEqual((report['formula'], report['reduced_formula'], report['layer_count']), ('AsGa', 'GaAs', None))
         self.assertIn('Three-dimensional crystal', report['interpretation'])
 
+    def test_built_in_monolayer_example(self):
+        # The built-in WSe2 cell is one trigonal-prismatic layer with the PBE lattice of the Materials Project
+        # (mp-1023936), used as supplied: nothing has to be cut from it.
+        layer = load_structure('WSe2')
+        report = inspect_structure(layer)
+        self.assertEqual((report['reduced_formula'], report['n_atoms'], report['layer_count']), ('WSe2', 3, 1))
+        self.assertAlmostEqual(report['vacuum_gap_A'], 13.3336, places=3)
+        self.assertAlmostEqual(report['thickness_A'], 3.3245, places=3)
+        cell = np.array(layer['lattice'])
+        self.assertAlmostEqual(float(np.linalg.norm(cell[0])), 3.31794, places=4)
+        self.assertAlmostEqual(float(np.degrees(np.arccos(cell[0] @ cell[1] / np.linalg.norm(cell[0]) / np.linalg.norm(cell[1])))), 120., places=3)
+        tungsten = next(np.array(site['frac']) for site in layer['sites'] if site['element'] == 'W')
+        bonds = []
+        for site in layer['sites']:
+            if site['element'] == 'Se':
+                delta = np.array(site['frac']) - tungsten; delta[:2] -= np.round(delta[:2])
+                bonds.append(float(np.linalg.norm(delta @ cell)))
+        self.assertEqual(len(bonds), 2)
+        for bond in bonds:
+            self.assertAlmostEqual(bond, 2.5363, places=3)
+        # GeSi was a built-in example up to 1.6.0 and stays readable for conversations saved then.
+        self.assertEqual(inspect_structure(load_structure('GeSi'))['n_atoms'], 2)
+
     def test_supercell(self):
         result = make_supercell(load_structure('Si'), self.folder, [2, 2, 2])
         self.assertEqual((result['formula'], result['n_atoms']), ('Si', 16))

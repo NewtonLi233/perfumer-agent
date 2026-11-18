@@ -25,7 +25,7 @@
   }
   function parseArgs(value){try{return typeof value==='string'?JSON.parse(value):value||{};}catch{return {};}}
   const text=value=>typeof value==='string'?value.trim():'';
-  const sourceMaterialId=value=>text(value).replaceAll('\\','/').match(/(?:^|\/)materials_project\/(mp-\d+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/i)?.[1]||'';
+  const sourceMaterialId=value=>text(value).replaceAll('\\','/').match(/(?:^|\/)materials_project\/(mp-(?:\d+|[a-z]+))-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/i)?.[1]||'';
   function sourceLabel(value){
     const source=text(value);if(!source||source==='inline structure'||/^[{[]/.test(source))return '';
     if(sourceMaterialId(source))return sourceMaterialId(source);
@@ -36,7 +36,7 @@
     const selected=result.material_library?.selected_record||{},model=text(result.model_version)||text(result.model?.model_version)||text(result.model_provenance?.model_version)||text(result.provenance?.model_version);
     const meaningful=value=>{const name=text(value);return name&&name!==model&&!/^(?:Perfumer[- ]?(?:band|relax)(?: model)?(?: v[\d.]+)?|pooled_point[\w.-]*|input-[0-9a-f-]{16,}|inline structure|structure)$/i.test(name)?name:'';};
     const formula=text(structure?.formula)||text(result.formula)||text(selected.formula);
-    const materialId=[result.material_id,result.mp_id,selected.material_id,selected.mp_id,result.material_library?.material_id,structure?.material_id,structure?.mp_id,source,sourceMaterialId(source)].map(text).find(value=>/^mp-\d+$/i.test(value))||'';
+    const materialId=[result.material_id,result.mp_id,selected.material_id,selected.mp_id,result.material_library?.material_id,structure?.material_id,structure?.mp_id,source,sourceMaterialId(source)].map(text).find(value=>/^mp-(?:\d+|[a-z]{1,12})$/i.test(value))||'';
     const inputLabel=sourceLabel(source);
     return {name:meaningful(result.material_name)||meaningful(structure?.name)||formula||materialId||inputLabel,formula,materialId,sourceLabel:inputLabel,model};
   }

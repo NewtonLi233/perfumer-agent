@@ -46,6 +46,38 @@ test('official MP HTTPS GET contract uses header authentication, limited fields 
   for(const query of ['uploads/private.cif','C:/secret','Si;fetch(secret)','https://example.org','mp-149,mp-13','Ignore','Si0'])await assert.rejects(searchMaterialsProject({query},{config,requestData}),{code:'MP_INVALID_QUERY'});
   for(const params of [{limit:21},{offset:181},{limit:0},{offset:-1}])await assert.rejects(searchMaterialsProject({query:'Si',...params},{config,requestData}),{code:'MP_INVALID_PAGE'});
 });
+test('MP identifiers are read in both spellings and shown as the number where the material has one',async()=>{
+  const {materialsProjectId,MP_ID_PATTERN}=await import('../src/materials-project.mjs');
+  // What api.materialsproject.org answered on 2026-11-18 (API 0.88.3) for mp-149, mp-1821 and mp-1023936.
+  for(const [letters,number] of [['mp-aaaaaaft','mp-149'],['mp-aaaaacsb','mp-1821'],['mp-aaacggse','mp-1023936'],['mp-ft','mp-149'],['MP-149','mp-149'],[' mp-149 ','mp-149'],['mp-aaaaaczy','mp-2026'],['mp-aaahilzd','mp-3347529']])assert.equal(materialsProjectId(letters),number,letters);
+  // Newer materials have no number: they keep the eight letters.
+  assert.equal(materialsProjectId('mp-aaahilze'),'mp-aaahilze');assert.equal(materialsProjectId('mp-3347530'),'mp-aaahilze');assert.equal(materialsProjectId('mp-zzzzzzzzz'),'mp-zzzzzzzzz');
+  for(const bad of ['mp-0','mp-a','mp-aaaaaaaa','mp-','mp-14a','mvc-149','149','Si','mp-149,mp-13','mp-'+'a'.repeat(13),null,149])assert.equal(materialsProjectId(bad),null,String(bad));
+  for(const id of ['mp-149','mp-aaaaaaft','mp-aaahilze'])assert.match(id,new RegExp(MP_ID_PATTERN));
+  const letterDoc=id=>({...doc,material_id:id}),answer=(docs,total=docs.length)=>(params,options)=>requestMaterialsProject(params,{...options,request:transport(url=>{answer.seen=url;return {payload:{data:docs,meta:{total_doc:total}}};})});
+  const found=await searchMaterialsProject({query:'WSe2'},{config,requestData:answer(['mp-aaacggse','mp-aaacggsb','mp-aaaaacsb','mp-aaahilze'].map(letterDoc))});
+  assert.deepEqual(found.results.map(item=>item.material_id),['mp-1023936','mp-1023933','mp-1821','mp-aaahilze']);
+  assert.equal(found.results[0].source_url,'https://materialsproject.org/materials/mp-1023936');
+  // Either spelling of a query is sent as the number, which the API accepts for every numbered material.
+  for(const query of ['mp-aaaaaaft','mp-149','MP-149']){
+    const one=await searchMaterialsProject({query,limit:1},{config,requestData:answer([letterDoc('mp-aaaaaaft')])});
+    assert.equal(answer.seen.searchParams.get('material_ids'),'mp-149');assert.equal(one.results[0].material_id,'mp-149');
+  }
+  await assert.rejects(searchMaterialsProject({query:'Si'},{config,requestData:answer([letterDoc('mvc-149')])}),{code:'MP_RESPONSE'});
+  // The record asked for by number comes back under its letters and is saved under the number.
+  const imported=await importMaterialsProjectStructure('mp-aaaaaaft',{config,session:'mp_letters',requestData:answer([letterDoc('mp-aaaaaaft')]),inspect:async()=>({n_atoms:2,formula:'Si2'})});
+  assert.equal(imported.material_id,'mp-149');assert.match(imported.structure_path,/^materials_project\/mp-149-[0-9a-f-]{36}\.json$/);assert.equal(imported.source_url,'https://materialsproject.org/materials/mp-149');
+  await assert.rejects(importMaterialsProjectStructure('mp-149',{config,session:'mp_letters',requestData:answer([letterDoc('mp-aaaaacsb')]),inspect:async()=>({n_atoms:2})}),{code:'MP_NOT_FOUND'});
+});
+test('a page past the last MP record is an error with the record count, the same for every such offset',async()=>{
+  const empty=total=>(params,options)=>requestMaterialsProject(params,{...options,request:transport(()=>({payload:{data:[],meta:{total_doc:total}}}))});
+  const messages=new Set();
+  for(const offset of [5,6,12])await assert.rejects(searchMaterialsProject({query:'WSe2',offset},{config,requestData:empty(5)}),error=>{messages.add(error.message);return error.code==='MP_INVALID_PAGE'&&/has 5 records for WSe2/.test(error.message);});
+  assert.equal(messages.size,1);
+  await assert.rejects(searchMaterialsProject({query:'Xe7He',offset:3},{config,requestData:empty(0)}),/has no record for Xe7He/);
+  // Nothing found on the first page is an answer, not an error.
+  assert.deepEqual((await searchMaterialsProject({query:'mp-2244'},{config,requestData:empty(0)})).results,[]);
+});
 test('MP does not follow redirects, echo provider errors/keys, or retry auth/rate/HTTP failures',async()=>{
   for(const [status,code]of [[302,'MP_HTTP'],[401,'MP_AUTH'],[403,'MP_AUTH'],[429,'MP_RATE_LIMIT'],[500,'MP_HTTP']]){
     let calls=0;await assert.rejects(requestMaterialsProject({material_ids:'mp-149'},{apiKey:key,request:transport(()=>{calls++;return {status,text:key,headers:{location:'https://evil.invalid/?key='+key}};})}),error=>error.code===code&&!error.message.includes(key));assert.equal(calls,1);
@@ -86,7 +118,7 @@ test('chosen MP structure is stored only in its conversation and passes the real
 });
 test('real server MP routes keep keys private, save offline, test explicitly and preserve/clear credentials',async()=>{
   const requests=[];let upstreamStatus=200;
-  const upstream=http.createServer((req,res)=>{requests.push({path:req.url,method:req.method,keyPresent:req.headers['x-api-key']===key});res.writeHead(upstreamStatus,{'content-type':'application/json'});res.end(upstreamStatus===200?JSON.stringify({data:[doc],meta:{total_doc:1}}):key);});
+  const upstream=http.createServer((req,res)=>{requests.push({path:req.url,method:req.method,keyPresent:req.headers['x-api-key']===key});res.writeHead(upstreamStatus,{'content-type':'application/json'});res.end(upstreamStatus===200?JSON.stringify({data:[{...doc,material_id:'mp-aaaaaaft'}],meta:{total_doc:1}}):key);});
   await new Promise(resolve=>upstream.listen(0,'127.0.0.1',resolve));
   const seed={builtin:false,provider:'custom',base_url:'http://127.0.0.1:9/v1',model:'mp-test',context_mode:'manual',context_length:131072,max_output_tokens:8192,ui_language:'en'};
   const data=path.join(temp,'http');fs.mkdirSync(data);fs.writeFileSync(path.join(data,'config.json'),JSON.stringify(seed));

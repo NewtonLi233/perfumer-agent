@@ -119,7 +119,8 @@ function listStructureFiles(workspace) {
 
 /** Snapshot geometry inputs before a worker parses them. Library assets use their separate fixed configuration. */
 export function snapshotStructureInput(workspace, spec, jobDirectory) {
-  if(spec===undefined || ['Si','GeSi','Al','GaAs'].includes(spec)) return spec;
+  // GeSi was a built-in example up to 1.6.0 and stays readable for conversations saved then.
+  if(spec===undefined || ['Si','WSe2','Al','GaAs','GeSi'].includes(spec)) return spec;
   if(spec && typeof spec==='object' && !Array.isArray(spec)) return structuredClone(spec);
   if(typeof spec!=='string') fail('structure_spec must be a structure object, example name or workspace file.');
   if(spec.trimStart().startsWith('{')) { JSON.parse(spec); return spec; }
@@ -127,8 +128,8 @@ export function snapshotStructureInput(workspace, spec, jobDirectory) {
   try { bytes=readWorkspaceFile(workspace,spec,{maxBytes:16*1024*1024}); }
   catch(error) {
     if(error?.code!=='ENOENT') throw error;
-    if(/^(?:mp-\d+|(?:(?:[A-Z][a-z]?|[()\[\]])\d*(?:\.\d+)?)+)$/.test(spec.trim()))
-      fail(`"${spec}" is a formula or material ID, not a structure file. Find it with search_material_library and load it with load_material_library_structure, or use a built-in example (GaAs, GeSi, Si, Al).`,'STRUCTURE_NOT_FOUND');
+    if(/^(?:mp-(?:\d+|[a-z]{1,12})|(?:(?:[A-Z][a-z]?|[()\[\]])\d*(?:\.\d+)?)+)$/.test(spec.trim()))
+      fail(`"${spec}" is a formula or material ID, not a structure file. Find it with search_material_library and load it with load_material_library_structure, or use a built-in example (GaAs, WSe2, Si, Al).`,'STRUCTURE_NOT_FOUND');
     const files=listStructureFiles(workspace);
     fail(`STRUCTURE_NOT_FOUND: ${spec} is not a file in this conversation. `+(files.length?`Files here: ${files.join(', ')}.`
       :'No structure file has been uploaded yet: ask the user for one, or use search_material_library.'),'STRUCTURE_NOT_FOUND');
