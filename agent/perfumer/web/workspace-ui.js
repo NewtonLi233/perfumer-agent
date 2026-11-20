@@ -29,6 +29,22 @@
   });
   syncTabs();
 
+  // In a narrow Results column the tab row does not scroll: the selected tab keeps its text and the others show
+  // their icons, each with its name as a tooltip. A still narrower column shows icons only.
+  const tabBar=document.querySelector('#artabs');
+  function fitTabs(){
+    tabs.forEach(tab=>{const name=tab.querySelector('span')?.textContent.trim()||'';tab.title=name;tab.setAttribute('aria-label',name);});
+    if(!tabBar.clientWidth)return;
+    tabBar.classList.remove('compact','icons');
+    if(tabBar.scrollWidth<=tabBar.clientWidth+1)return;
+    tabBar.classList.add('compact');
+    if(tabBar.scrollWidth>tabBar.clientWidth+1)tabBar.classList.add('icons');
+  }
+  new ResizeObserver(fitTabs).observe(tabBar);
+  window.addEventListener('perfumer:language',fitTabs);
+  tabs.forEach(tab=>tab.addEventListener('click',fitTabs));
+  fitTabs();
+
   // Keep asynchronous Save/Load paths and every close mechanism on the same focus lifecycle.
   const triggers=new Map(),opened=new Set(),background=new Map();let backgroundScroll=null;
   const dialogs=['modal','memoryModal','deleteModal'].map(id=>document.getElementById(id));
@@ -71,13 +87,15 @@
       else if(background.has(node)){node.inert=background.get(node);background.delete(node);}
     }
   }
+  // Settings draws the list of a drop-down itself. While one is open Escape closes that list, not the dialog.
+  const listOpen=()=>{try{return !!document.querySelector('select:open');}catch{return false;}};
   for(const dialog of dialogs){
     new MutationObserver(synchronize).observe(dialog,{attributes:true,attributeFilter:['style']});
     if(dialog.id==='deleteModal')continue; // The destructive dialog also locks Escape while submitting.
     const close=()=>document.getElementById(dialog.id==='modal'?'cfClose':'memoryDismiss').click();
     dialog.addEventListener('click',event=>{if(event.target===dialog)close();});
     dialog.addEventListener('keydown',event=>{
-      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
+      if(event.key==='Escape'){if(listOpen())return;event.preventDefault();event.stopPropagation();close();return;}
       if(event.key!=='Tab')return;
       const focusable=[...dialog.querySelectorAll('button,input,textarea,select,summary,a[href],[tabindex="0"]')].filter(node=>!node.matches(':disabled')&&!node.closest('[inert]')&&node.getClientRects().length);
       if(!focusable.length){event.preventDefault();return;}
@@ -91,6 +109,7 @@
     // to the visible dialog; its normal close control preserves submit locks.
     const visible=dialogs.findLast(dialog=>dialog.style.display==='flex');
     if(event.key==='Escape'&&visible){
+      if(listOpen())return;
       event.preventDefault();document.getElementById(({modal:'cfClose',memoryModal:'memoryDismiss',deleteModal:'deleteDismiss'})[visible.id]).click();return;
     }
     if(event.key==='Escape'&&!opened.size&&document.getElementById('rescol').contains(document.activeElement)){

@@ -24,7 +24,7 @@ async function screenshot(name){await page.locator('#cf_mp_enabled').scrollIntoV
   const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;app=await _electron.launch({executablePath:path.join(root,'desktop/node_modules/electron/dist/electron.exe'),args:[main],env});page=await app.firstWindow();page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.stack||error.message));await page.waitForFunction(()=>typeof currentConfig!=='undefined'&&currentConfig.model==='mp-ui-test');
   await test('MP controls appear in ordinary Research settings with matching action style',async()=>{
     await open();assert.equal(await page.locator('#settings-panel-web #cf_mp_key').count(),1);assert.equal(await page.locator('#cf_mp_key').getAttribute('type'),'password');assert.equal(await page.locator('#cf_mp_enabled').isChecked(),false);
-    const metrics=await page.locator('#cf_mp_test').evaluate(n=>{const s=getComputedStyle(n);return {width:s.width,height:s.height,bg:s.backgroundColor};});assert.equal(metrics.width,'224px');assert.equal(metrics.height,'44px');assert.notEqual(metrics.bg,'rgba(0, 0, 0, 0)');await screenshot('materials-project-en');
+    const metrics=await page.locator('#cf_mp_test').evaluate(n=>{const s=getComputedStyle(n);return {width:s.width,height:s.height,bg:s.backgroundColor};});assert.equal(metrics.width,'192px');assert.equal(metrics.height,'42px');assert.notEqual(metrics.bg,'rgba(0, 0, 0, 0)');await screenshot('materials-project-en');
   });
   await test('Save enables MP without contacting it; GET and reopened controls reveal no saved key',async()=>{
     await page.locator('#cf_mp_enabled').check();await page.locator('#cf_mp_key').fill(fakeKey);await save();assert.equal(requests.length,0);
@@ -41,6 +41,15 @@ async function screenshot(name){await page.locator('#cf_mp_enabled').scrollIntoV
   });
   await test('Unsaved key can be tested; closing a running test prevents stale results and does not save it',async()=>{
     await page.locator('#cf_mp_key').fill(fakeKey);hold=true;const before=requests.length;await page.locator('#cf_mp_test').click();await page.waitForFunction(()=>document.querySelector('#cf_mp_test').disabled);while(requests.length===before)await new Promise(r=>setTimeout(r,10));await page.locator('#cfCancel').click();await open();await page.waitForTimeout(1100);hold=false;assert.equal(await page.locator('#cf_mp_test_status').innerText(),'');assert.equal(await page.locator('#cf_mp_key').inputValue(),'');assert.equal(JSON.parse(fs.readFileSync(path.join(data,'config.json'))).materials_project_api_key,'');
+  });
+  await test('Entering a key turns its service on; a saved key whose service is off says so under the field',async()=>{
+    await page.locator('#cf_mp_enabled').uncheck();await page.locator('#cf_mp_key').fill(fakeKey);assert.equal(await page.locator('#cf_mp_enabled').isChecked(),true);
+    await page.locator('#cf_mp_enabled').uncheck();await save();assert.equal(JSON.parse(fs.readFileSync(path.join(data,'config.json'))).materials_project_enabled,false);await open();
+    assert.match(await page.locator('#cf_mp_key_status').innerText(),/saved, but Materials Project is switched off/);
+    await page.locator('#cf_mp_enabled').check();assert.match(await page.locator('#cf_mp_key_status').innerText(),/leave blank to keep it/);
+    assert.equal(await page.locator('#cf_web_search').isChecked(),false);await page.locator('#cf_google_key').fill('isolated-google-key');assert.equal(await page.locator('#cf_web_search').isChecked(),true);
+    await page.locator('#cf_web_search').uncheck();await save();await open();assert.match(await page.locator('#cf_google_key_status').innerText(),/saved, but Google Search is switched off/);
+    await page.locator('#cf_google_clear').check();await page.locator('#cf_mp_clear').check();await save();await open();assert.equal(requests.filter(item=>!/material_ids=mp-149/.test(item.path)).length,0);
   });
   await test('Chinese language preview translates controls and status; no browser errors or key logs',async()=>{
     await page.locator('#settings-tab-language').click();await page.locator('#cf_ui_language').selectOption('zh');await page.locator('#settings-tab-web').click();assert.match(await page.locator('#cf_mp_key_status').innerText(),/尚未保存/);assert.equal(await page.locator('#cf_mp_test').innerText(),'测试 Materials Project');await screenshot('materials-project-zh');await page.locator('#cfCancel').click();assert.deepEqual(errors,[]);assert(!logs.includes(fakeKey));

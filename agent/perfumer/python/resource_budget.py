@@ -36,8 +36,9 @@ def budget_bytes():
         if not 64*1024**2 <= value <= 64*GIB:
             raise ValueError('Invalid scientific worker memory budget.')
         return value
+    # Without a budget from the service: the free memory less the reserve the service keeps.
     total, free = available_memory()
-    return max(0, min(8*GIB, free - max(GIB, int(total*.15))))
+    return max(0, min(8*GIB, free - max(GIB//2, int(total*.05))))
 
 
 def plan_structure(structure, n_kpoints=60, *, relaxation=False, budget=None):
@@ -50,11 +51,12 @@ def plan_structure(structure, n_kpoints=60, *, relaxation=False, budget=None):
     _, _, shifts, _, pair_work = geometry_plan(lattice, frac)
     edges = count_neighbors(lattice, frac)
     budget = budget_bytes() if budget is None else int(budget)
-    # Includes interpreter/torch, model+checkpoint tensors, descriptor weights
-    # and allocator overhead. Keep the conservative budget unchanged.
-    base = int((1.5 if relaxation else 2.5)*GIB)
+    # Includes interpreter/torch, model tensors and allocator overhead. Measured for the relax model with
+    # four threads (float64): 0.62 GiB committed for 3 atoms, 0.92 GiB for 48 atoms with 1,568 edges and
+    # 1.77 GiB for 128 atoms with 5,888 edges: about 0.2 MiB for each edge of the cutoff graph.
+    base = int((0.75 if relaxation else 2.5)*GIB)
     # MACE uses the full cutoff graph, unlike the band encoder's degree cap.
-    descriptor = edges*(98304 if relaxation else 65536) + n*256*8*8
+    descriptor = edges*(262144 if relaxation else 65536) + n*256*8*8
     graph = n*32*160 + min(n*len(shifts), 16384)*128
     outputs = n_kpoints*(1024*4*16 + 12*2*8) + n*1024*4*16
     fixed = base + descriptor + graph + outputs
@@ -62,7 +64,9 @@ def plan_structure(structure, n_kpoints=60, *, relaxation=False, budget=None):
     chunk = min(32, n_kpoints, (budget-fixed)//per_k) if not relaxation else 1
     required = fixed + (per_k if not relaxation else 0)
     if required > budget or chunk < 1:
-        raise ValueError(f'RESOURCE_BUDGET: estimated minimum {required/1024**3:.2f} GiB exceeds {budget/1024**3:.2f} GiB budget for {n} atoms/{edges} descriptor edges. Reduce the cell or free memory.')
+        raise ValueError(f'RESOURCE_BUDGET: {"relaxing" if relaxation else "a calculation for"} this cell ({n} atoms, {edges} neighbour pairs) needs about '
+                         f'{required/GIB:.2f} GB of memory; {budget/GIB:.2f} GB is available to the calculation. '
+                         'Close other applications or use a smaller cell.')
     return dict(schema_version='perfumer-resource-budget-v1', atom_count=n, kpoint_count=n_kpoints,
         periodic_image_count=len(shifts), neighbor_pair_work=pair_work, descriptor_edge_count=edges,
         band_degree_cap=32, encoder_k_chunk=int(chunk), budget_bytes=budget,

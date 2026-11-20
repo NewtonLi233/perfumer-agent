@@ -173,6 +173,8 @@ class FixedBandDataset:
         self.portable_data_binding = _verified_portable_binding(self.prepared_dir, self.manifest)
         with (self.prepared_dir / 'records.jsonl').open(encoding='utf-8') as handle:
             self.records = [r for line in handle if (r := json.loads(line))['split'] == split or split == 'all']
+        # Read-only consumer alias; retain the original indexed record fields.
+        self.rows = self.records
         expected = self.manifest['records'] if split == 'all' else self.manifest['split_counts'].get(split, 0)
         if len(self.records) != expected:
             raise RuntimeError('Prepared split record count mismatch')

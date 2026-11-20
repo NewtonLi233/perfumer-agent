@@ -89,8 +89,8 @@ def require_six_occupied(structure, physical_conditions=None):
     raise ValueError(f'BAND_CELL_TOO_SMALL: this {formula} cell has {electrons:g} valence electrons, which fill '
                      f'{occupied} band{"s" if occupied != 1 else ""}. Perfumer-band model predicts the six highest occupied '
                      'and six lowest empty bands, so a cell needs at least 12 valence electrons (six occupied bands). '
-                     'No band structure was predicted for this cell. A cell with more atoms can be predicted; its bands '
-                     "are then shown in that cell's Brillouin zone.")
+                     'No band structure was predicted for this cell. A larger cell built with make_supercell (for example '
+                     "repeat [2, 2, 2]) can be predicted; its bands are then shown folded into that cell's Brillouin zone.")
 
 
 def _known_charge(pc):

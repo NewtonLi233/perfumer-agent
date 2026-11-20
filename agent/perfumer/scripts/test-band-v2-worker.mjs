@@ -74,18 +74,37 @@ try {
     process.env.PERFUMER_BAND_CHECKPOINT=originalCheckpoint;
     const result=await runTool(session,'predict_band_structure',{structure_spec:'input.json',use_relaxed:false,library_mode:'off'});
     assert.deepEqual([result.n_spin,result.eigenvalues_ev[0].length,result.eigenvalues_ev[0][0].length],[1,77,12]);
-    assert.equal(result.model_provenance.model_release_version,'2.0.0');
+    assert.equal(result.model_provenance.model_release_version,'3.0.0');
     assert.equal(result.analysis.schema_version,'perfumer-band-analysis-v4');
     assert.equal(typeof result.analysis.band_gap_ev,'number');
     assert.equal(result.analysis.eligible_for_gap_target,true);
     assert(result.downloads.length>0);
-    for(const material of ['GaAs','GeSi']){
+    // Band edges belong to a gap: a prediction with a gap names its VBM and CBM, and a metallic one names the bands
+    // that cross the Fermi level (or the overlap of its edges). GaAs has a gap. The built-in GeSi cell is the
+    // displaced start of the relaxation example: release 3.0.0 predicts overlapping bands for it, and a gap for
+    // the same cell with its atoms on the zinc-blende sites, which is predicted next to it.
+    const example=JSON.parse(fs.readFileSync(path.join(app,'examples/GeSi.json'),'utf8'));
+    fs.writeFileSync(path.join(ws,'GeSi-ideal.json'),JSON.stringify({name:'GeSi',lattice:example.lattice,
+      sites:[{element:'Si',frac:[0,0,0]},{element:'Ge',frac:[.25,.25,.25]}]}));
+    for(const [material,gapExpected] of [['GaAs',true],['GeSi',null],['GeSi-ideal.json',true]]){
       const automatic=await runTool(session,'predict_band_structure',{structure_spec:material,use_relaxed:false,library_mode:'off',n_kpoints:10});
       assert.equal(automatic.n_spin,1);assert.equal(automatic.eigenvalues_ev[0][0].length,12);
       assert(automatic.eigenvalues_ev[0].every(row=>row.every((v,i)=>Number.isFinite(v)&&(i===0||v>=row[i-1]))));
-      assert(automatic.band_request_resolution);assert.equal(typeof automatic.analysis.band_gap_ev,'number');
-      assert(automatic.analysis.vbm&&automatic.analysis.cbm);assert(automatic.downloads.length>0);
-      console.log('PASS automatic structure-only '+material+' reaches a real 12-band prediction and exports without manual selectors');
+      const analysis=automatic.analysis;
+      assert(automatic.band_request_resolution);assert.equal(typeof analysis.band_gap_ev,'number');
+      assert.equal(typeof analysis.is_metallic_by_prediction,'boolean');
+      if(gapExpected!==null)assert.equal(analysis.is_metallic_by_prediction,!gapExpected,material+' '+analysis.electronic_character);
+      if(analysis.is_metallic_by_prediction){
+        assert.equal(analysis.band_gap_ev,0);assert.equal(analysis.gap_type,null);
+        assert(analysis.bands_crossing_fermi?.length>0||analysis.band_overlap_ev>=0,'a metal names its crossing bands or its overlap');
+        assert(analysis.bands_crossing_fermi?.every(band=>analysis.band_numbers.includes(band))??true);
+      }else{
+        assert(analysis.band_gap_ev>0);assert(analysis.vbm&&analysis.cbm);assert(['direct','indirect'].includes(analysis.gap_type));
+        assert(Math.abs(analysis.cbm.energy_ev-analysis.vbm.energy_ev-analysis.band_gap_ev)<1e-9);
+        assert.equal(analysis.vbm.band,analysis.occupied_bands);
+      }
+      assert(automatic.downloads.length>0);
+      console.log('PASS automatic structure-only '+material+' reaches a real 12-band prediction ('+analysis.electronic_character+') and exports without manual selectors');
     }
   }
   console.log('PASS real v2 worker preflight, input validation, workspace boundary, scalar/collinear forwarding'+(originalCheckpoint?', actual checkpoint prediction and exports':''));

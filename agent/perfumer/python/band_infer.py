@@ -1,8 +1,9 @@
-"""Verified Perfumer-band model v2 inference with explicit fixed global ranks.
+"""Verified Perfumer-band model inference with explicit fixed global ranks.
 
 Model/encoder/schema are byte-identical to the checkpoint's training snapshot.
 No MACE descriptors, numerical DFT reference, label-derived ranks or old model
-weights are used by this implementation.
+weights are used by this implementation. The request format is the fixed-rank
+v2 input; the network is the release-3 time-reversal-symmetric Hermitian model.
 """
 from __future__ import annotations
 import hashlib
@@ -26,13 +27,17 @@ from band_analysis import analyse_bands
 from band_autoselect import (initial_request, update_window_metadata, pilot_step, boundary_separation,
                              require_six_occupied, MAX_PILOT_PASSES, ZERO_TOLERANCE_EV)
 from copy import deepcopy
-from structures import fingerprint
+from structures import fingerprint, path_periodicity, chemical_formula
+from kpath_request import auto_kpath_labelled, explicit_path, label_points, resolve_kpath, special_points
 
 CKPT = Path(os.environ.get('PERFUMER_BAND_CHECKPOINT', ROOT / 'models' / 'Perfumer-band-model.pt')).resolve()
 MODEL_RELEASE = release_identity()
 EXPECTED_CHECKPOINT_SHA256 = MODEL_RELEASE['checkpoint_sha256']
 MODEL_VERSION = MODEL_RELEASE['label']
-FEATURE_VERSION = 'perfumer-band-fixed-rank-v2-frozen-features'
+FEATURE_VERSION = 'perfumer-band-fixed-rank-v3-frozen-features'
+# Architecture of the bundled release, for the memory estimate made before the weights are loaded:
+# network width, and the solved matrix (12 requested bands with 2 buffer bands on each side).
+HIDDEN, MATRIX = 640, 16
 _MODEL_CACHE = _MODEL_CACHE_KEY = None
 
 
@@ -51,14 +56,17 @@ def load_model(device='cpu'):
     key = (checkpoint['path'], checkpoint['sha256'], str(device), tuple(hashes.items()))
     if _MODEL_CACHE is not None and _MODEL_CACHE_KEY == key:
         return _MODEL_CACHE
-    # Only NumPy RNG records need these extra safe types. Never unpickle arbitrary
-    # checkpoint classes or turn weights_only off; optimizer/RNG state is discarded.
+    # An inference checkpoint holds tensors and plain values only. A complete training
+    # checkpoint also has NumPy RNG records, which need these extra safe types. Never unpickle
+    # arbitrary checkpoint classes or turn weights_only off; optimizer/RNG state is discarded.
     from numpy._core.multiarray import _reconstruct
     with torch.serialization.safe_globals([_reconstruct, np.ndarray, np.dtype, np.dtypes.UInt32DType]):
         state = torch_load_asset(CKPT, EXPECTED_CHECKPOINT_SHA256, map_location='cpu', weights_only=True)
     config = state['config']
     if config.get('task') != CONTRACT_VERSION or config['model'].get('head_type') != 'hermitian_joint':
-        raise ValueError('Checkpoint does not implement the fixed-rank Hermitian v2 architecture')
+        raise ValueError('Checkpoint does not implement the fixed-rank Hermitian architecture')
+    if config['model'].get('hidden_dim') != HIDDEN or 12 + 2 * config['model'].get('hermitian_buffer_bands', 0) != MATRIX:
+        raise ValueError('Checkpoint architecture differs from the one this application plans memory for')
     if state['fingerprints']['data'].get('feature_schema.json') != SCHEMA_SHA256:
         raise ValueError('Checkpoint was trained against a different feature schema')
     if any(state['fingerprints']['source'].get(name) != digest for name, digest in hashes.items()):
@@ -68,6 +76,11 @@ def load_model(device='cpu'):
     if any(not torch.isfinite(t).all() for t in model.state_dict().values()):
         raise ValueError('Band checkpoint contains non-finite model tensors')
     model = model.to(device).eval()
+    training_step, export = state['training_state']['successful_updates'], state.get('export')
+    training_checkpoint = None if not isinstance(export, dict) else {
+        key: export.get(key) for key in ('source_checkpoint_sha256', 'source_checkpoint_bytes', 'model_state_sha256')}
+    # The loaded tensors were copied into the model; release them before inference allocates.
+    del state
     schema = json.loads((V2 / 'feature_schema.json').read_text(encoding='utf-8'))
     metadata = {'model_config': dict(config['model']), 'provenance': {
         'model_version': MODEL_VERSION, 'model_release_version': MODEL_RELEASE['version'],
@@ -75,7 +88,8 @@ def load_model(device='cpu'):
         'weight_branch': 'model_state', 'strict_load': True, 'dtype': 'float32',
         'architecture': {**config['model'], 'parameter_count': sum(p.numel() for p in model.parameters())},
         'feature_version': FEATURE_VERSION, 'feature_schema_sha256': SCHEMA_SHA256,
-        'feature_sources_sha256': hashes, 'training_step': state['training_state']['successful_updates'],
+        'feature_sources_sha256': hashes, 'training_step': training_step,
+        'training_experiment': config.get('experiment'), 'training_checkpoint': training_checkpoint,
         'energy_scale_ev': float(model.energy_scale_ev), 'inference_device': str(device),
         'torch_version': str(torch.__version__), 'descriptor_model': None,
         'output_semantics': 'fixed_global_energy_rank', 'posthoc_energy_shift_ev': 0.0}}
@@ -92,37 +106,56 @@ def plan_band_v2(structure, n_kpoints):
     # or atom deletion changes the training neighborhood to fit a budget.
     edges = count_neighbors(lattice, frac, cutoff=5.)
     n, budget = len(frac), budget_bytes()
-    base = int(1.5 * GIB) + edges * 448 * 4 * 12 + n * n * 4 * 12 + n * 448 * 4 * 24
-    per_query = 448 * 4 * 32 + n * 4 * 8 + 12 * 12 * 16 * 16
-    chunk = min(1024, n_kpoints * 2, max(0, (budget - base) // per_query))
+    # Measured with four threads: Python, torch and the loaded model commit 0.83 GiB for three atoms, and a
+    # 432-atom cell with 12,096 edges and 300 k points reaches 0.91 GiB. The graph and query terms are upper bounds.
+    base = GIB + edges * HIDDEN * 4 * 12 + n * n * 4 * 12 + n * HIDDEN * 4 * 24
+    per_row = HIDDEN * 4 * 32 + n * 4 * 8 + MATRIX * MATRIX * 16 * 16
+    # One decoder row per k point, sign of k (time reversal) and spin channel. Up to 1024 rows
+    # are decoded together, as in training.
+    chunk = min(1024, n_kpoints * 4, max(0, (budget - base) // per_row))
     if chunk < 1:
-        raise ValueError(f'RESOURCE_BUDGET: v2 graph/model estimate exceeds {budget/GIB:.2f} GiB for {n} atoms/{edges} edges.')
-    return {'schema_version': 'perfumer-band-v2-resource-budget-v1', 'atom_count': n, 'kpoint_count': n_kpoints,
+        raise ValueError(f'RESOURCE_BUDGET: a band prediction for this cell ({n} atoms, {edges} neighbour pairs) needs about '
+                         f'{(base + per_row) / GIB:.2f} GB of memory; {budget / GIB:.2f} GB is available to the calculation. '
+                         'Close other applications or use a smaller cell.')
+    return {'schema_version': 'perfumer-band-v2-resource-budget-v2', 'atom_count': n, 'kpoint_count': n_kpoints,
         'neighbor_edge_upper_bound': edges, 'band_degree_cap': None, 'query_chunk': int(chunk),
-        'budget_bytes': budget, 'estimated_peak_bytes': int(base + per_query * chunk),
+        'budget_bytes': budget, 'estimated_peak_bytes': int(base + per_row * chunk),
         'policy': 'full 5 Angstrom graph; bounded queries; no truncation of atoms, band ranks or k points'}
 
 
 def prepare_band_input(structure, convention=None, n_kpoints=60, kpath_frac=None, n_spin=None,
                   device='cpu', smooth=False, library_input=None, requested_band_indices=None,
-                  physical_conditions=None, model_input=None, selection_context=None):
+                  physical_conditions=None, model_input=None, selection_context=None, path_annotation=None,
+                  kpath=None):
     if model_input is not None and library_input is not None:
         raise ValueError('Choose one explicit model input source.')
+    if kpath is not None and kpath_frac is not None:
+        raise ValueError('KPATH: give the path as kpath (text) or as kpath_frac (coordinates), not both.')
     archived = model_input if model_input is not None else library_input
     if archived is None:
         archived = structure.get('band_model_input')
-    labels, breaks, axis = {}, [], None
+    labels, breaks, axis, user_path = {}, [], None, None
     if archived is not None:
         archived_structure = ordered_structure(archived)
         if fingerprint(archived_structure) != fingerprint(structure):
             raise ValueError('Band request geometry differs from the selected structure; stale inputs were not substituted.')
         q = np.asarray(archived['k_geometry']['kpoints_fractional'], dtype=float)
+        if kpath is not None:
+            raise ValueError('KPATH: this input is a complete stored band request with its own k path. '
+                             'Pass the plain structure file (or library_mode=off) to predict along another path.')
         if kpath_frac is not None and not np.array_equal(q, np.asarray(kpath_frac)):
             raise ValueError('Explicit path differs from the complete archived input path.')
+    elif kpath is not None:
+        q, labels, breaks, vertices = resolve_kpath(structure, kpath, n_kpoints)
+        user_path = {'text': kpath, 'vertices': vertices}
     elif kpath_frac is None:
-        q, labels, axis, breaks = auto_kpath_labelled(structure['lattice'], n_kpoints, structure.get('pbc', [True]*3))
-    else:
+        q, labels, axis, breaks = auto_path(structure, n_kpoints)
+    elif path_annotation is not None:
+        # A path generated by this module for another cell of the same lattice type (candidate screening).
         q = np.asarray(kpath_frac, dtype=float)
+        labels, breaks = {name: list(indices) for name, indices in path_annotation[0].items()}, list(path_annotation[1])
+    else:
+        q, labels, breaks = explicit_path(structure, kpath_frac, n_kpoints)
     if q.ndim != 2 or q.shape[1:] != (3,) or not len(q) or not np.isfinite(q).all():
         raise ValueError('kpath_frac must have finite shape [K,3].')
     convention, requested_band_indices, n_spin, resolution = initial_request(structure, q,
@@ -137,6 +170,8 @@ def prepare_band_input(structure, convention=None, n_kpoints=60, kpath_frac=None
         resolution['target_protocol']={'version':'training-compatible-target-v1','kind':'explicit_archive',
             'source':'complete_input_request','estimated':False,'defaulted_fields':[],
             'known_mask_meaning':'specified_model_target_not_measurement','complete_request_preserved':True}
+    if user_path is not None:
+        resolution['user_kpath'] = user_path
     structure = ordered_structure(request)
     plan = plan_band_v2(structure, len(q))
     return request, structure, q, plan, resolution
@@ -190,14 +225,16 @@ def encode_supported_input(request, schema):
 
 def predict_bands(structure, convention=None, n_kpoints=60, kpath_frac=None, n_spin=None,
                   device='cpu', smooth=False, library_input=None, requested_band_indices=None,
-                  physical_conditions=None, model_input=None, selection_context=None):
+                  physical_conditions=None, model_input=None, selection_context=None, path_annotation=None,
+                  kpath=None):
     archived = model_input if model_input is not None else library_input
     if archived is None:
         archived = structure.get('band_model_input')
     request, structure, q, plan, resolution = prepare_band_input(structure, convention=convention,
         n_kpoints=n_kpoints, kpath_frac=kpath_frac, n_spin=n_spin, device=device, smooth=smooth,
         library_input=library_input, requested_band_indices=requested_band_indices,
-        physical_conditions=physical_conditions, model_input=model_input, selection_context=selection_context)
+        physical_conditions=physical_conditions, model_input=model_input, selection_context=selection_context,
+        path_annotation=path_annotation, kpath=kpath)
     check_cancelled()
     # Same guard as input preflight, before loading a potentially large model.
     if sha256_file(V2 / 'feature_schema.json') != SCHEMA_SHA256:
@@ -277,10 +314,14 @@ def predict_bands(structure, convention=None, n_kpoints=60, kpath_frac=None, n_s
     labels = {}
     for label in kg.get('labels', []):
         labels.setdefault(label['label'], []).append(label['index'])
+    if not labels:
+        # A stored path without names: name the points that are high-symmetry points of this cell.
+        labels = label_points(structure, q)
     analysis = analyse_bands(pred, convention, fixed_ranks=br['requested_band_indices'],
         kpath={'labels': labels, 'x': axis, 'breaks': np.flatnonzero(mask)[1:].tolist(), 'kpoints': q.tolist()})
     from ase import Atoms
     structure['formula'] = Atoms([s['element'] for s in structure['sites']]).get_chemical_formula()
+    structure['reduced_formula'] = chemical_formula([s['element'] for s in structure['sites']])
     return {'model_version': MODEL_VERSION, 'model_provenance': {**state['provenance'], 'query_chunk': plan['query_chunk']},
         'structure_fingerprint': fingerprint(structure), 'input_structure': structure,
         'band_axis_semantics': 'fixed_global_energy_rank', 'intended_band_axis_semantics': 'fixed_global_energy_rank',
@@ -299,31 +340,22 @@ def predict_bands(structure, convention=None, n_kpoints=60, kpath_frac=None, n_s
         **({'raw_eigenvalues_ev': pred.tolist()} if smooth else {}),
         'calculation_parameters': {'convention': convention, 'n_spin': n_spin,
             'n_kpoints_requested': n_kpoints if archived is None else None, 'n_kpoints_actual': len(q),
-            'kpath_source': 'archived input path' if archived is not None else 'ASE automatic' if kpath_frac is None else 'explicit fractional k-points',
+            'kpath_source': 'archived input path' if archived is not None else 'path given by the user' if kpath is not None
+                else 'ASE automatic' if kpath_frac is None
+                else 'explicit fractional k-points' if path_annotation is not None or len(q) == len(kpath_frac)
+                else 'explicit path vertices, sampled along the straight segments between them',
+            **({'kpath_text': kpath, 'kpath_vertices': resolution['user_kpath']['vertices']} if kpath is not None else {}),
+            'kpath_periodic_directions': path_periodicity(structure),
             'condition_protocol': 'fixed_global_rank_6plus6_v1', 'cutoff_A': 5.0,
             'physical_conditions': request['physical_conditions'], 'explicit_SOC': False,
             'spin_treatment': 'scalar or collinear, without spin-orbit coupling'},
         'model_input': request,
         **({'library_model_input': request} if library_input is not None else {})}
 
-def auto_kpath_labelled(lattice: np.ndarray, npoints: int = 60, pbc=(True, True, True)):
-    """ASE standard high-symmetry path + per-point labels where available."""
-    from ase.cell import Cell
-    bp = Cell(np.asarray(lattice, np.float64)).bandpath(npoints=npoints, pbc=pbc)
-    kpts = np.asarray(bp.kpts, np.float64)
-    labels: dict[str, list[int]] = {}
-    try:
-        # get_linear_kpoint_axis returns the ordered path labels (a LIST, not a
-        # dict) + their x positions; special_points has name -> fractional k.
-        _x_axis, _X_special, order = bp.get_linear_kpoint_axis()
-        for name in dict.fromkeys(order):
-            kv = np.asarray(bp.special_points[name], np.float64)
-            d = np.linalg.norm(kpts - kv[None, :], axis=1)
-            indices = np.where(d < 1e-6)[0].tolist()
-            if indices:
-                labels[name] = indices
-    except Exception:                                          # noqa: BLE001
-        pass
-    x_axis, _, _ = bp.get_linear_kpoint_axis()
-    breaks = (np.where(np.diff(x_axis) < 1e-10)[0] + 1).tolist()
-    return kpts, labels, x_axis.tolist(), breaks
+
+def auto_path(structure, npoints=60):
+    """Standard path of the directions that have dispersion: in-plane only for a slab with vacuum."""
+    periodic = path_periodicity(structure)
+    if not any(periodic):
+        return np.zeros((1, 3)), {'G': [0]}, [0.], []
+    return auto_kpath_labelled(structure['lattice'], npoints, periodic)

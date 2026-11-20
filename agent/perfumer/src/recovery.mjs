@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const JOB_NAME = /^job-(\d{1,16})-([a-z0-9]{1,12})\.json$/;
-const MATERIAL_TOOLS = new Set(['inspect_structure', 'prepare_structure', 'relax_structure', 'predict_band_structure']);
+const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MATERIAL_TOOLS = new Set(['inspect_structure', 'prepare_structure', 'build_heterostructure', 'make_supercell', 'relax_structure',
+  'predict_band_structure', 'validate_band_input', 'generate_material_candidates', 'search_material_library', 'load_material_library_structure']);
 const MAX_JOB_BYTES = 1024 * 1024;
 
 function problem(code, message) { return Object.assign(new Error(message), {code}); }
@@ -103,27 +105,44 @@ export function requestInterruptedJobCancellation(recovered, workspacesRoot) {
       const workspaceReal = fs.realpathSync(workspace), rootReal = fs.realpathSync(root);
       if (!samePath(path.dirname(workspaceReal), rootReal)) throw problem('REALPATH_MISMATCH', 'Session workspace resolves outside storage.');
       let candidates = 0;
+      const entries = [];
       for (const filename of fs.readdirSync(workspace)) {
         const match = JOB_NAME.exec(filename);
-        if (!match) continue;
+        if (match) entries.push({filename, folder: workspace, folderReal: workspaceReal, timestamp: Number(match[1]),
+          cancel: 'cancel-' + match[1] + '-' + match[2], result: 'result-' + match[1] + '-' + match[2] + '.json'});
+      }
+      // Current layout: .perfumer-jobs/<id>/job-<id>.json with "cancel" and result-<id>.json beside it.
+      const jobs = path.join(workspace, '.perfumer-jobs');
+      if (fs.existsSync(jobs) && fs.lstatSync(jobs).isDirectory()) {
+        for (const id of fs.readdirSync(jobs)) {
+          const folder = path.join(jobs, id), file = path.join(folder, 'job-' + id + '.json');
+          if (!JOB_ID.test(id) || !fs.existsSync(file) || !fs.lstatSync(folder).isDirectory()) continue;
+          entries.push({filename: '.perfumer-jobs/' + id + '/job-' + id + '.json', folder, folderReal: path.join(workspaceReal, '.perfumer-jobs', id),
+            timestamp: Math.floor(fs.lstatSync(file).mtimeMs), slack: 2000, cancel: 'cancel', result: 'result-' + id + '.json'});
+        }
+      }
+      for (const entry of entries) {
+        const filename = entry.filename;
         if (++candidates > 10000) {record(item, 'error', 'TOO_MANY_JOBS'); break;}
-        const timestamp = Number(match[1]);
-        if (!Number.isSafeInteger(timestamp) || timestamp < run.started_at || timestamp > run.ended_at) {
+        const timestamp = entry.timestamp;
+        // A file time is compared with a little slack for file-system timestamp resolution.
+        const slack = entry.slack || 0;
+        if (!Number.isSafeInteger(timestamp) || timestamp < run.started_at - slack || timestamp > run.ended_at + slack) {
           record(item, 'skipped', 'OUTSIDE_RUN_INTERVAL', {job: filename}); continue;
         }
         try {
-          const id = match[1] + '-' + match[2], jobPath = path.join(workspace, filename);
-          const expectedCancel = path.join(workspace, 'cancel-' + id);
-          const expectedResult = path.join(workspace, 'result-' + id + '.json');
-          const job = readJob(jobPath, workspaceReal);
+          const jobPath = path.join(entry.folder, path.basename(filename));
+          const expectedCancel = path.join(entry.folder, entry.cancel);
+          const expectedResult = path.join(entry.folder, entry.result);
+          const job = readJob(jobPath, entry.folderReal);
           if (job.session !== item.sessionId || !MATERIAL_TOOLS.has(job.tool))
             throw problem('JOB_MISMATCH', 'The job does not belong to this session or material worker.');
           exactStoredPath(job.workspace, workspace);
           if (!samePath(fs.realpathSync(job.workspace), workspaceReal)) throw problem('REALPATH_MISMATCH', 'Job workspace does not resolve locally.');
           exactStoredPath(job.cancelPath, expectedCancel);
           exactStoredPath(job.resultPath, expectedResult);
-          assertRealParent(expectedCancel, workspaceReal);
-          assertRealParent(expectedResult, workspaceReal);
+          assertRealParent(expectedCancel, entry.folderReal);
+          assertRealParent(expectedResult, entry.folderReal);
           if (fs.existsSync(expectedResult)) {
             record(item, 'skipped', 'RESULT_ALREADY_EXISTS', {job: filename}); continue;
           }

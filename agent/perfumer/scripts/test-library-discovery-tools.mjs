@@ -38,7 +38,9 @@ test('material discovery has bounded schemas and ignores monolayer preparation i
   const loaded=await load.execute('load',{record_id:7},undefined,()=>{});
   assert.equal(loaded.details.n_atoms,2);
   assert.equal(loaded.details.qe_verified,false);
-  const exported=JSON.parse(fs.readFileSync(loaded.details.structure_path,'utf8'));
+  // A path relative to the conversation workspace, like every other structure_path.
+  assert.equal(path.basename(loaded.details.structure_path),loaded.details.structure_path);
+  const exported=JSON.parse(fs.readFileSync(path.join(temporary,'workspaces','discovery',loaded.details.structure_path),'utf8'));
   assert.deepEqual(Object.keys(exported).sort(),['lattice','pbc','sites']);
   assert.equal(exported.sites.length,2);
   assert.deepEqual(exported.pbc,[true,true,true],'Discovery must not extract a monolayer.');

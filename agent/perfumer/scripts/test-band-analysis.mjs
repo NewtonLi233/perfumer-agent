@@ -106,7 +106,8 @@ test('the system prompt asks for the gap, its type, the band edges and propertie
   const source = fs.readFileSync(new URL('../src/agent.mjs', import.meta.url), 'utf8');
   const prompt = source.slice(source.indexOf('const SYSTEM_PROMPT'), source.indexOf('export function createPerfumerAgent'));
   for (const phrase of ['Band gap in eV and whether it is direct or indirect', 'Valence band maximum and conduction band minimum',
-    'Possible properties', 'BAND_CELL_TOO_SMALL', 'without requested_band_indices, convention or physical_conditions'])
+    'Possible properties', 'BAND_CELL_TOO_SMALL', 'call predict_band_structure with structure_spec only', 'Leave convention and n_spin unset',
+    'pass their text unchanged as kpath', 'build_heterostructure', 'make_supercell'])
     assert(prompt.includes(phrase), phrase);
   assert.doesNotMatch(prompt, /not independent occupation evidence|model band separation|defensive paragraphs|does not verify/i);
   assert((prompt.match(/\b(not|never|no)\b/gi) || []).length <= 6);

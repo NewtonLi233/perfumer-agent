@@ -54,6 +54,10 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual([c['record_id'] for c in exact['candidates']], [2])
         self.assertEqual(exact['candidates'][0]['input_summary']['plane_wave_cutoff_ev']['value'], 402.)
         self.assertEqual(library.search_material_library('mp-20', library_dir=self.folder)['total'], 0)
+        # Materials Project's letter spelling of the same number (base 26, a=0): mp-aaaaaaac is mp-2.
+        letters = library.search_material_library('mp-aaaaaaac', library_dir=self.folder)
+        self.assertEqual((letters['query'], [c['record_id'] for c in letters['candidates']]), ('mp-2', [2]))
+        self.assertEqual(library.search_material_library('mp-aaaaaaau', library_dir=self.folder)['total'], 0)
         self.assertEqual((self.folder / library.DATABASE_NAME).read_bytes(), before)
 
     def test_invalid_parameters_do_not_open_or_create_a_library(self):
@@ -72,8 +76,10 @@ class DiscoveryTests(unittest.TestCase):
         second = library.load_material_library_structure(1, workspace, self.folder)
         self.assertNotEqual(first['structure_path'], second['structure_path'])
         for result in [first, second]:
-            path = Path(result['structure_path'])
-            self.assertEqual(path.parent, workspace.resolve())
+            # Relative to the conversation workspace, like every other structure_path a tool returns.
+            self.assertEqual(Path(result['structure_path']).name, result['structure_path'])
+            path = workspace.resolve() / result['structure_path']
+            self.assertTrue(path.is_file())
             loaded = load_structure(str(path))
             self.assertEqual(loaded, library.normalize_structure(value['structure']))
             self.assertEqual(set(loaded), {'lattice', 'pbc', 'sites'})

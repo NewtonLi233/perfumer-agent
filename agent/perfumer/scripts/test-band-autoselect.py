@@ -194,11 +194,12 @@ class AutomaticRequest(unittest.TestCase):
             self.assertEqual(exact['band_request_resolution']['mode'], 'explicit')
 
     @unittest.skipUnless(os.environ.get('PERFUMER_BAND_CHECKPOINT'), 'actual checkpoint not configured')
-    def test_real_si_al_wse2_structure_only_produces_finite_ordered_plot(self):
+    def test_real_si_al_wse2_structure_only_request(self):
         torch.set_num_threads(2)
         request = json.loads((APP / 'examples/band-v2/WSe2-request.json').read_text(encoding='utf-8'))
         al = {'lattice': [[0,2.025,2.025],[2.025,0,2.025],[2.025,2.025,0]],
               'pbc':[True]*3,'sites':[{'element':'Al','frac':[0,0,0]}]}
+        # This file switches off the six-occupied-bands rule (top of the file) to reach the low-rank window policy.
         for st in (silicon(), al, ordered_structure(request)):
             with self.subTest(elements=[s['element'] for s in st['sites']]):
                 out = bi.predict_bands(st, n_kpoints=24)
@@ -208,15 +209,15 @@ class AutomaticRequest(unittest.TestCase):
                 self.assertEqual(p.shape[0], 1)
                 self.assertEqual(p.shape[-1], 12)
                 self.assertLessEqual(out['band_request_resolution']['inference_pass_count'], 4)
-                self.assertIsNone(out['analysis']['band_gap_ev'])
-                self.assertFalse(out['analysis']['eligible_for_gap_target'])
                 self.assertFalse(out['band_request_resolution']['provisional'])
-                if st is not al:
-                    self.assertEqual(out['convention'], 'vb')
-                else:
-                    self.assertEqual(out['convention'], 'fermi')
+                self.assertEqual(out['convention'], 'fermi' if st is al else 'vb')
                 if len(st['sites']) == 3:
-                    self.assertLess(float(np.abs(p).max()),100.)  # supported 6+6 fixture, no clipping
+                    # Monolayer WSe2: six occupied and six empty bands, no clipping.
+                    self.assertLess(float(np.abs(p).max()), 100.)
+                    self.assertEqual(out['requested_band_indices'], [list(range(7, 19))])
+                    self.assertFalse(out['band_request_resolution']['clipped_low_rank_window'])
+                    self.assertTrue(1.0 < out['analysis']['band_gap_ev'] < 2.2)
+                    self.assertTrue(out['analysis']['eligible_for_gap_target'])
                 else:
                     self.assertTrue(out['band_request_resolution']['clipped_low_rank_window'])
                     self.assertEqual(out['band_request_resolution']['resolution_status'],'estimated_uncertain')

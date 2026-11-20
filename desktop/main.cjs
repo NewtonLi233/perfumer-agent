@@ -107,16 +107,18 @@ function showSettings(options={}){
     frame:false,roundedCorners:true,accentColor:false,backgroundColor:'#ffffff',parent:mainWindow,webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
   settingsWindow.setMenu(null);secure(settingsWindow,allowedSettingsURL);
   settingsWindow.webContents.on('page-title-updated',(event,title)=>{event.preventDefault();settingsWindow?.setTitle('Perfumer — '+String(title||'').replace(/[\x00-\x1f]/g,' ').slice(0,80));});
-  settingsWindow.on('closed',()=>{settingsWindow=null;});
+  settingsWindow.on('closed',()=>{settingsWindow=null;restoreSavedLanguage();});
   void settingsWindow.loadURL(origin+'/?'+query);
 }
+// However Settings closed (Save, Cancel or its window control), the windows show the saved language afterwards.
+function restoreSavedLanguage(){if(closing||exiting)return;try{const saved=JSON.parse(fs.readFileSync(configFile,'utf8')).ui_language;if(['en','zh'].includes(saved)&&saved!==language)broadcastLanguage(saved);}catch{}}
 function placeChild(size){const bounds=mainWindow.getBounds();return childBounds(bounds,screen.getDisplayMatching(bounds).workArea,size);}
 function broadcastStorage(value){for(const win of [mainWindow,setupWindow])if(win&&!win.isDestroyed())win.webContents.send('desktop:data-folder',value);}
 function buildMenu(){
   if(!app.isReady())return;
   const role=(key,name=key)=>({label:t(key),role:name});
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    {label:t('file'),submenu:[{label:t('setup')+'…',accelerator:'CmdOrCtrl+,',click:()=>showSetup()},{label:t('revisit'),click:()=>showSetup({onboarding:true})},{label:t('folder'),click:()=>shell.openPath(profile)},{type:'separator'},{label:t('exit'),accelerator:'Alt+F4',click:()=>void quit()}]},
+    {label:t('file'),submenu:[{label:t('settings')+'…',accelerator:'CmdOrCtrl+,',click:()=>showSettings()},{label:t('setup')+'…',click:()=>showSetup()},{label:t('revisit'),click:()=>showSetup({onboarding:true})},{label:t('folder'),click:()=>shell.openPath(profile)},{type:'separator'},{label:t('exit'),accelerator:'Alt+F4',click:()=>void quit()}]},
     {label:t('edit'),submenu:[role('undo'),role('redo'),{type:'separator'},role('cut'),role('copy'),role('paste'),role('selectAll')]},
     {label:t('view'),submenu:[role('reload'),role('resetZoom'),role('zoomIn'),role('zoomOut'),role('fullscreen','togglefullscreen')]},
     {label:t('help'),submenu:[{label:t('installGuide'),click:()=>shell.openPath(path.join(root,'DESKTOP-INSTALL.md'))},{label:t('notices'),click:()=>shell.openPath(path.join(root,'THIRD_PARTY_NOTICES.md'))},{label:t('about'),click:showAbout}]}
@@ -179,7 +181,8 @@ ipcMain.handle('desktop:set-language',async(event,value)=>{
   if(!trusted(event)||!['en','zh'].includes(value)||!origin||migrating)throw Error('Unauthorized language request.');
   try{const response=await fetch(origin+'/api/config',{method:'POST',headers:{'Content-Type':'application/json','x-perfumer-desktop-token':desktopToken},body:JSON.stringify({ui_language:value})});if(!response.ok)throw Error('Language save failed');broadcastLanguage(value);return {language};}catch(error){throw publicError(error);}
 });
-ipcMain.on('desktop:web-language',(event,value)=>{if(trusted(event,'main')&&['en','zh'].includes(value)&&value!==language)broadcastLanguage(value,{exclude:mainWindow});});
+// A language chosen in the workspace or the Settings window is previewed in every window; Save keeps it, Cancel or closing Settings returns to the saved one.
+ipcMain.on('desktop:web-language',(event,value)=>{if((trusted(event,'main')||trusted(event,'settings'))&&['en','zh'].includes(value)&&value!==language)broadcastLanguage(value,{exclude:BrowserWindow.fromWebContents(event.sender)});});
 ipcMain.handle('desktop:about-info',event=>{if(!trusted(event,'about'))throw Error('Unauthorized about request.');return {version:app.getVersion(),language};});
 ipcMain.handle('desktop:open-about',event=>{if(!trusted(event))throw Error('Unauthorized desktop request.');showAbout();});
 ipcMain.handle('desktop:open-setup',(event,options)=>{if(!trusted(event))throw Error('Unauthorized desktop request.');showSetup({onboarding:options?.onboarding===true});});
@@ -298,7 +301,7 @@ async function quiesceForMigration(){
 setupHandler('storage-migrate',async()=>{
   if(!storage.info().canChange)return storage.info();
   try{qe()?.assertIdleForMigration();}catch(error){return {...storage.info(),migration:{...storage.info().migration,phase:'failed',errorCode:error.code,message:error.message}};}
-  aboutWindow?.close();migrating=true;mainWindow.setEnabled(false);
+  aboutWindow?.close();settingsWindow?.close();migrating=true;mainWindow.setEnabled(false);
   try{
     await storage.migrate({quiesce:quiesceForMigration,resume:async()=>{
       // Reopen the same workspace after a failed copy; no geometry is changed.
@@ -317,6 +320,7 @@ setupHandler('storage-migrate',async()=>{
     return {...storage.info(),migration:{...storage.info().migration,phase:'failed',errorCode:error.code||'MIGRATION_FAILED'}};
   }finally{if(!exiting){migrating=false;mainWindow.setEnabled(true);broadcastStorage(storage.info());}}
 });
+let lastBackendRestart=0,workspaceLoaded=false;
 async function startBackend(){
   const config=path.join(data,'config.json');
   if(!fs.existsSync(config)){const initial=JSON.parse(fs.readFileSync(path.join(root,'agent','perfumer','config.example.json'),'utf8'));initial.ui_language=language;fs.writeFileSync(config,JSON.stringify(initial,null,2),{flag:'wx'});}
@@ -327,7 +331,13 @@ async function startBackend(){
   backend.stdout.on('data',b=>log(b.toString()));backend.stderr.on('data',b=>log(b.toString()));
   backendExit=new Promise(resolve=>backend.once('exit',(code)=>{
     log('Backend exited: '+code);resolve({code});
-    if(!closing&&!migrating){dialog.showErrorBox(t('stopped'),t('stoppedDetail',{path:logFile}));app.quit();}
+    if(closing||migrating)return;
+    const recent=Date.now()-lastBackendRestart<120000;
+    if(recent||!workspaceLoaded){dialog.showErrorBox(t('stopped'),t('stoppedDetail',{path:logFile}));app.quit();return;}
+    // Start the service again and reload the workspace; the interrupted run is marked as such in its conversation.
+    lastBackendRestart=Date.now();log('Restarting the local service after an unexpected exit.');
+    startBackend().then(()=>{if(!closing&&mainWindow&&!mainWindow.isDestroyed()){settingsWindow?.close();return mainWindow.loadURL(origin);}})
+      .catch(error=>{log(error.stack||error.message);if(!closing){dialog.showErrorBox(t('stopped'),t('stoppedDetail',{path:logFile}));app.quit();}});
   }));
   const ready=await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('Local service startup timed out. See '+logFile)),30000);
@@ -364,7 +374,8 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
       if(new URL(details.url).origin===origin)details.requestHeaders['x-perfumer-desktop-token']=desktopToken;
       callback({requestHeaders:details.requestHeaders});
     });
-    mainWindow=new BrowserWindow({width:1440,height:960,minWidth:1024,minHeight:700,title:'Perfumer',backgroundColor:'#fff',frame:false,roundedCorners:true,accentColor:false,
+    const workArea=screen.getPrimaryDisplay().workArea,fit=(wanted,available)=>Math.max(480,Math.min(wanted,available));
+    mainWindow=new BrowserWindow({width:fit(1440,workArea.width),height:fit(960,workArea.height),minWidth:fit(1024,workArea.width),minHeight:fit(700,workArea.height),title:'Perfumer',backgroundColor:'#fff',frame:false,roundedCorners:true,accentColor:false,
       webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
     secure(mainWindow,allowedMainURL);
     mainWindow.on('close',event=>{if(!exiting){event.preventDefault();void quit();}});
@@ -382,7 +393,7 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
     if(closing)return;
     await startBackend();
     if(closing)return;
-    await mainWindow.loadURL(origin);
+    await mainWindow.loadURL(origin);workspaceLoaded=true;
     log('Workspace loaded after '+(Date.now()-launchStarted)+' ms');
     if(onboarding.needsIntroduction()&&!closing)showSetup({onboarding:true});
   }).catch(async error=>{if(closing)return;log(error.stack||error.message);dialog.showErrorBox(t('startFailed'),t('startFailedDetail',{path:logFile}));await quit();});

@@ -37,8 +37,20 @@ const fixture=http.createServer(async(req,res)=>{
 await new Promise(resolve=>fixture.listen(0,'127.0.0.1',resolve));
 let browser;
 const pass=text=>{evidence.push(text);console.log('PASS '+text);};
+// Any Chromium-family browser will do: PERFUMER_TEST_BROWSER when set, else Playwright's own Chromium, else the
+// installed Google Chrome or Microsoft Edge, which Playwright locates by channel wherever the system put them.
+async function launchBrowser(){
+  const explicit=process.env.PERFUMER_TEST_BROWSER;
+  const attempts=explicit?[{name:explicit,executablePath:explicit}]:[{name:'Playwright Chromium'},{name:'Google Chrome',channel:'chrome'},{name:'Microsoft Edge',channel:'msedge'}];
+  const failures=[];
+  for(const {name,...options} of attempts){
+    try{const launched=await chromium.launch({headless:true,...options});console.log('Browser: '+name+' '+launched.version());return launched;}
+    catch(error){failures.push(name+': '+String(error.message).split('\n')[0]);}
+  }
+  throw Error('No Chromium-family browser could be started. Install Chrome or Edge, run "npx playwright install chromium" in desktop/, or set PERFUMER_TEST_BROWSER to a browser executable.\n'+failures.join('\n'));
+}
 try{
-  browser=await chromium.launch({headless:true,executablePath:process.env.PERFUMER_TEST_BROWSER||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+  browser=await launchBrowser();
   const context=await browser.newContext({viewport:{width:1440,height:1000},deviceScaleFactor:1});
   await context.addInitScript(()=>{
     window.fixtureBridge={languages:[],calls:[]};
@@ -113,6 +125,8 @@ try{
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('perfumer:open-connection',{detail:{section:'context',onboarding:true}})));
   await page.waitForFunction(()=>document.activeElement.id==='cf_context_mode');
   assert.equal(await page.locator('#settingsContext').evaluate(node=>node.open),true);
+  // Settings is divided into categories; About and First-time setup sit in Data, shown only with a desktop bridge.
+  await page.locator('#settings-tab-data').click();assert.equal(await page.locator('#desktopSettings').isVisible(),true);
   await page.locator('#cfAbout').click();await page.locator('#cfOnboarding').click();
   assert.deepEqual(await page.evaluate(()=>window.fixtureBridge.calls),['about','setup']);
   await page.locator('#cfSave').click();await page.waitForFunction(()=>document.querySelector('#modal').style.display==='none');
@@ -120,14 +134,26 @@ try{
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('perfumer:open-connection',{detail:{section:'connection',service:'local',onboarding:true}})));
   await page.waitForFunction(()=>document.activeElement.id==='cf_model');
   assert.equal(await page.locator('#cf_base').inputValue(),'http://127.0.0.1:11434/v1');await page.keyboard.press('Escape');
-  await page.locator('#btnMemory').click();await page.waitForFunction(()=>!document.querySelector('#memoryNotes').disabled);
-  assert.equal(await page.locator('#memoryDismiss').isVisible(),true);
-  assert.equal(await page.locator('#memoryTitle').textContent(),'会话记忆与文件');
-  await page.locator('#memoryDismiss').focus();await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'memorySearch');
-  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'memoryDismiss');
+  await page.waitForFunction(()=>document.querySelector('#modal').style.display==='none');
+  // Since 1.5.4 Memory & files is a category of Settings rather than a dialog opened from the sidebar footer.
+  assert.equal(await page.locator('#btnMemory').isVisible(),false);
+  const openMemoryCategory=async()=>{await page.locator('#btnCfg').click();await page.waitForFunction(()=>document.activeElement.id==='cf_provider');await page.locator('#settings-tab-memory').click();};
+  await openMemoryCategory();assert.equal(await page.locator('#settings-tab-memory').innerText(),'记忆与文件');
+  assert.equal(await page.locator('#settingsMemoryEmpty').textContent(),'打开一个会话后，这里显示它的记忆与文件。');assert.equal(await page.locator('#memoryNotes').isVisible(),false);
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>document.activeElement.id==='btnCfg');
+  // With the fixture's conversation selected, the category loads that conversation's memory in the interface language.
+  await page.evaluate(()=>{curSession='ui-fixture-session';});
+  await openMemoryCategory();await page.waitForFunction(()=>!document.querySelector('#memoryNotes').disabled);
+  assert.equal(await page.locator('#memoryNotes').inputValue(),'Retained user text / 保留用户文本');assert.equal(await page.locator('#memoryPreview').textContent(),'测试记忆摘要');
+  assert.equal(await page.locator('#memoryModal').isVisible(),false);
+  // The textarea and the search take part in the Settings focus trap.
+  const focusedInSettings=()=>page.evaluate(()=>document.querySelector('#modal').contains(document.activeElement)&&document.activeElement.id);
+  await page.locator('#memoryNotes').focus();await page.keyboard.press('Shift+Tab');assert.ok(await focusedInSettings());
+  await page.keyboard.press('Tab');assert.equal(await focusedInSettings(),'memoryNotes');
+  await page.locator('#memoryQuery').focus();await page.keyboard.press('Tab');assert.equal(await focusedInSettings(),'memorySearch');
   await page.screenshot({path:path.join(output,'memory-zh.png')});
-  await page.keyboard.press('Escape');await page.waitForFunction(()=>document.activeElement.id==='btnMemory');
-  assert.equal(await page.locator('#main').evaluate(node=>node.inert),false);pass('Memory top-right close, textarea-inclusive focus trap, Escape and focus restoration work');
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>document.activeElement.id==='btnCfg');
+  assert.equal(await page.locator('#main').evaluate(node=>node.inert),false);pass('Memory & files Settings category: empty hint without a conversation, localized memory with one, textarea-inclusive focus trap, Escape and focus restoration work');
   const workspaceGeometry=()=>page.evaluate(()=>({scroll:[scrollX,scrollY,document.body.scrollLeft,document.body.scrollTop],main:document.querySelector('#main').getBoundingClientRect().toJSON()}));
   const beforeDialogs=await workspaceGeometry();
   await page.evaluate(()=>requestPermanentDelete({id:'fixture-never-deleted',title:'Fixture delete dialog'},document.querySelector('#btnNew')));
@@ -138,21 +164,24 @@ try{
 
   for(let repeat=0;repeat<3;repeat++){
     await page.locator('#btnCfg').click();await page.waitForFunction(()=>document.activeElement.id==='cf_provider');
-    await page.locator('#cfAbout').click();await page.locator('#cfOnboarding').click();
+    await page.locator('#settings-tab-data').click();await page.locator('#cfAbout').click();await page.locator('#cfOnboarding').click();
+    await page.locator('#settings-tab-context').click();
     await page.evaluate(()=>{document.querySelector('#settingsContext').open=true;PerfumerDialogs.focusWithin('modal',document.querySelector('#cf_context'));});
     await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelector('#modal').style.display==='none');
     assert.deepEqual(await workspaceGeometry(),beforeDialogs,'Opening long settings/native child bridges and closing must not shift the workspace');
   }
   await page.locator('#btnCfg').click();await page.waitForFunction(()=>document.activeElement.id==='cf_provider');
   assert.equal(await page.locator('[data-ui="contextHelp"],[data-ui="bandHelp"]').count(),0);
-  const testStyle=await page.locator('#cfTest').evaluate(node=>({background:getComputedStyle(node).backgroundColor,radius:getComputedStyle(node).borderRadius}));
-  assert.equal(testStyle.background,'rgb(237, 237, 237)');assert.equal(testStyle.radius,'8px');
+  // Since 1.6.1 Settings buttons are white with a hairline border and share the corner radius and border of the text fields.
+  const testStyle=await page.evaluate(()=>{const button=getComputedStyle(document.getElementById('cfTest')),field=getComputedStyle(document.getElementById('cf_model'));
+    return {background:button.backgroundColor,radius:button.borderRadius,border:button.borderTopWidth+' '+button.borderTopStyle+' '+button.borderTopColor,fieldRadius:field.borderRadius,fieldBorder:field.borderTopWidth+' '+field.borderTopStyle+' '+field.borderTopColor};});
+  assert.equal(testStyle.background,'rgb(255, 255, 255)');assert.equal(testStyle.radius,testStyle.fieldRadius);assert.equal(testStyle.border,testStyle.fieldBorder);assert.match(testStyle.border,/^1px solid /);
   assert.equal(await page.locator('#cfDataPath').textContent(),'C:/Fixture/<personal>/Profile');
-  await page.locator('#cfOpenDataFolder').click();await page.locator('#cfChangeDataFolder').click();
+  await page.locator('#settings-tab-data').click();await page.locator('#cfOpenDataFolder').click();await page.locator('#cfChangeDataFolder').click();
   assert.deepEqual(await page.evaluate(()=>window.fixtureBridge.calls.slice(-2)),['open-folder','change-folder']);
   await page.evaluate(()=>window.fixtureBridge.folderUpdate({path:'C:/Fixture/Override',canChange:false,reason:'EXPLICIT_PROFILE_OVERRIDE'}));
   assert.equal(await page.locator('#cfChangeDataFolder').isDisabled(),true);assert((await page.locator('#cfDataFolderStatus').textContent()).includes('外部启动'));
-  await page.evaluate(()=>PerfumerDialogs.focusWithin('modal',document.querySelector('#cf_provider')));
+  await page.locator('#settings-tab-connection').click();await page.evaluate(()=>PerfumerDialogs.focusWithin('modal',document.querySelector('#cf_provider')));
   let bounds=await page.locator('#settingsCard').boundingBox();
   const title=await page.locator('#settingsTitle').boundingBox();await page.mouse.move(title.x+30,title.y+12);await page.mouse.down();await page.mouse.move(title.x+150,title.y+70,{steps:8});await page.mouse.up();
   const moved=await page.locator('#settingsCard').boundingBox();assert(moved.x>bounds.x+90);assert(moved.y>bounds.y+30);
@@ -168,25 +197,31 @@ try{
   await page.keyboard.press('Escape');await page.setViewportSize({width:1440,height:1000});
   await page.locator('#btnCfg').click();await page.locator('#settingsTitle').focus();await page.keyboard.press('Home');await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(()=>scrollX+scrollY+document.body.scrollTop+document.body.scrollLeft),0);
-  pass('Settings pointer/keyboard move and resize clamp to viewport; long dialogs and native child bridges preserve workspace position; safe data-folder APIs and filled Test button work');
+  pass('Settings pointer/keyboard move and resize clamp to viewport; long dialogs and native child bridges preserve workspace position; safe data-folder APIs and the Test button styled like the fields work');
   const archived=JSON.parse(fs.readFileSync(path.join(root,'agent/perfumer/examples/GeSi.showcase.json'),'utf8'));
   const band=archived.events.find(event=>event.name==='predict_band_structure'&&event.type==='tool_result').result;
   const structure=JSON.parse(fs.readFileSync(path.join(root,'agent/perfumer/examples/GeSi.json'),'utf8'));
   const originalBand=JSON.stringify(band.eigenvalues_ev);
   await page.evaluate(({band,structure})=>{
     band.model_version='pooled_point_lr1e4_final';band.model_provenance={checkpoint:{path:'models/pooled_point_lr1e4_final.pth',sha256:'fixture-checksum'}};
-    const record=resultStore.add({name:'predict_band_structure',call_id:'workspace-band',result:{...band,input_structure:structure}});selectResult(record.id);addProgress('Preparing real QE');
+    const record=resultStore.add({name:'predict_band_structure',call_id:'workspace-band',result:{...band,input_structure:structure}});selectResult(record.id);
+    // Since 1.4.5 progress belongs to an open tool step of the run process (a notice without one is not drawn).
+    addToolStep('predict_band_structure','',{},'workspace-band',{type:'tool_call',timestamp:Date.now()});addProgress('Preparing real QE',{call_id:'workspace-band'});
   },{band,structure});
   await page.waitForFunction(()=>document.querySelector('#hslabels')?.children.length>0);
   await page.waitForTimeout(500);
   const chart=await page.evaluate(()=>{
     const wrapper=document.querySelector('#bandswrap').getBoundingClientRect(),labels=[...document.querySelector('#hslabels').children].map(node=>({name:node.textContent,rect:node.getBoundingClientRect().toJSON(),font:getComputedStyle(node).fontSize,color:getComputedStyle(node).color}));
-    return {wrapper:wrapper.toJSON(),labels,axis:_bandChart.getOption().grid[0],raw:JSON.stringify(lastBand.eigenvalues_ev)};
+    // The labels use the interface's ink colour (--ink, #1d1d1f since the 1.5.4 refresh).
+    const probe=document.createElement('span');probe.style.color='var(--ink)';document.body.append(probe);const ink=getComputedStyle(probe).color;probe.remove();
+    return {wrapper:wrapper.toJSON(),labels,ink,axis:_bandChart.getOption().grid[0],raw:JSON.stringify(lastBand.eigenvalues_ev)};
   });
   assert.equal(chart.raw,originalBand);
-  for(const label of chart.labels){assert.equal(label.font,'18px');assert.equal(label.color,'rgb(37, 37, 37)');assert(label.rect.bottom<=chart.wrapper.bottom);assert(label.rect.y>=chart.wrapper.bottom-chart.axis.bottom+10);}
+  assert.ok(chart.ink.match(/\d+/g).slice(0,3).every(channel=>Number(channel)<64),'Symmetry labels must stay dark: '+chart.ink);
+  for(const label of chart.labels){assert.equal(label.font,'18px');assert.equal(label.color,chart.ink);assert(label.rect.bottom<=chart.wrapper.bottom);assert(label.rect.y>=chart.wrapper.bottom-chart.axis.bottom+10);}
   assert.equal(await page.locator('#bandProvenanceData').innerText().then(text=>text.includes('pooled_point')),false);
   assert.equal(await page.locator('.msg.tool .tool-symbol svg').count(),1);
+  assert.equal(await page.locator('.msg.tool .log-lines .status').getAttribute('data-progress'),'Preparing real QE');
   await page.screenshot({path:path.join(output,'bands-zh.png')});
   pass('Real archived band fixture retains every energy; larger dark symmetry labels stay inside chart and below the axis; branded provenance and SVG run log');
   const divider=page.locator('#resultsDivider');let splitBox=await divider.boundingBox(),chatWidth=await page.locator('#chatcol').evaluate(n=>n.clientWidth);
@@ -246,6 +281,14 @@ try{
   await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelector('#modal').style.display==='none');
   assert.equal(await page.evaluate(()=>scrollX+scrollY+document.body.scrollTop+document.body.scrollLeft),0);
   pass('Stored dialog bounds survive reload inside the viewport; all three dialogs restore focus without scrolling the document');
+  // A plain browser has no desktop bridge: Settings stays an in-page dialog without its desktop-only parts.
+  const plain=await browser.newPage({viewport:{width:1440,height:1000},deviceScaleFactor:1});plain.on('pageerror',error=>errors.push(error.message));
+  await plain.goto(`http://127.0.0.1:${fixture.address().port}`,{waitUntil:'networkidle'});
+  await plain.locator('#btnCfg').click();await plain.waitForFunction(()=>document.activeElement.id==='cf_provider');
+  assert.equal(await plain.locator('#settings-tab-dependencies').isVisible(),false);
+  await plain.locator('#settings-tab-data').click();assert.equal(await plain.locator('#cf_band_smoothing').isVisible(),true);
+  assert.equal(await plain.locator('#desktopSettings').isVisible(),false);assert.equal(await plain.locator('#cfAbout').isVisible(),false);
+  await plain.close();pass('Without the desktop bridge Settings hides About, First-time setup and Dependencies & models');
   assert.deepEqual(errors,[]);assert(!requests.some(request=>['/api/chat','/api/demo'].includes(request.path)));
   fs.writeFileSync(path.join(output,'report.json'),JSON.stringify({ok:true,evidence,errors,modelLayout,chart,narrow,requests,fixtureOnly:true},null,2));
 }finally{await browser?.close();await new Promise(resolve=>fixture.close(resolve));}

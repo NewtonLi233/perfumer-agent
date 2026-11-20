@@ -135,7 +135,16 @@
     desktop.onSettingsChanged?.(async detail => {
       if (detail?.kind === 'config') { try { await loadConfig(); } catch {} }
       if (detail?.kind === 'open-session' && /^[A-Za-z0-9_-]{1,120}$/.test(detail.session || '')) {
-        showingArchives = false; await refreshChatlist(); await loadSession(detail.session);
+        showingArchives = false; await refreshChatlist();
+        // While a task is running the conversation cannot be switched: it is in the list, ready to open afterwards.
+        if (typeof interactionLocked === 'function' && interactionLocked()) {
+          const note = document.createElement('div');
+          note.className = 'app-toast'; note.setAttribute('role', 'status');
+          note.textContent = typeof ui === 'function' ? ui('当前任务结束后，可在左侧列表中打开该会话。', 'The conversation is in the list on the left; open it when the current task finishes.') : '';
+          document.body.appendChild(note); setTimeout(() => note.remove(), 5000);
+          return;
+        }
+        await loadSession(detail.session);
       }
     });
   }

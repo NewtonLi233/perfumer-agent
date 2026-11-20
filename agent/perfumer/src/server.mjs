@@ -728,7 +728,7 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
   try {
     run.signal.throwIfAborted();
     if(isDemo){
-      await yield_demo({push},session,body.example||'GeSi',language,run.signal,cfg,body);
+      await yield_demo({push},session,body.example||'WSe2',language,run.signal,cfg,body);
     } else {
       if(!cfg.base_url||!cfg.model) throw new Error(language==='zh'?'请先在设置中填写模型接口及名称。':'Configure the model endpoint and name first.');
       if(cfg.builtin) {
@@ -794,9 +794,12 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
           const summary=(event.result?.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(' ');
           const localSummary=event.toolName==='memory_search'?(language==='zh'?'已检索本会话历史记忆。':'Searched this conversation memory.'):
             localizedToolSummary(event.toolName,details,language,summary,event.isError);
-          const incomplete=event.isError||event.toolName==='relax_structure'&&details.converged===false;
-          if(incomplete&&!run.signal.aborted)toolFailures.set(event.toolCallId,{name:event.toolName,error:localSummary});
-          push({type:'tool_result',name:event.toolName,call_id:event.toolCallId,result:details,summary:localSummary,raw_summary:summary,isError:!!incomplete,
+          // A relaxation that stopped before convergence is a result to report (the interface shows it as
+          // "not converged"), and a later success of the same tool settles an earlier error.
+          const failedTool=!!event.isError;
+          if(failedTool&&!run.signal.aborted)toolFailures.set(event.toolCallId,{name:event.toolName,error:localSummary});
+          else if(!failedTool)for(const [id,item] of toolFailures)if(item.name===event.toolName)toolFailures.delete(id);
+          push({type:'tool_result',name:event.toolName,call_id:event.toolCallId,result:details,summary:localSummary,raw_summary:summary,isError:failedTool,
             ...(run.signal.aborted?{status:'cancelled'}:{})});
           refreshMemory(sess);
         }
@@ -805,14 +808,15 @@ async function executeRun(run,cfg,body,isDemo,turnStart,language,push,attachment
       if(run.signal.aborted) agent.abort();
       await request;
       if(agent.executionFailure)throw agent.executionFailure;
-      if(toolFailures.size&&!failure)failure=[...toolFailures.values()].map(item=>item.error).join('\n');
       persistMessages();
       run.signal.throwIfAborted();
       const events=sess.events.slice(turnStart);
       let downloads=collectDownloads(events);
-      const calculated=events.some(e=>e.type==='tool_call'&&['prepare_structure','relax_structure','predict_band_structure'].includes(e.name));
+      const calculated=events.some(e=>e.type==='tool_call'&&['prepare_structure','build_heterostructure','make_supercell','relax_structure','predict_band_structure'].includes(e.name));
       if(!downloads.length&&!calculated&&/下载|download|导出|export|文件.*链接/i.test(body.message||'')) downloads=latestDownloads(sess.events.slice(0,turnStart));
       const reply=(sess.messages.findLast(m=>m.role==='assistant')?.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
+      // A tool error that the assistant went on to explain or work around does not fail the run.
+      if(toolFailures.size&&!failure&&!reply.trim())failure=[...toolFailures.values()].map(item=>item.error).join('\n');
       const text=downloadsMarkdown(downloads,reply,language,session);
       if(text){push({type:'llm_delta',text});sess.messages=appendAssistantText(sess.messages,text);}
     }

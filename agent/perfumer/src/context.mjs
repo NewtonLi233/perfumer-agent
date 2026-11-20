@@ -86,7 +86,7 @@ function buildMemory(messages, tokenLimit, language,count=textTokens) {
   const summaries = [];
   const recordPath = value => {
     if (typeof value !== 'string' || value.length > 250 || /[\r\n\0]/.test(value)
-      || !/^(?:uploads|prepared|exports|qe)[/\\]/i.test(value)
+      || !(/^(?:uploads|prepared|exports|qe|candidate-runs|materials_project|web_sources)[/\\]/i.test(value) || /^library-input-[\w.-]+\.json$/i.test(value))
       || value.split(/[/\\]/).some(part => !part || part === '.' || part === '..')) return;
     if (!paths.includes(value)) paths.push(value);
   };
@@ -102,10 +102,10 @@ function buildMemory(messages, tokenLimit, language,count=textTokens) {
       }
     }
     if (message.role === 'user') {
-      for (const match of text.matchAll(/(["'`])((?:uploads|prepared|exports|qe)[/\\][^\r\n]{1,240}?)\1/g)) recordPath(match[2]);
-      for (const match of text.matchAll(/[“‘「]((?:uploads|prepared|exports|qe)[/\\][^\r\n“”‘’「」]{1,240})[”’」]/g)) recordPath(match[1]);
+      for (const match of text.matchAll(/(["'`])((?:uploads|prepared|exports|qe|candidate-runs|materials_project|web_sources)[/\\][^\r\n]{1,240}?)\1/g)) recordPath(match[2]);
+      for (const match of text.matchAll(/[“‘「]((?:uploads|prepared|exports|qe|candidate-runs|materials_project|web_sources)[/\\][^\r\n“”‘’「」]{1,240})[”’」]/g)) recordPath(match[1]);
     }
-    for (const match of text.matchAll(/(?:uploads|prepared|exports|qe)[/\\][^\s"'<>\[\]{}]*?\.(?:cif|json|vasp|xyz|csv|in|out)(?=$|[\s"'<>),\]}])/gi)) {
+    for (const match of text.matchAll(/(?:uploads|prepared|exports|qe|candidate-runs|materials_project|web_sources)[/\\][^\s"'<>\[\]{}]*?\.(?:cif|json|vasp|xyz|csv|in|out|pwi|pwo|xsf)(?=$|[\s"'<>),\]}])|\blibrary-input-[\w.-]+\.json\b/gi)) {
       recordPath(match[0]);
     }
     if (message.role === 'toolResult') {

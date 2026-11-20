@@ -38,11 +38,15 @@ def export_result(tool, result, workspace, export_id):
         add(folder / (stem + '.vasp'), label + ' POSCAR', 'VASP 5 POSCAR 格式，分数坐标；保存为 POSCAR 即可使用')
         save_json(stem + '.json', structure, label + ' JSON', '完整晶胞、坐标和周期性标记；适合再次导入 Agent')
 
-    if tool not in {'prepare_structure', 'relax_structure', 'predict_band_structure'}:
+    if tool not in {'prepare_structure', 'build_heterostructure', 'make_supercell', 'relax_structure', 'predict_band_structure'}:
         return result
     folder.mkdir(parents=True, exist_ok=True)
     if tool == 'prepare_structure':
         save_structure(result['structure'], 'prepared_monolayer', '制备后的单层（弛豫前）')
+    elif tool == 'build_heterostructure':
+        save_structure(result['structure'], 'heterostructure', '堆叠后的异质结（弛豫前）')
+    elif tool == 'make_supercell':
+        save_structure(result['structure'], 'supercell', '超胞结构')
     elif tool == 'relax_structure':
         frames = result.pop('_internal_motion_frames', None)
         if isinstance(result.get('qe'), dict):

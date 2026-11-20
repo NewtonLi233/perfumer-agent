@@ -91,6 +91,7 @@ html[data-desktop-shell=workspace] #btnNew::after{content:'Ctrl N'/'';margin-lef
 .md pre{background:#1d1d1f;border-radius:12px}
 .md th{background:#f5f5f7}
 .tool-detail .targs{background:#f5f5f7;border-radius:10px}
+.app-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:80;max-width:min(560px,calc(100vw - 48px));padding:11px 18px;border-radius:14px;font-size:14px;line-height:1.5;color:#fff;background:rgba(29,29,31,.92);box-shadow:0 8px 28px rgba(0,0,0,.22)}
 .attachment-chip{border:0;border-radius:12px;background:var(--fill)}
 
 /* Welcome: the mark, one question, and three ways to begin. */
@@ -157,6 +158,12 @@ body.results-stacked #resultsDivider::before{inset:3.5px 0 auto 0;width:auto;hei
 #artabs .atab.on{border:0;background:var(--fill-2);color:var(--ink);font-weight:600}
 #artabs #panelClose{width:32px;height:32px;flex-basis:32px;color:var(--dim)}
 #artabs #panelClose:hover{background:var(--fill);color:var(--ink)}
+/* A narrow Results column: the selected tab keeps its text, the others show their icon (workspace-ui.js sets
+   the classes when the labelled row would overflow, so the row never scrolls). */
+#artabs.compact{gap:2px;overflow:hidden}
+#artabs.compact .atab{padding:6px 10px}
+#artabs.compact .atab svg{width:17px;height:17px;opacity:.85}
+#artabs.compact .atab:not(.on) span,#artabs.icons .atab span{display:none}
 #resultPicker{background:#fbfbfd}
 #resultSelect,#rescol select,#relaxcontrols select{border-color:var(--line2);border-radius:9px;background:#fff}
 #struct3d,#motion-view,#jsonview,#motion-table-wrap,.result-provenance{border-radius:14px}
@@ -198,8 +205,8 @@ input[type=checkbox],input[type=radio],progress{accent-color:var(--focus)}
 #cf_runtime{border-radius:10px;background:#f5f5f7}
 #modal .row{border-top:1px solid var(--line);background:#fbfbfd}
 #modal .row button,#memoryModal .actions button,#deleteModal .actions button{min-width:84px;border-radius:10px;font-weight:550}
-#modal .row #cfCancel,#deleteModal #deleteCancel{border-color:transparent!important;background:var(--fill);color:var(--ink)}
-#modal .row #cfCancel:hover,#deleteModal #deleteCancel:hover{background:var(--fill-2)}
+#deleteModal #deleteCancel{border-color:transparent!important;background:var(--fill);color:var(--ink)}
+#deleteModal #deleteCancel:hover{background:var(--fill-2)}
 #deleteConfirm{background:#d70015}#deleteConfirm:hover{background:#b0000f}
 #memoryModal pre{border-radius:10px;background:#f5f5f7}
 #memoryModal .actions button.ghost{background:var(--fill);color:var(--ink)}#memoryModal .actions button.ghost:hover{background:var(--fill-2)}
@@ -211,27 +218,55 @@ input[type=checkbox],input[type=radio],progress{accent-color:var(--focus)}
 #renameDialog #renameSave{background:var(--ink);border-color:var(--ink)}
 
 /* ---------- Results: record heading, key figures, unit cell and relaxation steps ---------- */
-#resultPicker{padding:14px 20px 12px}
-#resultPicker #resultSelectLabel{margin-bottom:6px;font:600 12.5px/1.4 var(--sans);letter-spacing:.02em;color:var(--faint)}
-#resultSelect{padding:8px 12px;font:500 15px/1.5 var(--sans);color:var(--ink)}
-#resultIdentity{margin-top:12px}
-.result-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-bottom:6px}
-.result-head strong{font:650 20px/1.3 var(--sans);letter-spacing:-.01em;color:var(--ink);overflow-wrap:anywhere}
+/* The picker names every calculation; under it two compact lines: the material with its outcome, then its
+   cell contents, source and record details. The selected tab already says which kind of result is listed. */
+#resultPicker{padding:10px 20px 9px}
+#resultPicker #resultSelectLabel{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#resultSelect{padding:7px 12px;font:500 15px/1.5 var(--sans);color:var(--ink)}
+#resultIdentity{margin-top:8px}
+#resultIdentity{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 4px;font-size:13px;line-height:1.6}
+#resultIdentity>.result-head{flex:0 0 100%}
+.result-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-bottom:1px}
+.result-head strong{font:650 17px/1.4 var(--sans);letter-spacing:-.01em;color:var(--ink);overflow-wrap:anywhere}
+#resultIdentity>.result-identity-fields:empty{display:none}
+#resultIdentity>.result-record-details{margin-top:0}
+#resultIdentity>.result-record-details[open],#resultIdentity>#resultDownloads{flex-basis:100%}
 .result-status{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;background:var(--fill);color:var(--ink2);font:500 12.5px/1.6 var(--sans);white-space:nowrap}
 .result-status::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--focus)}
 .result-status[data-status=unconverged]::before{background:#ff9f0a}
 .result-status[data-status=failed]::before{background:#d70015}
 .result-status:is([data-status=cancelled],[data-status=interrupted])::before{background:#8e8e93}
 #resultIdentity dt{color:var(--faint)}
-#resultIdentity summary{margin-top:2px;font-size:13.5px}
+#resultIdentity summary{margin-top:0;font-size:13px}
+#resultIdentity #resultDownloads{margin-top:8px;padding-top:8px}
 
-.result-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+/* Band pane: one headline (the gap, its type, the character), the other facts in one line of small text, and a
+   plot that takes the height that is left, so it is whole without scrolling. */
+.result-chips{display:block;margin:0}
 .result-chips[hidden]{display:none}
-.result-chips span{display:flex;flex-direction:column;gap:1px;min-width:92px;max-width:100%;padding:9px 14px;border-radius:12px;background:#f5f5f7}
-.result-chips small{font:500 12px/1.4 var(--sans);color:var(--dim)}
-.result-chips b{font:650 17px/1.35 var(--sans);font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere}
-#rescol .band-controls{margin:0 0 6px;color:var(--ink2)}
-#rescol .result-provenance{border-top:0;border-radius:0;padding-top:0;margin:6px 0 10px}
+.band-headline{display:flex;align-items:baseline;flex-wrap:wrap;margin:2px 0 6px}
+.band-headline strong{font:700 28px/1.2 var(--sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.band-headline em{font:600 16px/1.5 var(--sans);font-style:normal;color:var(--ink2);white-space:pre-wrap}
+.band-facts{display:flex;flex-wrap:wrap;gap:1px 18px;margin:0 0 8px;padding:7px 12px;border-radius:10px;background:#f5f5f7}
+.band-facts span{display:inline-flex;align-items:baseline;gap:6px;min-width:0;max-width:100%}
+.band-facts small{flex:none;font:500 12px/1.65 var(--sans);color:var(--dim)}
+.band-facts b{min-width:0;font:550 13px/1.65 var(--sans);font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere}
+#rescol .band-controls{margin:0 0 4px;gap:4px 18px;min-height:30px;color:var(--ink2)}
+#rescol .band-controls,#rescol .band-controls label,#rescol #p-band .result-provenance>summary{font-size:13.5px;line-height:1.5}
+#rescol .band-controls select{min-height:30px;margin-left:6px;padding:3px 9px;font:13.5px/1.5 var(--sans)}
+#rescol #band-spin-note{margin:0 0 4px;font-size:13px;line-height:1.55;color:var(--ink2)}
+#rescol .result-provenance{border-top:0;border-radius:0;padding-top:0;margin:0 0 4px}
+/* Rows: key figures / controls with "Calculation details" at their right / notes / the opened details / the plot. */
+body:not(.results-stacked) #p-band.on{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto auto auto minmax(260px,1fr);align-content:start;column-gap:16px}
+body:not(.results-stacked) #p-band>*{grid-column:1 / -1;min-width:0}
+body:not(.results-stacked) #p-band>#bandSummary{grid-row:1}
+body:not(.results-stacked) #p-band>.band-controls{grid-row:2;grid-column:1}
+body:not(.results-stacked) #p-band>#bandProvenance{grid-row:2;grid-column:2;align-self:center;margin:0 0 4px}
+body:not(.results-stacked) #p-band>#bandProvenance[open]{grid-row:5;grid-column:1 / -1;align-self:start}
+body:not(.results-stacked) #p-band>#band-spin-note{grid-row:3}
+body:not(.results-stacked) #p-band>#band-display-note{grid-row:4}
+body:not(.results-stacked) #p-band>#bandswrap{grid-row:6;height:auto;min-height:260px;margin:4px 0 0}
+body:not(.results-stacked) #bandswrap .chart{position:absolute;inset:0;width:auto;height:auto}
 #rescol .result-provenance summary{width:fit-content;color:var(--dim)}
 .high-symmetry-label{color:var(--ink)}
 .high-symmetry-label::before{border-left-color:#d9d9de}
@@ -262,6 +297,8 @@ input[type=checkbox],input[type=radio],progress{accent-color:var(--focus)}
 #relaxsummary strong::before{content:'';flex:none;width:9px;height:9px;border-radius:50%;background:#8e8e93}
 #relaxsummary[data-state=converged] strong::before{background:var(--focus)}
 #relaxsummary[data-state=open] strong::before{background:#ff9f0a}
+#relaxsummary[data-state=failed] strong{color:#b42318}
+#relaxsummary[data-state=failed] strong::before{background:#d70015}
 #relaxcontrols{display:block;margin:0 0 12px}
 .relax-phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px;margin-bottom:10px}
 .relax-phases button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:11px 14px;border-radius:12px;background:#f5f5f7;color:var(--ink);text-align:left;box-shadow:inset 0 0 0 1.5px transparent}
@@ -286,8 +323,8 @@ input[type=checkbox],input[type=radio],progress{accent-color:var(--focus)}
 /* The viewer's own hint covers interaction; the record's fields sit on one line. */
 #p-struct>.subtitle{display:none}
 #resultIdentity>.result-identity-fields{display:block;margin:0}
-#resultIdentity>.result-identity-fields dt{display:inline;margin-right:8px}
-#resultIdentity>.result-identity-fields dd{display:inline;margin-right:20px}
+#resultIdentity>.result-identity-fields dt{display:inline;margin-right:6px}
+#resultIdentity>.result-identity-fields dd{display:inline;margin-right:14px}
 #struct3d{margin-top:0}
 
 /* ---------- Settings: categories in a sidebar beside the content, as in Dependencies & models ---------- */

@@ -438,6 +438,12 @@ def search_material_library(query, limit=10, offset=0, library_dir=None):
     if not isinstance(query, str) or not query.strip() or len(query) > 256:
         raise ValueError('query must be a formula or exact mp-ID of at most 256 characters.')
     query = query.strip()
+    if re.fullmatch(r'mp-[a-z]{1,12}', query):
+        # Materials Project also writes mp-149 as mp-aaaaaaft: the number in base 26 with a=0. Records are stored by number.
+        number = 0
+        for letter in query[3:]:
+            number = number * 26 + ord(letter) - 97
+        query = f'mp-{number}'
     is_mp = bool(re.fullmatch(r'mp-[1-9][0-9]{0,17}', query))
     key = None if is_mp else formula_composition_key(query)
     library = status(library_dir)
@@ -494,7 +500,8 @@ def load_material_library_structure(record_id, workspace, library_dir=None):
     with path.open('x', encoding='utf-8') as output:
         json.dump(structure, output, ensure_ascii=False, allow_nan=False)
     return {**_candidate_summary(row, value), 'status': 'loaded',
-            'structure_path': str(path), 'qe_verified': False,
+            # Relative to the conversation workspace, like every other structure_path a tool returns.
+            'structure_path': path.name, 'qe_verified': False,
             'geometry_source': 'material library input (MP/VASP; not locally QE-verified)',
             'usage': 'Use structure_path for inspect_structure or predict_band_structure. '
                      'For a specific archived configuration also pass this record_id as library_record_id. '

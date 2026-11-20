@@ -73,7 +73,7 @@ class Contract(unittest.TestCase):
                     bi.predict_bands(self.structure, model_input=request)
 
     @unittest.skipUnless(os.environ.get('PERFUMER_BAND_CHECKPOINT'), 'actual supplied checkpoint not configured')
-    def test_actual_checkpoint_ordered_spectrum_and_exports_no_false_gap(self):
+    def test_actual_checkpoint_ordered_spectrum_and_exported_gap(self):
         torch.set_num_threads(2)
         result = bi.predict_bands(self.structure, model_input=self.request, smooth=True)
         values = np.asarray(result['eigenvalues_ev'])
@@ -82,15 +82,47 @@ class Contract(unittest.TestCase):
         self.assertTrue((np.diff(values, axis=-1) >= 0).all())
         self.assertEqual(result['eigenvalues_ev'], result['raw_eigenvalues_ev'])
         self.assertFalse(result['smoothed'])
-        self.assertEqual(result['model_provenance']['model_release_version'], '2.0.0')
-        self.assertIsNone(result['analysis']['band_gap_ev'])
-        self.assertFalse(result['analysis']['eligible_for_gap_target'])
+        provenance = result['model_provenance']
+        self.assertEqual(provenance['model_release_version'], '3.0.0')
+        self.assertEqual(provenance['model_compatibility'], 'perfumer-band-hermitian-fixed-rank-v3')
+        self.assertEqual(provenance['training_step'], 551592)
+        self.assertEqual(provenance['architecture']['hidden_dim'], bi.HIDDEN)
+        self.assertEqual(provenance['training_checkpoint']['source_checkpoint_sha256'],
+                         json.loads((bi.V2 / 'SOURCE-MANIFEST.json').read_text())['training_checkpoint']['sha256'])
+        # Monolayer WSe2 with the valence band maximum as the requested energy zero.
+        analysis = result['analysis']
+        self.assertEqual(analysis['electronic_character'], 'semiconductor')
+        self.assertTrue(1.0 < analysis['band_gap_ev'] < 2.2)
+        self.assertLess(abs(analysis['vbm_ev']), 0.1)
+        self.assertTrue(analysis['eligible_for_gap_target'])
         with tempfile.TemporaryDirectory(prefix='perfumer-v2-exports-') as tmp:
             export_result('predict_band_structure', result, tmp, 'v2')
             saved = json.loads((Path(tmp) / 'exports/v2/ml_bands.json').read_text(encoding='utf-8'))
             self.assertEqual(saved['eigenvalues_ev'], result['eigenvalues_ev'])
-            self.assertEqual(saved['analysis']['classification'], 'requested_group_separation')
-            self.assertIsNone(saved['analysis']['band_gap_ev'])
+            self.assertEqual(saved['analysis']['band_gap_ev'], analysis['band_gap_ev'])
+
+    @unittest.skipUnless(os.environ.get('PERFUMER_BAND_CHECKPOINT'), 'actual supplied checkpoint not configured')
+    def test_actual_checkpoint_gives_the_same_bands_at_k_and_minus_k(self):
+        torch.set_num_threads(2)
+        path = np.array([[0.11, 0.07, 0.0], [0.31, -0.23, 0.0], [0.5, 0.0, 0.0], [1 / 3, 1 / 3, 0.0]])
+        ranks = self.request['band_request']['requested_band_indices']
+        plus = bi.predict_bands(self.structure, convention='vb', requested_band_indices=ranks, kpath_frac=path.tolist())
+        minus = bi.predict_bands(self.structure, convention='vb', requested_band_indices=ranks, kpath_frac=(-path).tolist())
+        self.assertEqual(plus['eigenvalues_ev'], minus['eigenvalues_ev'])
+
+    def test_memory_plan_follows_the_cell_and_refuses_what_does_not_fit(self):
+        gib = 1024 ** 3
+        with patch.dict(os.environ, {'PERFUMER_WORKER_MEMORY_BYTES': str(1280 * 1024 ** 2)}):
+            plan = bi.plan_band_v2(self.structure, 60)
+        # Three atoms fit the smallest budget the service gives a band prediction, in one decoder chunk.
+        self.assertLess(plan['estimated_peak_bytes'], 1.25 * gib)
+        self.assertEqual(plan['query_chunk'], 240)
+        with patch.dict(os.environ, {'PERFUMER_WORKER_MEMORY_BYTES': str(8 * gib)}):
+            self.assertEqual(bi.plan_band_v2(self.structure, 600)['query_chunk'], 1024)
+        with patch.dict(os.environ, {'PERFUMER_WORKER_MEMORY_BYTES': str(512 * 1024 ** 2)}):
+            with self.assertRaisesRegex(ValueError, r'RESOURCE_BUDGET: a band prediction for this cell \(3 atoms, \d+ neighbour pairs\) '
+                                                    r'needs about 1\.00 GB of memory; 0\.50 GB is available'):
+                bi.plan_band_v2(self.structure, 60)
 
 
 if __name__ == '__main__':

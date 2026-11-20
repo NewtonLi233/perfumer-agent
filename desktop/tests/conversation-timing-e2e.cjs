@@ -73,9 +73,22 @@ async function state(){return page.evaluate(()=>[...document.querySelectorAll('.
   });
   await test('live stream updates the left timer once per turn and preserves tool disclosure',async()=>{
     await page.evaluate(()=>newChat());await page.locator('#inp').fill('Search for a silicon band reference and explain the result.');await page.locator('#btnSend').click();
-    await page.waitForFunction(()=>currentRun?.status==='running'&&document.querySelector('.conversation-time')?.textContent.includes('Running'));
-    const first=await state();await page.waitForTimeout(1200);const later=await state();assert.equal(first.length,1);assert.equal(later.length,1);assert.notEqual(first[0].text,later[0].text);assert.match(later[0].next,/^msg tool(?: |$)/);assert.equal(await page.locator('.research-source-item').count(),1);assert(await page.locator('#runBar').isHidden());
-    await screenshot('conversation-running-en.png');streamDone();await page.waitForFunction(()=>currentRun?.status==='completed'&&!busy);const result=await state();assert.equal(result.length,1);assert.equal(result[0].text,'Worked for 0:06');return {first,later,completed:result};
+    // Since 1.5.6 the tool calls of a turn form one run-process card directly below the timer; the card keeps every
+    // step as a disclosable row with its sources. The first reply text folds the card and follows it.
+    const card=()=>page.evaluate(()=>{const box=document.querySelector('.conversation-divider').nextElementSibling;return {tag:box.tagName,open:box.open,phase:box.dataset.phase,after:box.nextElementSibling?.className,steps:[...box.querySelectorAll('.activity-history>.msg.tool')].map(row=>({tool:row.dataset.tool,callId:row.dataset.callId,log:!!row.querySelector(':scope>details.tool-log>summary.stepline'),sources:row.querySelectorAll('.research-source-item').length}))};});
+    const step={tool:'web_search',callId:'search',log:true,sources:1};let first,later,running;
+    // The stream is finished even when a check fails, so the later subtests start from an idle composer.
+    try{
+      await page.waitForFunction(()=>currentRun?.status==='running'&&document.querySelector('.conversation-time')?.textContent.includes('Running'));
+      first=await state();await page.waitForTimeout(1200);later=await state();assert.equal(first.length,1);assert.equal(later.length,1);assert.notEqual(first[0].text,later[0].text);
+      assert.match(later[0].next,/^activity-process(?: |$)/);running=await card();
+      assert.deepEqual(running,{tag:'DETAILS',open:false,phase:'answering',after:'msg agent',steps:[step]});
+      assert.equal(await page.locator('.research-source-item').count(),1);assert(await page.locator('#runBar').isHidden());
+      await screenshot('conversation-running-en.png');
+    }finally{streamDone?.();}
+    await page.waitForFunction(()=>currentRun?.status==='completed'&&!busy);const result=await state();assert.equal(result.length,1);assert.equal(result[0].text,'Worked for 0:06');
+    assert.match(result[0].next,/^activity-process(?: |$)/);const completed=await card();assert.deepEqual(completed,{tag:'DETAILS',open:false,phase:'complete',after:'msg agent',steps:[step]});
+    return {first,later,running,completed:result,card:completed};
   });
   await test('retry and replay retain exactly one separator for each run',async()=>{
     await page.evaluate(()=>{handleEvent({type:'done',run:{...currentRun}});updateRun({...currentRun});return PerfumerSelection.flush();});const id=await page.evaluate(()=>curSession);await page.evaluate(id=>loadSession(id),id);const result=await state();assert.equal(result.length,1);assert.equal(result[0].text,'Worked for 0:06');return result;

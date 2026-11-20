@@ -19,7 +19,7 @@ fs.writeFileSync(path.join(root,'SCIENCE-BUNDLE.json'),'{}');
 const {publicKey,privateKey}=crypto.generateKeyPairSync('ed25519');
 fs.writeFileSync(path.join(root,'MODEL-UPDATE-SOURCE.json'),JSON.stringify({manifestURL:'https://local-fixture.example.test/latest.json',publicKey:publicKey.export({type:'spki',format:'pem'})}));
 const assets=settings.scienceFiles.filter(item=>item.key==='band_checkpoint').map(item=>({key:item.key,size:item.size,sha256:item.sha256,url:'https://local-fixture.example.test/'+item.key}));
-const release={schema:1,model:'perfumer-band',version:'2.0.1',compatibility:updates.COMPATIBILITY,assets};
+const release={schema:1,model:'perfumer-band',version:'3.0.1',compatibility:updates.COMPATIBILITY,assets};
 const bytes=Buffer.from(JSON.stringify(release)),envelope={payload:bytes.toString('base64'),signature:crypto.sign(null,bytes,privateKey).toString('base64')};
 const original=settings.environment(root,data,{}),events=[];
 const updater=updates.createUpdater({root,dataDir:data,onProgress:status=>{if(!events.some(e=>e.phase===status.phase)){events.push({phase:status.phase,state:status.state});console.log(status.phase);}},requestImpl:async(url,{headers}={})=>{
@@ -32,13 +32,13 @@ function pythonRun(code,env){return new Promise((resolve,reject)=>{const child=s
 try{
  assert.equal((await updater.check()).state,'available');
  const downloaded=await updater.download();assert.equal(downloaded.state,'ready',JSON.stringify(downloaded.error));assert.equal(downloaded.selected.version,'bundled');
- const selected=await updater.select('2.0.1');assert.equal(selected.selected.version,'2.0.1');assert.equal(selected.restartRequired,true);
+ const selected=await updater.select('3.0.1');assert.equal(selected.selected.version,'3.0.1');assert.equal(selected.restartRequired,true);
  const fresh=settings.environment(root,data,{});assert.notEqual(fresh.PERFUMER_BAND_CHECKPOINT,original.PERFUMER_BAND_CHECKPOINT);assert.equal(original.PERFUMER_BAND_RELEASE,undefined);
  assert(fresh.PERFUMER_BAND_CHECKPOINT.startsWith(data));assert.equal(fresh.PERFUMER_RELAX_MODEL,original.PERFUMER_RELAX_MODEL);
  Object.assign(fresh,{OMP_NUM_THREADS:'2',MKL_NUM_THREADS:'2',OPENBLAS_NUM_THREADS:'2'});
  const text=await pythonRun("import sys,json,torch;from pathlib import Path;sys.path.insert(0,sys.argv[1]);torch.set_num_threads(2);from band_infer import predict_bands;from band_input_v2 import ordered_structure;req=json.loads((Path(sys.argv[1]).parent/'examples/band-v2/WSe2-request.json').read_text(encoding='utf-8'));r=predict_bands(ordered_structure(req),model_input=req);print('SCIENCE_RESULT='+json.dumps({'model_version':r['model_version'],'release':r['model_provenance']['model_release_version'],'checkpoint':r['model_provenance']['checkpoint'],'shape':[len(r['eigenvalues_ev']),len(r['eigenvalues_ev'][0]),len(r['eigenvalues_ev'][0][0])]}))",fresh);
- const science=JSON.parse(text.split(/\r?\n/).find(s=>s.startsWith('SCIENCE_RESULT=')).slice(15));assert.equal(science.model_version,'Perfumer-band model');assert.equal(science.release,'2.0.1');assert.deepEqual(science.shape,[1,77,12]);assert.equal(fs.realpathSync.native(science.checkpoint.path),fs.realpathSync.native(fresh.PERFUMER_BAND_CHECKPOINT));
- const restarted=updates.createUpdater({root,dataDir:data});assert.equal(restarted.status().current.version,'2.0.1');assert.equal(restarted.status().restartRequired,false);
+ const science=JSON.parse(text.split(/\r?\n/).find(s=>s.startsWith('SCIENCE_RESULT=')).slice(15));assert.equal(science.model_version,'Perfumer-band model');assert.equal(science.release,'3.0.1');assert.deepEqual(science.shape,[1,77,12]);assert.equal(fs.realpathSync.native(science.checkpoint.path),fs.realpathSync.native(fresh.PERFUMER_BAND_CHECKPOINT));
+ const restarted=updates.createUpdater({root,dataDir:data});assert.equal(restarted.status().current.version,'3.0.1');assert.equal(restarted.status().restartRequired,false);
  const reverted=await restarted.select('bundled');assert.equal(reverted.selected.version,'bundled');assert.equal(reverted.restartRequired,true);assert.equal(settings.environment(root,data,{}).PERFUMER_BAND_CHECKPOINT,original.PERFUMER_BAND_CHECKPOINT);
  const invalid=path.join(fixture,'invalid scientific checkpoint');fs.mkdirSync(invalid);const badBytes=Buffer.from('not a pytorch checkpoint');
  fs.writeFileSync(path.join(invalid,updates._test.FILES.band_checkpoint),badBytes);
@@ -46,7 +46,7 @@ try{
  await assert.rejects(updates._test.validateScience({root,directory:invalid,release:invalidRelease}),{code:'VALIDATION_FAILED'});
  assert.equal(settings.environment(root,data,{}).PERFUMER_BAND_CHECKPOINT,original.PERFUMER_BAND_CHECKPOINT);
  fs.mkdirSync(output,{recursive:true});delete science.checkpoint.path;
- fs.writeFileSync(path.join(output,'model-update-science.json'),JSON.stringify({success:true,fixtureOnly:true,publishedUpdate:false,networkRequests:0,scientificPrediction:science,checks:['signed manifest','single v2 checkpoint asset','size and SHA256','actual strict scientific load','explicit selection','restart environment overlay','old environment retained','finite WSe2 fixed-rank prediction','bundled rollback','actual invalid checkpoint rejected without selection change'],events},null,2)+'\n');
+ fs.writeFileSync(path.join(output,'model-update-science.json'),JSON.stringify({success:true,fixtureOnly:true,publishedUpdate:false,networkRequests:0,scientificPrediction:science,checks:['signed manifest','single checkpoint asset','size and SHA256','actual strict scientific load','explicit selection','restart environment overlay','old environment retained','finite WSe2 fixed-rank prediction','bundled rollback','actual invalid checkpoint rejected without selection change'],events},null,2)+'\n');
  console.log('PASS actual signed-fixture model installation, prediction, restart selection and rollback');
 }finally{
  assert(fixture.startsWith(path.join(os.tmpdir(),'Perfumer scientific update ')));

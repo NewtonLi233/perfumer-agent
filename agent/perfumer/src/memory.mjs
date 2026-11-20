@@ -4,7 +4,7 @@ import path from 'node:path';
 import { atomicMotionSummary, atomicMotionSearchExcerpt } from './motion-summary.mjs';
 import { bandAnalysisForResult } from './band-summary.mjs';
 
-const MATERIAL_TOOLS = new Set(['inspect_structure', 'prepare_structure', 'relax_structure', 'predict_band_structure']);
+const MATERIAL_TOOLS = new Set(['inspect_structure', 'prepare_structure', 'build_heterostructure', 'make_supercell', 'relax_structure', 'predict_band_structure']);
 const ROOT_FIELDS = ['formula', 'n_atoms', 'layer_count', 'structure_hash', 'input_hash', 'converged',
   'ai_converged', 'refinement_run', 'ai_steps_requested', 'ai_step_mode', 'n_steps_run',
   'fmax_initial_ev_per_A', 'fmax_final_ev_per_A', 'fmax_target_ev_per_A', 'ai_energy_change_ev',
@@ -103,8 +103,12 @@ function vacuumRequest(text) {
   return vacuum;
 }
 
+const STACK_WORDS = /hetero-?structure|hetero-?bilayer|hetero-?junction|van der waals stack|异质结|异质结构|异质双层/i;
+
 function geometryRequest(text) {
   const prose = requestProse(text);
+  // Stacking monolayers into a heterostructure asks for the stack, not for one layer of it.
+  if (STACK_WORDS.test(prose)) return false;
   let value;
   for (const clause of prose.split(/[，,;；.!?。？！]/)) {
     const terms = [...clause.matchAll(/monolayer|single[- ]layer|单层|bulk|bilayer|multilayer|体相|块体|双层|多层/gi)];

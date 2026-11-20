@@ -20,6 +20,31 @@ ROOT = Path(__file__).resolve().parent.parent
 UNITS = create_units('2006')
 RY = UNITS['Rydberg']; BOHR = UNITS['Bohr']
 
+def console_text(data):
+    """Text of what the QE launcher wrote. The Linux side writes UTF-8. wsl.exe writes its own messages in
+    UTF-16LE when it is too old to honour WSL_UTF8=1, and both can appear in one log, so each line is read in
+    the encoding it was written in: a line with a zero byte, or one that is not valid UTF-8, is UTF-16LE."""
+    if b'\x00' not in data:
+        return data.decode('utf-8-sig', errors='replace')
+    text, start, size = [], 2 if data[:2] == b'\xff\xfe' else 0, len(data)
+    while start < size:
+        newline = data.find(b'\n', start)
+        end = size if newline < 0 else newline + 1
+        line = data[start:end]
+        if b'\x00' not in line:
+            try:
+                text.append(line.decode('utf-8')); start = end
+                continue
+            except UnicodeDecodeError:
+                pass
+        # A UTF-16LE line ends with the two bytes of its own newline; a 0x0A inside a character does not end it.
+        end = start
+        while end + 1 < size and data[end:end + 2] != b'\n\x00':
+            end += 2
+        end = min(size, end + 2)
+        text.append(data[start:end - (end - start) % 2].decode('utf-16-le', errors='replace')); start = end
+    return ''.join(text)
+
 def linux_path(path):
     if os.name != 'nt':
         return str(Path(path).resolve())
@@ -30,7 +55,15 @@ def linux_path(path):
 
 def preflight_pseudopotentials(structure):
     """Check every requested species before spending time on ML relaxation."""
-    config = json.loads(Path(os.environ.get('PERFUMER_QE_CONFIG', ROOT / 'qe-config.json')).read_text(encoding='utf-8-sig'))
+    config_file = Path(os.environ.get('PERFUMER_QE_CONFIG') or ROOT / 'qe-config.json')
+    missing_setup = ('QE_NOT_INSTALLED: Quantum ESPRESSO is not set up on this computer, so relax_structure cannot run. '
+                     'Install it from Settings > Dependencies and models. Bands can be predicted without relaxation: '
+                     'call predict_band_structure with use_relaxed=false.')
+    if not config_file.is_file():
+        raise ValueError(missing_setup)
+    config = json.loads(config_file.read_text(encoding='utf-8-sig'))
+    if not Path(str(config.get('pseudo_metadata', ''))).is_file() or not Path(str(config.get('pseudo_directory', ''))).is_dir():
+        raise ValueError(missing_setup)
     atoms = to_atoms(structure)
     metadata = json.loads(Path(config['pseudo_metadata']).read_text(encoding='utf-8-sig'))
     species = sorted(set(atoms.get_chemical_symbols()))
@@ -65,8 +98,9 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
     isolated = not bool(atoms.pbc[2])
     if isolated:
         inspection = inspect_structure(structure)
-        if inspection['layer_count'] != 1:
-            raise ValueError('2D QE input is not one connected layer. Prepare the monolayer first.')
+        # One layer, or a stack of separate layers (a heterostructure), isolated along z.
+        if not inspection['layer_count'] or 'thickness_A' not in inspection or inspection.get('stack_normal_axis', 2) != 2:
+            raise ValueError('2D QE input is not a slab of separate layers stacked along z. Prepare the monolayer or build the stack first.')
         if not np.allclose(atoms.cell.array[:2, 2], 0, atol=1e-7) or not np.allclose(atoms.cell.array[2, :2], 0, atol=1e-7):
             raise ValueError('QE 2D isolation requires the slab in the xy plane and c parallel to z.')
         thickness = inspection['thickness_A']
@@ -114,15 +148,25 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
     helper = Path(__file__).with_name('run_qe_wsl.py')
     command = (['wsl.exe', '-d', config['wsl_distribution'], '--exec', 'python3', linux_path(helper), linux_path(folder)]
                if os.name == 'nt' else ['python3', str(helper), str(folder)])
-    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, encoding='utf-8', errors='replace',
-                            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-    with (folder / 'launcher.log').open('w', encoding='utf-8') as log:
+    try:
+        # The output is read as bytes: the Linux side writes UTF-8, wsl.exe writes its own messages (a missing
+        # distribution, a stopped service) in UTF-16LE unless it honours WSL_UTF8=1.
+        proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                env={**os.environ, 'WSL_UTF8': '1'},
+                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    except OSError as error:
+        raise RuntimeError(f'QE_LAUNCH_FAILED: Quantum ESPRESSO could not be started ({command[0]}: {error.strerror or error}). '
+                           'Check the installation in Settings > Dependencies and models.') from None
+    log_file = folder / 'launcher.log'
+    with log_file.open('wb') as log:
         for line in proc.stdout:
             log.write(line); log.flush()
-            if line.startswith('{"progress":'):
-                print(line.rstrip(), flush=True)
+            if line.startswith(b'{"progress":'):
+                print(line.decode('utf-8', errors='replace').rstrip(), flush=True)
     returncode = proc.wait()
+    # Keep the log as readable UTF-8 text whichever encoding the launcher wrote.
+    launcher_output = console_text(log_file.read_bytes())
+    log_file.write_text(launcher_output, encoding='utf-8', newline='')
     output = (folder / 'qe.out').read_text(encoding='utf-8', errors='replace') if (folder / 'qe.out').exists() else ''
     status_file = folder / 'runner-status.json'
     runner = json.loads(status_file.read_text()) if status_file.exists() else {}
@@ -132,6 +176,13 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
         frames = [a for a in frames if a.calc and 'forces' in a.calc.results and 'energy' in a.calc.results]
     except Exception as exc:
         runner['parse_error'] = str(exc)
+    if (not frames and not runner.get('cancelled') and not runner.get('timed_out') and not runner.get('memory_limit_exceeded')
+            and (not status_file.exists() or returncode != 0 or runner.get('returncode') not in (0, None))):
+        # pw.x never produced a geometry: this is a start-up failure, not an unconverged relaxation.
+        tail = ' '.join(launcher_output[-1200:].split())
+        raise RuntimeError('QE_LAUNCH_FAILED: Quantum ESPRESSO stopped before its first ionic step (the WSL distribution, pw.x or '
+                           'mpirun did not start, or the first SCF failed). Check the installation in Settings > Dependencies and '
+                           'models. Last output: ' + ((output[-600:] + ' ' + tail).strip() or 'none'))
     ionic_converged = bool(re.search(r'bfgs converged in', output, re.I))
     converged = bool(returncode == 0 and runner.get('returncode') == 0 and 'JOB DONE.' in output
                      and ionic_converged
@@ -170,7 +221,7 @@ def relax_qe(structure, workspace, fmax=0.05, cancel_file=None):
                   energy_final_ev=trajectory[-1]['energy_ev'] if trajectory else None,
                   energy_change_ev=trajectory[-1]['energy_ev'] - trajectory[0]['energy_ev'] if trajectory else None,
                   structure=to_structure(final, name=structure.get('name', 'relaxed'),
-                                         metadata={'preparation': structure['preparation']} if 'preparation' in structure else None),
+                                         metadata={key: structure[key] for key in ('preparation', 'heterostructure') if key in structure} or None),
                   input_hash=fingerprint(structure), output_hash=fingerprint(to_structure(final)),
                   settings={k: settings[k] for k in ['kgrid', 'ecutwfc_ry', 'ecutrho_ry', 'pseudopotentials', 'isolated_2d', 'soc']},
                   method='PBE, scalar relativistic, non-spin-polarized; fixed cell; SSSP 1.3.0 efficiency cutoffs.',

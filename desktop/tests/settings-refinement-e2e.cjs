@@ -72,7 +72,7 @@ async function select(id){await page.locator('#settings-tab-'+id).click();}
     }
     assert.equal(metrics.length,ids.length);
     for(const item of metrics)assert.deepEqual(Object.fromEntries(Object.entries(item).filter(([k])=>k!=='id')),Object.fromEntries(Object.entries(metrics[0]).filter(([k])=>k!=='id')));
-    assert.equal(metrics[0].width,'224px');assert.equal(metrics[0].height,'44px');
+    assert.equal(metrics[0].width,'192px');assert.equal(metrics[0].height,'42px');
     await select('connection');assert(!await page.locator('#cfEndpointToggle').isVisible());
     await page.evaluate(()=>{currentConfig.builtin_supported=true;PerfumerConnection.refresh();});
     const endpoint=await page.locator('#cfEndpointToggle').evaluate(n=>{const s=getComputedStyle(n);return {id:n.id,width:s.width,height:s.height,bg:s.backgroundColor,border:s.border,radius:s.borderRadius,padding:s.padding,font:s.font};});
@@ -88,6 +88,21 @@ async function select(id){await page.locator('#settings-tab-'+id).click();}
     await summary.focus();await page.keyboard.press('Enter');assert(await page.locator('#cf_google_model').isVisible());
     await screenshot('settings-research-en');await select('context');await screenshot('settings-conversation-en');
     return metrics;
+  });
+  await test('Fields and drop-downs share one size; a drop-down draws its own list and Escape closes only that list',async()=>{
+    await select('connection');const field=page.locator('#cf_token_field');
+    const sizes=await page.evaluate(()=>['cf_provider','cf_base','cf_key','cf_model','cf_token_field'].map(id=>{const n=document.getElementById(id),s=getComputedStyle(n);return [n.getBoundingClientRect().height,s.borderRadius,s.borderTopWidth,s.paddingLeft,s.fontSize].join(' ');}));
+    assert.equal(new Set(sizes).size,1,sizes.join(' | '));assert.match(sizes[0],/^42 10px /);
+    assert.equal(await field.evaluate(n=>getComputedStyle(n).appearance),'base-select');
+    const open=()=>page.waitForFunction(()=>document.querySelector('#cf_token_field').matches(':open'));
+    await field.click();await open();await screenshot('settings-dropdown-open-en');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    assert.equal(await field.inputValue(),'max_completion_tokens');assert.equal(await field.evaluate(n=>n.matches(':open')),false);
+    await field.click();await open();await page.keyboard.press('Escape');
+    assert.equal(await field.evaluate(n=>n.matches(':open')),false);
+    assert.equal(await page.evaluate(()=>document.querySelector('#modal').style.display),'flex','Escape closed the list, not Settings');
+    await field.selectOption('max_tokens');assert.equal(await field.inputValue(),'max_tokens');
+    return {sizes};
   });
   await test('Unsaved edits survive categories; language previews immediately and Cancel restores saved state',async()=>{
     await select('connection');await page.locator('#cf_model').fill('unsaved-model');

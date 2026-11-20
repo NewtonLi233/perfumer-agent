@@ -108,6 +108,24 @@ await test('changed parameters or changed results permit real progress',()=>{
   const guard=createToolLoopGuard();for(let i=0;i<8;i++)call(guard,'read',{path:'status'},'step '+i);
   for(let i=0;i<8;i++)call(guard,'read',{path:'file'+i},'same');assert.equal(guard.failure,null);
 });
+await test('a search that keeps failing the same way stops although its arguments change',()=>{
+  // Seen with Materials Project: every query, limit and offset returned the same error, 18 times in a row.
+  const guard=createToolLoopGuard(),error='Materials Project returned an invalid material identifier.';
+  for(const args of [{query:'WSe2'},{query:'WSe2',limit:10},{query:'WSe2',limit:5,offset:0}])assert.equal(call(guard,'search_materials_project',args,error,true),undefined);
+  assert.equal(call(guard,'search_materials_project',{query:'mp-2244'},'{"results":[]}'),undefined);
+  const stopped=call(guard,'search_materials_project',{query:'WSe2',limit:20},error,true);
+  assert.equal(stopped.terminate,true);assert.equal(guard.failure.code,'TOOL_LOOP_GUARD');assert.equal(guard.failure.repeat_count,4);
+  assert.match(guard.failure.message,/failed 4 times with the same error although its arguments changed/);
+  const zh=createToolLoopGuard({language:'zh'});
+  for(let offset=6;offset<10;offset++)call(zh,'search_materials_project',{query:'WSe2',offset},'That offset is past the last record',true);
+  assert.match(zh.failure.message,/更换参数后仍 4 次返回同一错误，未取得进展/);
+});
+await test('different errors of a search, and the same error of a calculation on other inputs, are not a loop',()=>{
+  const guard=createToolLoopGuard();
+  for(let i=0;i<6;i++)call(guard,'web_search',{query:'q'+i},'error '+i,true);
+  for(let i=0;i<6;i++)call(guard,'predict_band_structure',{structure_spec:'s'+i},'BAND_CELL_TOO_SMALL',true);
+  assert.equal(guard.failure,null);
+});
 await test('successful edits allow a fresh read sequence',()=>{
   const guard=createToolLoopGuard();call(guard,'read',{path:'a'},'same');call(guard,'read',{path:'a'},'same');
   call(guard,'write',{path:'b'},'wrote');call(guard,'read',{path:'a'},'same');assert.equal(guard.failure,null);

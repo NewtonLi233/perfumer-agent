@@ -1,0 +1,48 @@
+{
+ "name": "WSe2",
+ "formula": "WSe2",
+ "lattice": [
+  [
+   3.31793734,
+   -2e-08,
+   0.0
+  ],
+  [
+   -1.65897021,
+   2.87341772,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   16.65814242
+  ]
+ ],
+ "sites": [
+  {
+   "element": "W",
+   "frac": [
+    0.333333,
+    0.666667,
+    0.214847
+   ]
+  },
+  {
+   "element": "Se",
+   "frac": [
+    0.666667,
+    0.333333,
+    0.31463352
+   ]
+  },
+  {
+   "element": "Se",
+   "frac": [
+    0.666667,
+    0.333333,
+    0.11506148
+   ]
+  }
+ ],
+ "note": "tungsten diselenide monolayer (one trigonal-prismatic layer, space group P-6m2) in a cell 16.66 Angstrom high, 13.3 Angstrom of vacuum; PBE-relaxed cell mp-1023936 of the Materials Project (https://materialsproject.org/materials/mp-1023936, CC BY 4.0), retrieved 2026-11-18"
+}

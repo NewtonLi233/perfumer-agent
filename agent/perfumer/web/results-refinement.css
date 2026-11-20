@@ -8,9 +8,21 @@
 #resultIdentity .result-record-details{margin-top:7px}
 #resultIdentity summary{font:inherit;color:var(--dim);cursor:pointer;width:fit-content}
 #resultIdentity details[open] .result-identity-fields{margin-top:7px}
+/* The band's "Calculation details" read like the record details above them: the same type, label colour and
+   columns. Labels use --dim (--faint is too light for 13 px text). */
+#resultIdentity .result-identity-fields dt,#rescol .result-provenance dt{color:var(--dim)}
+#rescol .result-provenance dl{grid-template-columns:fit-content(42%) minmax(0,1fr);gap:5px 14px;margin:8px 0 4px;font:13px/1.6 var(--sans)}
+#rescol .result-provenance dt,#rescol .result-provenance dd{font:inherit;margin:0;min-width:0;overflow-wrap:anywhere}
+#rescol .result-provenance dd{color:var(--ink2);font-variant-numeric:tabular-nums}
 #resultDownloads:empty,#resultDownloads[hidden]{display:none}
-#resultDownloads{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+#resultDownloads{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 #resultDownloads a{max-width:100%;overflow-wrap:anywhere}
+/* Saved-file links, under the record details (named or by file name) and in a step's details: the app's link
+   colour, no underline until hovered, and a download mark that screen readers skip. */
+:is(#resultDownloads a,a[data-download-label]){color:var(--blue);font-weight:500;text-decoration:none;border-radius:4px}
+:is(#resultDownloads a,a[data-download-label])::before{content:'↓'/'';display:inline-block;margin-right:5px}
+:is(#resultDownloads a,a[data-download-label]):hover{text-decoration:underline;text-underline-offset:2px}
+:is(#resultDownloads a,a[data-download-label]):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 #band-display-note:empty{display:none}
 
 /* Use the same centered empty state as the other result panes. */

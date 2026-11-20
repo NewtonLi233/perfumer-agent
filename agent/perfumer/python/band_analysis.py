@@ -10,6 +10,7 @@ the same numbers.
 """
 from __future__ import annotations
 
+import math
 import numpy as np
 
 SCHEMA = 'perfumer-band-analysis-v4'
@@ -63,7 +64,7 @@ class PathInfo:
         i = int(i)
         out = {'k_index': i}
         if self.q is not None:
-            out['k_fractional'] = [round(float(v), 6) for v in self.q[i]]
+            out['k_fractional'] = [half_up(float(v), 6) for v in self.q[i]]
         if i in self.labels:
             out['point'] = self.labels[i]
             return out
@@ -74,7 +75,7 @@ class PathInfo:
             a, b = max(before), min(after)
             span = self.x[b] - self.x[a]
             out['between'] = [self.labels[a], self.labels[b]]
-            out['fraction'] = round((self.x[i] - self.x[a]) / span, 3) if span > 0 else None
+            out['fraction'] = half_up((self.x[i] - self.x[a]) / span, 3) if span > 0 else None
         return out
 
     def points(self, indices):
@@ -85,6 +86,12 @@ class PathInfo:
             if name and name not in names:
                 names.append(name)
         return names
+
+
+def half_up(value, digits):
+    """Round half up, the rule of JavaScript's Math.round (web/band-analysis.js uses the same formula)."""
+    factor = 10 ** digits
+    return math.floor(value * factor + 0.5) / factor
 
 
 def band_number(ranks, spin, column):
@@ -98,17 +105,31 @@ def edge(spin, column, k, ranks, path, value, ties):
             **path.where(k), **({'also_at': ties} if len(ties) > 1 else {})}
 
 
-def gapped(p, split, ranks, path):
-    """Edges and gaps for columns [0, split) occupied and [split, 12) empty."""
-    occ, emp = p[:, :, :split], p[:, :, split:]
-    vbm, cbm = float(occ.max()), float(emp.min())
-    s_v, k_v, c_v = np.unravel_index(occ.argmax(), occ.shape)
-    s_c, k_c, c_c = np.unravel_index(emp.argmin(), emp.shape)
+def gapped(p, splits, ranks, path):
+    """Edges and gaps with columns [0, split) occupied and [split, 12) empty.
+
+    `splits` is one number, or one per spin channel when the channels hold different numbers of
+    occupied bands (a magnetic semiconductor): the gap is then the lowest empty level of either
+    channel minus the highest occupied level of either channel.
+    """
+    splits = [int(splits)] * len(p) if np.isscalar(splits) else [int(value) for value in splits]
+    occ, emp = [p[s, :, :n] for s, n in enumerate(splits)], [p[s, :, n:] for s, n in enumerate(splits)]
+    s_v = s_c = 0
+    for s in range(1, len(p)):                      # the first channel wins a tie
+        if occ[s].max() > occ[s_v].max():
+            s_v = s
+        if emp[s].min() < emp[s_c].min():
+            s_c = s
+    vbm, cbm = float(occ[s_v].max()), float(emp[s_c].min())
+    k_v, c_v = np.unravel_index(occ[s_v].argmax(), occ[s_v].shape)
+    k_c, c_c = np.unravel_index(emp[s_c].argmin(), emp[s_c].shape)
     gap = cbm - vbm
     out = {'vbm_ev': vbm, 'cbm_ev': cbm, 'band_edge_separation_ev': gap,
-           'occupied_bands': band_number(ranks, s_v, split - 1),
+           'occupied_bands': band_number(ranks, s_v, splits[s_v] - 1),
            'vbm': edge(s_v, c_v, k_v, ranks, path, vbm, path.points(np.flatnonzero(occ[s_v].max(axis=1) >= vbm - TIE_EV))),
-           'cbm': edge(s_c, split + c_c, k_c, ranks, path, cbm, path.points(np.flatnonzero(emp[s_c].min(axis=1) <= cbm + TIE_EV)))}
+           'cbm': edge(s_c, splits[s_c] + c_c, k_c, ranks, path, cbm, path.points(np.flatnonzero(emp[s_c].min(axis=1) <= cbm + TIE_EV)))}
+    if len(set(splits)) > 1:
+        out['occupied_bands_by_spin'] = [band_number(ranks, s, n - 1) for s, n in enumerate(splits)]
     if gap > ZERO_EV:
         out.update(band_gap_ev=gap, band_overlap_ev=None, is_metallic_by_prediction=False,
                    absorption_edge_nm=HC_EV_NM / gap)
@@ -116,12 +137,12 @@ def gapped(p, split, ranks, path):
         out.update(band_gap_ev=0.0, band_overlap_ev=max(0.0, -gap), is_metallic_by_prediction=True,
                    absorption_edge_nm=None)
     out['electronic_character'] = gap_class(gap)
-    per_k = emp.min(axis=2) - occ.max(axis=2)          # [spin, k]: same-spin vertical gaps
+    per_k = np.stack([emp[s].min(axis=1) - occ[s].max(axis=1) for s in range(len(p))])   # [spin, k]: same-spin vertical gaps
     s_d, k_d = np.unravel_index(per_k.argmin(), per_k.shape)
     direct = float(per_k[s_d, k_d])
     out.update(direct_gap_ev=direct, direct_gap_at={**path.where(k_d), 'spin': int(s_d),
-        'valence_band': band_number(ranks, s_d, int(occ[s_d, k_d].argmax())),
-        'conduction_band': band_number(ranks, s_d, split + int(emp[s_d, k_d].argmin()))},
+        'valence_band': band_number(ranks, s_d, int(occ[s_d][k_d].argmax())),
+        'conduction_band': band_number(ranks, s_d, splits[s_d] + int(emp[s_d][k_d].argmin()))},
         direct_absorption_edge_nm=HC_EV_NM / direct if direct > ZERO_EV else None)
     out['gap_type'] = None if gap <= ZERO_EV else 'direct' if direct - gap <= DIRECT_EV else 'indirect'
     return out
@@ -153,8 +174,8 @@ def analyse_bands(pred, convention, fixed_ranks=None, kpath=None):
             out.update(band_gap_ev=0.0, is_metallic_by_prediction=True, electronic_character='metal')
         else:
             below = (p.max(axis=1) < 0).sum(axis=1)            # occupied columns per spin
-            if len(set(below.tolist())) == 1 and 0 < below[0] < 12:
-                out.update(gapped(p, int(below[0]), ranks, path))
+            if all(0 < count < 12 for count in below.tolist()):
+                out.update(gapped(p, below.tolist(), ranks, path))
     out['eligible_for_gap_target'] = out.get('band_gap_ev') is not None
     out['eligible_for_metallicity_target'] = out.get('is_metallic_by_prediction') is not None
     if len(p) > 1:

@@ -27,8 +27,8 @@ export function materialEnvironment() {
 
 export function bandModelIdentity() {
   const release=JSON.parse(process.env.PERFUMER_BAND_RELEASE||'{}');
-  const version=/^\d+\.\d+\.\d+$/.test(release.version)?release.version:'2.0.0';
+  const version=/^\d+\.\d+\.\d+$/.test(release.version)?release.version:'3.0.0';
   const display=version.endsWith('.0')?version.slice(0,-2):version;
-  return {label:'Perfumer-band model',version,compatibility:'perfumer-band-hermitian-fixed-rank-v2',
-    sha256:release.checkpoint_sha256||'8899493b0973672be1e5d85dbc6441061134c18576d25591385170d156d1f13f'};
+  return {label:'Perfumer-band model',version,compatibility:'perfumer-band-hermitian-fixed-rank-v3',
+    sha256:release.checkpoint_sha256||'3711b9c95a1a26425831d71c55c4fd650be15509dd8e124ece46079addbfba3e'};
 }

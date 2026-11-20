@@ -161,11 +161,25 @@ class WorkerLibraryGuards(unittest.TestCase):
             with self.subTest(record=record), self.assertRaisesRegex(ValueError, 'must be an integer'):
                 self.invoke({'library_record_id': record})
 
-    def test_convention_path_or_density_override_is_not_silently_applied(self):
-        for custom in ({'convention': 'vb'}, {'n_kpoints': 20}, {'kpath_frac': [[0., 0., 0.]]}):
-            with self.subTest(custom=custom), self.assertRaisesRegex(ValueError, 'differs from the stored input'):
-                self.invoke(custom)
+    def test_convention_override_is_not_silently_applied(self):
+        with self.assertRaisesRegex(ValueError, 'differs from the stored input'):
+            self.invoke({'convention': 'vb'})
         self.assertEqual(self.model_calls, [])
+
+    def test_a_path_chosen_by_the_user_is_a_custom_prediction_not_a_changed_library_input(self):
+        """The stored input keeps its own path: with another path or sampling the structure is predicted on its own."""
+        for custom in ({'n_kpoints': 20}, {'kpath_frac': [[0., 0., 0.]]}, {'kpath': 'G-X'}):
+            with self.subTest(custom=custom):
+                result = self.invoke(custom)
+                self.assertIsNone(self.model_calls[-1]['library_input'])
+                self.assertEqual({key: self.model_calls[-1].get(key) for key in custom}, custom)
+                self.assertFalse(result['material_library']['reused'])
+                self.assertEqual(result['material_library']['reason'], 'custom_k_path')
+                self.assertEqual(result['geometry_source'], 'unrelaxed input')
+        # A record the user selected, or a required library input, is never replaced.
+        for pinned in ({'library_record_id': 1}, {'library_mode': 'required'}):
+            with self.subTest(pinned=pinned), self.assertRaisesRegex(ValueError, 'differs from the stored input'):
+                self.invoke({'n_kpoints': 20, **pinned})
 
     def test_exact_original_convention_path_and_count_are_allowed(self):
         result = self.invoke({'convention': 'fermi', 'n_kpoints': 12,
@@ -194,10 +208,15 @@ class WorkerLibraryGuards(unittest.TestCase):
                 self.invoke({'use_relaxed': True, **custom}, state=self.verified_state)
         self.assertEqual(self.model_calls, [])
 
-    def test_unmatched_default_retains_existing_qe_requirement(self):
-        with self.assertRaisesRegex(ValueError, 'No verified QE-relaxed'):
-            self.invoke(lookup={'status': 'none', 'matches': [], 'reason': 'no_same_cell_match'})
-        self.assertEqual(self.model_calls, [])
+    def test_unmatched_default_predicts_the_supplied_structure(self):
+        """Without a relaxation the structure is predicted as supplied; the relaxed one must be asked for."""
+        unmatched = {'status': 'none', 'matches': [], 'reason': 'no_same_cell_match'}
+        result = self.invoke(lookup=unmatched)
+        self.assertEqual(result['geometry_source'], 'unrelaxed input')
+        self.assertNotIn('relaxation_verification', result)
+        self.assertIsNone(self.model_calls[-1]['library_input'])
+        with self.assertRaisesRegex(ValueError, 'No verified QE-relaxed.*use_relaxed=false'):
+            self.invoke({'use_relaxed': True}, lookup=unmatched)
 
     def test_unmatched_explicit_unrelaxed_input_retains_normal_prediction(self):
         result = self.invoke({'use_relaxed': False}, lookup={'status': 'none', 'matches': [], 'reason': 'no_same_cell_match'})

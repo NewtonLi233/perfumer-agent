@@ -62,7 +62,7 @@ The installer shows extraction progress and initially uses Chinese on Chinese-la
 
 > Predict and plot the bands of built-in Al directly. Skip relaxation.
 
-> Relax built-in GeSi for 100 fixed AI steps, complete QE refinement, and predict its bands.
+> Relax the built-in WSe2 monolayer for 100 fixed AI steps, complete QE refinement, and predict its bands.
 
 > Search the local material library for Dy2H6O6 and show the available candidates.
 

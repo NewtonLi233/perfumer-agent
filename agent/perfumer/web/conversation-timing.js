@@ -20,7 +20,10 @@
     const run=runs.get(row.dataset.runId),time=duration(run);
     const statuses={queued:['等待执行','Queued'],running:['正在执行','Running'],cancelling:['正在停止','Stopping'],
       completed:['用时','Worked for'],failed:['执行失败','Failed'],cancelled:['已取消','Cancelled'],interrupted:['运行中断','Interrupted'],budget_stopped:['预算已用完 · 已停止','Budget reached · Stopped']};
-    const status=run?.status||row.dataset.outcome;
+    const recorded=run?.status||row.dataset.outcome;
+    // A turn the assistant answered is a completed turn. Runs saved by earlier versions were marked failed for any
+    // tool error; their steps still show which of them did not succeed.
+    const status=recorded==='failed'&&row.dataset.stepFailed&&row.dataset.answered&&!row.dataset.errorEvent?'completed':recorded;
     const label=time===null?words(language,'回复','Response'):
       words(language,...(statuses[status]||statuses.completed))+' '+time;
     const fallback=time===null&&status&&status!=='completed'?words(language,...(statuses[status]||['回复','Response'])):label;
@@ -53,7 +56,12 @@
       const id=event.run_id||event.run?.id;
       const row=bind(container,id)||(!id?latest(container):null);
       if(row&&event.type==='done')row.dataset.outcome=event.status||event.run?.status||'completed';
-      if(row&&event.type==='error')row.dataset.outcome='failed';
+      if(row&&event.type==='error'){row.dataset.outcome='failed';row.dataset.errorEvent='true';}
+      // Answered: reply text arrived after the turn's last tool call (the appended download links are not a reply).
+      if(row&&event.type==='tool_call')delete row.dataset.answered;
+      if(row&&event.type==='tool_result'&&(event.isError||event.status==='failed'))row.dataset.stepFailed='true';
+      if(row&&['llm_delta','llm_replace'].includes(event.type)&&typeof event.text==='string'
+        &&event.text.replace(/^\s*\[[^\]]*\]\(\/api\/sessions\/[^)]*results\.zip\)[\s\S]*$/,'').trim())row.dataset.answered='true';
       if(row)paint(row,language);
     }
   }
