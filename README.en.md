@@ -68,7 +68,7 @@ The installer shows extraction progress and initially uses Chinese on Chinese-la
 
 User conversations, uploads, credentials, logs, workspaces, and local deployment paths are excluded from Git and the installer. The desktop edition keeps its personal profile under `%APPDATA%\Perfumer` and retains it during updates and uninstall. Source installations use `data/` unless `PERFUMER_DATA_DIR` selects another location. Conversation export/import is documented in [Memory and migration](docs/MEMORY.md).
 
-Predicted energies remain the raw model output: selecting `vb` supplies the training reference convention and does **not** force the predicted VBM to zero. Plot interpolation does not alter samples, gaps, CSV, or JSON. QE uses fixed-cell, non-spin-polarized PBE without explicit SOC. ML bands are predictions, not QE/DFT band calculations. See [scientific scope](docs/MODELS.md) and [validation](docs/VALIDATION.md).
+Predicted energies remain the raw model output: selecting `vb` supplies the training reference convention and does **not** force the predicted VBM to zero. Plot interpolation does not alter samples, gaps, CSV, or JSON. QE uses fixed-cell, non-spin-polarized PBE without explicit SOC. ML bands are predictions, not QE/DFT band calculations. See [scientific scope](MODELS.md) and [validation](docs/VALIDATION.md).
 
 ## Development
 

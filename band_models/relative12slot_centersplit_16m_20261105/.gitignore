@@ -1,4 +1,0 @@
-prepared/
-runs/
-*.local.json
-!examples/metal_train.jsonl

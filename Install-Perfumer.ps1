@@ -26,5 +26,5 @@ try {
     if (-not (Test-Path -LiteralPath $configPath)) {
         Copy-Item -LiteralPath (Join-Path $appRoot 'config.example.json') -Destination $configPath
     }
-    Write-Host 'Application dependencies installed. Configure your LLM and QE using docs/INSTALL.md.'
+    Write-Host 'Application dependencies installed. Configure your LLM and QE using INSTALL.md.'
 } finally { Pop-Location }
